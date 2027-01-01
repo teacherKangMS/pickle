@@ -6,9 +6,9 @@
 
 | # | 이름 | 특징 | 라이브 | .zip |
 | --- | --- | --- | --- | --- |
-| 01 | **초원 바람 마을** | 실사 PBR · 석조 관문·성벽·망루 · 기록 5곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/01-wind-meadow-village/) | [↓ 21.6 MB](https://teacherkangms.github.io/pickle/downloads/d2-01-wind-meadow-village.zip) |
+| 01 | **초원 바람 마을** | 실사 PBR · 석조 성벽·관문·망루 · 기록 5곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/01-wind-meadow-village/) | [↓ 21.6 MB](https://teacherkangms.github.io/pickle/downloads/d2-01-wind-meadow-village.zip) |
 | 02 | **부유 하늘섬 신전** | 실사 PBR · 대리석 신전·구름다리 · 성물 5곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/02-sky-island-sanctuary/) | [↓ 14.0 MB](https://teacherkangms.github.io/pickle/downloads/d2-02-sky-island-sanctuary.zip) |
-| 03 | **야간 등불 축제 거리** | 실사 PBR · 스테인드글라스·원형 달·젖은 돌바닥 · 기록 5곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/03-lantern-night-market/) | [↓ 16.7 MB](https://teacherkangms.github.io/pickle/downloads/d2-03-lantern-night-market.zip) |
+| 03 | **야간 등불 축제 거리** | 실사 PBR · 스테인드글라스·원형 달 · 기록 5곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/03-lantern-night-market/) | [↓ 16.7 MB](https://teacherkangms.github.io/pickle/downloads/d2-03-lantern-night-market.zip) |
 
 ## Day 1 · 공양식 4종 (Track A · v3.0 · 2027-01-01)
 
