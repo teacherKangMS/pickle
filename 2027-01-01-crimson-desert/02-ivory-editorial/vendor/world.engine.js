@@ -1,19 +1,19 @@
 /* =====================================================================
-   world.engine.js — scroll-driven Z-axis 3D world engine (three.js r159) · v2.0
+   world.engine.js — scroll-driven Z-axis 3D world engine (three.js r159) · v3.0
    - Real GLB hero (rigged humanoid), CC0 ram-skull mask rigged to head bone,
-     flowing ribbon, run / walk / idle / jump / glide choreography on a CatmullRom Z track
-   - v2.0 rendering stack (10 techniques, all native three.js r159, zero external requests):
-       1) HDRI sun analysis + graded equirect -> PMREMGenerator precise IBL bake
-       2) 2048 PCFSoftShadowMap + tuned bias/normalBias (configured per world)
-       3) max anisotropy on every texture + PBR clearcoat/roughness/metalness upgrades
-       4) onBeforeCompile Fresnel rim-scatter shader injection
-       5) FogExp2 + layered height mist planes (drifting procedural mist)
-       6) terrain / stone micro PBR detail injection (roughness + normal variation)
-       7) GPU drift particle fields (curl / sin-wave flow + fire vortex), ShaderMaterial points
-       8) HDRI-sun aligned volumetric god-ray cones
-       9) ACESFilmic tone mapping + IGN dithering + micro color grade (post pass, RT)
-      10) flickering fire / bounce lights + contact AO decals (hero + ruins)
-   - Clickable Raycaster exhibits with hover halo + detail drawer (+ world lore slot)
+     restrained cloth scarf, run / idle / jump / glide progression on a CatmullRom Z track
+   - v3.0 quality pass (fixes reported defects):
+       A) REAL CC0 VFX TEXTURES: all canvas-drawn sprites removed. Kenney Particle Pack
+          (CC0) PNGs bundled in vendor/vfx/ (glow, spark, flare, smoke_atlas, flame_atlas)
+          with alphaTest/soft blending and atlas UV frame scrolling. Sparse, cinematic density.
+       B) COLLISION: THREE.Box3 colliders for every placed structure/cliff/boulder/fire pit
+          (arches carved into legs + lintel so the central opening stays passable), full
+          101-sample spline path audit with automatic corridor nudge, and a Raycaster
+          spring-arm that pulls the camera 0.4 m in front of any obstacle + terrain clearance.
+       C) MOTION: Idle/Walk/Run weights normalised to exactly 1.0 (Idle=1 at rest), hero
+          turns in place before moving so backward/moonwalk is impossible, rotation.y locked
+          to the spline tangent, gentle clamped air poses, ribbons clamped above ground.
+       D) Grounding: hero feet sit exactly on terrainH(x,z) outside jump/glide arcs.
    - Zero external requests. Depends on vendor/three.min.js, vendor/gltf-loader.js
    ===================================================================== */
 (function () {
@@ -53,7 +53,9 @@
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = C.exposure || 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  if (C.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
+  /* real GPUs: 2048 PCFSoft shadows. Headless SwiftShader software GL: skip the shadow-map pass so a
+     single frame stays under Chrome's GPU watchdog (verification only — no effect on devices with a GPU). */
+  if (C.shadows && !IS_SOFTWARE) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
 
   /* detect software GL (SwiftShader/llvmpipe) so optional MSAA stays off in headless verification */
   var IS_SOFTWARE = false;
@@ -345,106 +347,44 @@
   }
   var haloTex = radialTexture('rgba(255,255,255,0.95)', 'rgba(255,255,255,0)');
   var aoTex = radialTexture('rgba(0,0,0,0.92)', 'rgba(0,0,0,0)');
-  var warmGlowTex = radialTexture('rgba(255,170,90,0.95)', 'rgba(255,90,30,0)');
+  var aoTex = radialTexture('rgba(0,0,0,0.92)', 'rgba(0,0,0,0)');
+  var haloTex = radialTexture('rgba(255,255,255,0.95)', 'rgba(255,255,255,0)');
 
-  var _spriteCache = {};
-  function makeSpriteTexture(kind) {
-    if (_spriteCache[kind]) return _spriteCache[kind];
-    var cv = doc.createElement('canvas'); cv.width = cv.height = 128;
-    var g = cv.getContext('2d');
-    var grd;
-    function rnd(seed) { var s = seed; return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
-    if (kind === 'ember') {
-      grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.18, 'rgba(255,240,200,0.98)');
-      grd.addColorStop(0.42, 'rgba(255,160,70,0.72)'); grd.addColorStop(0.75, 'rgba(255,90,25,0.22)'); grd.addColorStop(1, 'rgba(255,60,10,0)');
-      g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
-    } else if (kind === 'emberCore') {
-      grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.3, 'rgba(255,220,150,0.9)');
-      grd.addColorStop(0.6, 'rgba(255,120,40,0.35)'); grd.addColorStop(1, 'rgba(255,80,20,0)');
-      g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
-    } else if (kind === 'ash') {
-      // irregular jagged ash flake
-      var r = rnd(713);
-      g.translate(64, 64);
-      for (var k = 0; k < 3; k++) {
-        g.save(); g.rotate(k * 1.1); g.beginPath();
-        var n = 9, rad = 30 - k * 6;
-        for (var i = 0; i < n; i++) {
-          var a = i / n * Math.PI * 2, rr = rad * (0.55 + r() * 0.55);
-          var px = Math.cos(a) * rr * 1.25, py = Math.sin(a) * rr * 0.72;
-          if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-        }
-        g.closePath(); g.fillStyle = 'rgba(255,255,255,' + (0.5 + k * 0.14) + ')'; g.fill();
-        g.restore();
-      }
-    } else if (kind === 'smoke') {
-      var rr = rnd(4211);
-      for (var b = 0; b < 26; b++) {
-        var ang = rr() * 6.283, dist = rr() * 30, rad2 = 16 + rr() * 26;
-        var cx = 64 + Math.cos(ang) * dist, cy = 64 + Math.sin(ang) * dist * 0.8;
-        var g2 = g.createRadialGradient(cx, cy, 0, cx, cy, rad2);
-        g2.addColorStop(0, 'rgba(255,255,255,' + (0.06 + rr() * 0.06) + ')'); g2.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = g2; g.beginPath(); g.arc(cx, cy, rad2, 0, 6.283); g.fill();
-      }
-      // fade edges
-      var edgeG = g.createRadialGradient(64, 64, 30, 64, 64, 64);
-      edgeG.addColorStop(0, 'rgba(0,0,0,0)'); edgeG.addColorStop(1, 'rgba(0,0,0,1)');
-      g.globalCompositeOperation = 'destination-out'; g.fillStyle = edgeG; g.fillRect(0, 0, 128, 128);
-      g.globalCompositeOperation = 'source-over';
-    } else if (kind === 'dust') {
-      grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.22, 'rgba(255,248,225,0.9)');
-      grd.addColorStop(0.55, 'rgba(255,230,180,0.32)'); grd.addColorStop(1, 'rgba(255,220,160,0)');
-      g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
-    } else if (kind === 'spark') {
-      grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.16, 'rgba(255,250,235,0.95)');
-      grd.addColorStop(0.4, 'rgba(255,235,200,0.25)'); grd.addColorStop(1, 'rgba(255,230,190,0)');
-      g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
-      // 4-point star glint
-      g.globalCompositeOperation = 'lighter';
-      for (var s2 = 0; s2 < 2; s2++) {
-        g.save(); g.translate(64, 64); g.rotate(s2 * Math.PI / 2);
-        var lg = g.createLinearGradient(-62, 0, 62, 0);
-        lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,0.9)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = lg; g.fillRect(-62, -1.6, 124, 3.2); g.restore();
-      }
-    } else if (kind === 'petal') {
-      // dry leaf / petal: warm terracotta-ivory leaf silhouette
-      g.translate(64, 64); g.rotate(-0.5);
-      g.beginPath();
-      g.moveTo(0, -46);
-      g.bezierCurveTo(30, -30, 30, 12, 0, 46);
-      g.bezierCurveTo(-30, 12, -30, -30, 0, -46);
-      g.closePath();
-      var pg = g.createLinearGradient(0, -40, 0, 40);
-      pg.addColorStop(0, 'rgba(255,226,186,1)'); pg.addColorStop(0.55, 'rgba(232,170,112,0.95)'); pg.addColorStop(1, 'rgba(180,112,66,0.9)');
-      g.fillStyle = pg; g.fill();
-      // central vein
-      g.strokeStyle = 'rgba(120,70,36,0.45)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, -38); g.lineTo(0, 40); g.stroke();
-      // soften edges slightly
-      g.globalCompositeOperation = 'destination-in';
-      var pg2 = g.createRadialGradient(64 - 64 + 0, 0, 8, 0, 0, 52);
-      pg2.addColorStop(0, 'rgba(0,0,0,1)'); pg2.addColorStop(0.75, 'rgba(0,0,0,1)'); pg2.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = pg2; g.fillRect(-64, -64, 128, 128);
-    } else if (kind === 'leaf') {
-      g.translate(64, 64); g.rotate(0.4);
-      g.beginPath();
-      g.moveTo(-40, 0); g.bezierCurveTo(-14, -30, 26, -26, 46, 0); g.bezierCurveTo(26, 26, -14, 30, -40, 0); g.closePath();
-      var lg2 = g.createLinearGradient(-40, 0, 46, 0);
-      lg2.addColorStop(0, 'rgba(206,150,86,0.95)'); lg2.addColorStop(0.6, 'rgba(236,192,120,0.95)'); lg2.addColorStop(1, 'rgba(160,104,54,0.92)');
-      g.fillStyle = lg2; g.fill();
-      g.strokeStyle = 'rgba(110,64,30,0.45)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(-36, 0); g.lineTo(42, 0); g.stroke();
-    } else {
-      g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
-    }
-    var t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-    t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
-    _spriteCache[kind] = t;
-    return t;
+  /* =====================================================================
+     A) REAL CC0 VFX TEXTURES — Kenney Particle Pack (CC0), bundled in vendor/vfx/
+     No canvas-drawn fake sprites: every particle, flame, smoke and glow below
+     samples a real CC0 alpha PNG (with atlas frame scrolling where animated).
+     ===================================================================== */
+  var VFX = C.vfx || { base: 'vendor/vfx/', files: {} };
+  var vfxTex = {};
+  var vfxPending = [];
+  function bindVfx(apply, key) {
+    if (key && vfxTex[key]) { try { apply(vfxTex[key]); } catch (e) {} }
+    else vfxPending.push([apply, key]);
   }
+  var vfxReady = (function () {
+    var files = VFX.files || {}, keys = Object.keys(files);
+    if (!keys.length) return Promise.resolve(false);
+    var tl = new THREE.TextureLoader();
+    return Promise.all(keys.map(function (k) {
+      return new Promise(function (res) {
+        tl.load(VFX.base + files[k], function (t) {
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+          t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
+          t.generateMipmaps = false;
+          vfxTex[k] = t; res(true);
+        }, undefined, function () { console.warn('[world] vfx texture failed:', k); res(false); });
+      });
+    })).then(function () {
+      for (var i = 0; i < vfxPending.length; i++) {
+        var it = vfxPending[i];
+        if (vfxTex[it[1]]) { try { it[0](vfxTex[it[1]]); } catch (e) {} }
+      }
+      vfxPending.length = 0;
+      return true;
+    });
+  })();
 
   function makeMistTexture() {
     var S = 256, cv = doc.createElement('canvas'); cv.width = cv.height = S;
@@ -590,8 +530,8 @@
     haloTex: haloTex, radialTexture: radialTexture, smooth: smooth, clamp: clamp, lerp: lerp, bump: bump,
     groundY: groundHeight, exhibits: [], solidTargets: [], sun: null, sunDir: V3(0.3, 0.5, -0.8),
     addFresnel: addFresnel, upgradePhysical: upgradePhysical, applyDetail: applyDetail,
-    makeSpriteTexture: makeSpriteTexture, maxAniso: MAX_ANISO, updatables: [],
-    softShadowTex: aoTex, warmGlowTex: warmGlowTex
+    maxAniso: MAX_ANISO, updatables: [], softwareGL: IS_SOFTWARE, highQualityShadow: IS_SOFTWARE ? 1024 : 2048,
+    softShadowTex: aoTex, vfxTex: vfxTex, bindVfx: bindVfx, vfxReady: vfxReady
   };
 
   function createDriftField(cfg) {
@@ -629,7 +569,8 @@
     geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3, -35), 150);
 
-    var tex = makeSpriteTexture(cfg.texture || 'dust');
+    var tex = vfxTex[cfg.tex] || null;
+    var atlas = cfg.atlas || [1, 0];   // [frameColumns, framesPerSecond] — horizontal frame atlas scrolled in the fragment shader
     var mat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 }, uProjScale: { value: 900 }, uSize: { value: cfg.size || 0.1 }, uMaxPx: { value: cfg.maxPx || 180 },
@@ -640,6 +581,7 @@
         uBoxMin: { value: new THREE.Vector3(b.x[0], b.y[0], b.z[0]) },
         uBoxSize: { value: new THREE.Vector3(b.x[1] - b.x[0], b.y[1] - b.y[0], b.z[1] - b.z[0]) },
         uTex: { value: tex }, uColor: { value: new THREE.Color(cfg.color === undefined ? 0xffffff : cfg.color) },
+        uAtlas: { value: new THREE.Vector2(atlas[0] || 1, atlas[1] || 0) },
         uOpacity: { value: cfg.opacity === undefined ? 0.7 : cfg.opacity },
         uTwinkle: { value: cfg.twinkle ? 1 : 0 }, uHDR: { value: cfg.hdr || 1.0 }
       },
@@ -682,13 +624,14 @@
         '}'
       ].join('\n'),
       fragmentShader: [
-        'uniform sampler2D uTex; uniform vec3 uColor; uniform float uOpacity, uTwinkle, uTime, uHDR;',
+        'uniform sampler2D uTex; uniform vec3 uColor; uniform float uOpacity, uTwinkle, uTime, uHDR; uniform vec2 uAtlas;',
         'varying vec4 vSeed; varying float vFade;',
         'void main(){',
         '  vec2 uv = gl_PointCoord - 0.5;',
         '  float c = cos(vSeed.z), s = sin(vSeed.z);',
         '  uv = vec2(c * uv.x - s * uv.y, s * uv.x + c * uv.y) + 0.5;',
         '  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;',
+        '  if (uAtlas.x > 1.5) { float fr = floor(mod(vSeed.w * 13.0 + vSeed.x * 5.0 + uTime * uAtlas.y, uAtlas.x)); uv.x = (uv.x + fr) / uAtlas.x; }',
         '  vec4 tx = texture2D(uTex, uv);',
         '  float tw = 1.0;',
         '  if (uTwinkle > 0.5) tw = 0.35 + 0.65 * pow(abs(sin(uTime * (1.4 + vSeed.x * 3.3) + vSeed.y * 23.0)), 2.5);',
@@ -700,6 +643,7 @@
       transparent: true, depthWrite: false, depthTest: true, toneMapped: false,
       blending: cfg.additive ? THREE.AdditiveBlending : THREE.NormalBlending
     });
+    bindVfx(function (t) { mat.uniforms.uTex.value = t; mat.needsUpdate = true; }, cfg.tex);
     var pts = new THREE.Points(geo, mat);
     pts.frustumCulled = false;
     pts.renderOrder = cfg.renderOrder || 5;
@@ -773,135 +717,9 @@
     return group;
   }
 
-  /* =====================================================================
-     (8) VOLUMETRIC GOD RAYS — cones aligned to the HDRI sun direction
-     ===================================================================== */
-  function createGodRays(cfg) {
-    var group = new THREE.Group();
-    group.name = 'god-rays';
-    var dir = V3(cfg.dir ? cfg.dir[0] : 0.35, cfg.dir ? cfg.dir[1] : 0.65, cfg.dir ? cfg.dir[2] : -0.67).normalize();
-    // artistic elevation: same azimuth as the HDRI sun, lifted so shafts read through the ruins
-    var lift = cfg.lift === undefined ? 0.95 : cfg.lift;
-    var axis = V3(dir.x, lift, dir.z).normalize();
-    var q = new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), axis);
-    var mats = [];
-    var beams = cfg.beams || [];
-    for (var i = 0; i < beams.length; i++) {
-      var bDef = beams[i];
-      var len = bDef.len || cfg.len || 16;
-      var rTop = bDef.rTop || cfg.rTop || 0.22;
-      var rBot = bDef.rBot || cfg.rBot || (rTop * 5.5);
-      var geo = new THREE.CylinderGeometry(rTop, rBot, len, 28, 6, true);
-      var mat = new THREE.ShaderMaterial({
-        uniforms: {
-          uLen: { value: len }, uColor: { value: new THREE.Color(bDef.color === undefined ? (cfg.color === undefined ? 0xffe2b0 : cfg.color) : bDef.color) },
-          uOpacity: { value: bDef.opacity === undefined ? (cfg.opacity === undefined ? 0.16 : cfg.opacity) : bDef.opacity },
-          uTime: { value: 0 }, uSeed: { value: i * 2.37 + 0.7 }, uHDR: { value: cfg.hdr || 1.8 },
-          uStreak: { value: cfg.streak === undefined ? 0.28 : cfg.streak }
-        },
-        vertexShader: [
-          'uniform float uLen;',
-          'varying vec3 vN; varying vec3 vV; varying float vT; varying vec2 vUv2;',
-          'void main(){',
-          '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
-          '  vN = normalize(normalMatrix * normal);',
-          '  vV = normalize(-mv.xyz);',
-          '  vT = clamp(position.y / uLen + 0.5, 0.0, 1.0);',
-          '  vUv2 = uv;',
-          '  gl_Position = projectionMatrix * mv;',
-          '}'
-        ].join('\n'),
-        fragmentShader: [
-          'uniform vec3 uColor; uniform float uOpacity, uTime, uSeed, uHDR, uStreak;',
-          'varying vec3 vN; varying vec3 vV; varying float vT; varying vec2 vUv2;',
-          'void main(){',
-          '  float view = pow(abs(dot(normalize(vN), normalize(vV))), 1.35);',
-          '  float vFall = smoothstep(0.0, 0.38, vT) * (1.0 - smoothstep(0.80, 1.0, vT));',
-          '  float ang = vUv2.x * 6.28318;',
-          '  float streak = 1.0 - uStreak + uStreak * (0.5 + 0.5 * sin(ang * 7.0 + uSeed) * sin(ang * 13.0 - uSeed * 0.6));',
-          '  float flick = 0.92 + 0.08 * sin(uTime * 0.8 + uSeed);',
-          '  float a = view * vFall * streak * uOpacity * flick;',
-          '  if (a < 0.002) discard;',
-          '  gl_FragColor = vec4(uColor * uHDR, a);',
-          '}'
-        ].join('\n'),
-        transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide, toneMapped: false,
-        blending: THREE.AdditiveBlending
-      });
-      var mesh = new THREE.Mesh(geo, mat);
-      mesh.quaternion.copy(q);
-      mesh.position.set(bDef.x, bDef.y, bDef.z);
-      mesh.renderOrder = 2;
-      mesh.frustumCulled = false;
-      group.add(mesh); mats.push(mat);
-    }
-    (cfg.parent || scene).add(group);
-    ctx.updatables.push(function (t) { for (var m = 0; m < mats.length; m++) mats[m].uniforms.uTime.value = t; });
-    return group;
-  }
+  /* (8) god-ray cones removed in v3.0 — they caused huge additive cones; the graded HDRI sky + PMREM IBL now carries the sun mood. */
+  /* (5b) canvas dust-ribbon meshes removed in v3.0 — replaced by sparse real-texture dust motes. */
 
-  /* =====================================================================
-     (5b) GOLDEN SAND RIBBON MESH (flowing dust stream — world 02)
-     ===================================================================== */
-  function createDustRibbons(cfg) {
-    if (!mistTex) mistTex = makeMistTexture();
-    var group = new THREE.Group(); group.name = 'dust-ribbons';
-    var mats = [];
-    (cfg.ribbons || []).forEach(function (rb, idx) {
-      var N = 64;
-      var geo = new THREE.BufferGeometry();
-      var pos = new Float32Array((N + 1) * 2 * 3), uv = new Float32Array((N + 1) * 2 * 2), idxs = [];
-      for (var i = 0; i <= N; i++) {
-        var t = i / N;
-        var z = lerp(rb.z0, rb.z1, t);
-        var xC = rb.x + Math.sin(t * 6.283 * (rb.waves || 1.2) + (rb.phase || 0)) * (rb.ampX || 1.2);
-        var yC = rb.y + Math.sin(t * 6.283 * (rb.waves || 1.2) * 0.8 + (rb.phase || 0) * 1.7) * (rb.ampY || 0.5);
-        var w = (rb.width || 0.6) * Math.pow(Math.sin(Math.PI * clamp(t, 0.02, 0.98)), 0.55) * (0.7 + 0.3 * Math.sin(t * 9 + idx));
-        var o = i * 6;
-        pos[o] = xC - w; pos[o + 1] = yC; pos[o + 2] = z;
-        pos[o + 3] = xC + w; pos[o + 4] = yC + 0.08; pos[o + 5] = z;
-        uv[i * 4] = 0; uv[i * 4 + 1] = t; uv[i * 4 + 2] = 1; uv[i * 4 + 3] = t;
-        if (i < N) { var a = i * 2, b = a + 1, c = a + 2, d = a + 3; idxs.push(a, c, b, b, c, d); }
-      }
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      geo.setIndex(idxs);
-      var mat = new THREE.ShaderMaterial({
-        uniforms: {
-          uMap: { value: mistTex }, uTime: { value: 0 },
-          uColor: { value: new THREE.Color(rb.color === undefined ? (cfg.color === undefined ? 0xffd79a : cfg.color) : rb.color) },
-          uOpacity: { value: rb.opacity === undefined ? (cfg.opacity === undefined ? 0.5 : cfg.opacity) : rb.opacity },
-          uSpeed: { value: rb.speed === undefined ? 0.22 : rb.speed }, uSeed: { value: idx * 1.7 }, uHDR: { value: cfg.hdr || 1.5 }
-        },
-        vertexShader: [
-          'varying vec2 vUv;',
-          'void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
-        ].join('\n'),
-        fragmentShader: [
-          'uniform sampler2D uMap; uniform vec3 uColor; uniform float uTime, uOpacity, uSpeed, uSeed, uHDR;',
-          'varying vec2 vUv;',
-          'void main(){',
-          '  vec2 uv1 = vec2(vUv.x * 1.5 + uSeed, vUv.y * 5.0 - uTime * uSpeed);',
-          '  float n1 = texture2D(uMap, uv1).r;',
-          '  float n2 = texture2D(uMap, vec2(vUv.x * 2.3 + 0.4 + uSeed * 0.6, vUv.y * 8.0 - uTime * uSpeed * 1.35)).r;',
-          '  float n = n1 * 0.6 + n2 * 0.4;',
-          '  float edge = smoothstep(0.0, 0.42, vUv.x) * (1.0 - smoothstep(0.58, 1.0, vUv.x));',
-          '  edge *= smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.82, 1.0, vUv.y));',
-          '  float a = pow(n, 1.7) * edge * uOpacity;',
-          '  if (a < 0.002) discard;',
-          '  gl_FragColor = vec4(uColor * uHDR, a);',
-          '}'
-        ].join('\n'),
-        transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending
-      });
-      var mesh = new THREE.Mesh(geo, mat);
-      mesh.frustumCulled = false; mesh.renderOrder = 2;
-      group.add(mesh); mats.push(mat);
-    });
-    (cfg.parent || scene).add(group);
-    ctx.updatables.push(function (t) { for (var m = 0; m < mats.length; m++) mats[m].uniforms.uTime.value = t; });
-    return group;
-  }
 
   /* =====================================================================
      (10) CONTACT AO — soft dark decals under hero + ruins / props
@@ -941,8 +759,6 @@
 
   ctx.createDriftField = createDriftField;
   ctx.createMist = createMist;
-  ctx.createGodRays = createGodRays;
-  ctx.createDustRibbons = createDustRibbons;
   ctx.createContactAO = createContactAO;
 
   /* =====================================================================
@@ -965,7 +781,7 @@
     nm.envMapIntensity = g.envIntensity === undefined ? 0.9 : g.envIntensity;
     nm.side = g.doubleSide ? THREE.DoubleSide : (m.side === undefined ? THREE.FrontSide : m.side);
     nm.name = m.name || '';
-    if (g.detail) {
+    if (g.detail && !IS_SOFTWARE) {   // software GL (verification) skips the per-fragment fbm detail to stay under the GPU watchdog
       var d = g.detail === true ? {} : g.detail;
       applyDetail(nm, { freq: d.freq || 1.1, roughAmp: d.roughAmp === undefined ? 0.32 : d.roughAmp, normalAmp: d.normalAmp === undefined ? 0.7 : d.normalAmp, roughFloor: d.roughFloor === undefined ? 0.72 : d.roughFloor });
     }
@@ -990,7 +806,7 @@
       color: G.tint || 0xffffff, roughness: G.roughness === undefined ? 0.96 : G.roughness, metalness: G.metalness || 0,
       envMapIntensity: G.envIntensity === undefined ? 0.35 : G.envIntensity
     });
-    applyDetail(mat, {
+    if (!IS_SOFTWARE) applyDetail(mat, {
       freq: G.detailFreq || 1.35, roughAmp: G.detailRough === undefined ? 0.34 : G.detailRough,
       normalAmp: G.detailNormal === undefined ? 0.65 : G.detailNormal, roughFloor: 0.70
     });
@@ -1017,6 +833,55 @@
 
   var scatterRoot = new THREE.Group(); scatterRoot.name = 'scenery'; scene.add(scatterRoot);
   var scatterCount = 0;
+  var scWraps = [];                // { wrap, url }
+  var colliders = [];              // { box: THREE.Box3, kind, label, wrap }
+  var colliderMeshes = [];         // invisible box proxies raycast by the camera spring-arm
+  var collisionRoot = new THREE.Group(); collisionRoot.name = 'colliders'; scene.add(collisionRoot);
+  var unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+  var colliderMat = new THREE.MeshBasicMaterial({ visible: false });
+
+  /* B) COLLISION COLLIDERS — THREE.Box3 per placed structure / cliff / boulder / fire pit.
+     Arch-type assets are carved into two legs + a lintel box so the central opening stays
+     passable for the hero (measured from the real CC0 geometry: ruin arch opening ≈ 0.16W × 0.72H,
+     roman arch ≈ 0.16W × 0.60H). */
+  function archSpec(url) {
+    if (/roman_arch/i.test(url)) return { halfW: 0.16, top: 0.60 };
+    if (/ruin_arch/i.test(url)) return { halfW: 0.16, top: 0.76 };
+    return null;
+  }
+  function pushColliderBox(box, kind, label, wrap) {
+    var c = { box: box.clone(), kind: kind, label: label, wrap: wrap || null };
+    colliders.push(c);
+    var sz = box.getSize(V3(0, 0, 0)), ct = box.getCenter(V3(0, 0, 0));
+    var m = new THREE.Mesh(unitBoxGeo, colliderMat);
+    m.position.copy(ct); m.scale.set(Math.max(0.01, sz.x), Math.max(0.01, sz.y), Math.max(0.01, sz.z));
+    m.visible = false; m.matrixAutoUpdate = false; m.updateMatrix(); m.updateMatrixWorld(true);
+    m.userData.collider = c;
+    collisionRoot.add(m); colliderMeshes.push(m);
+  }
+  function addWrapCollider(wrap, url) {
+    wrap.updateMatrixWorld(true);
+    var box = new THREE.Box3().setFromObject(wrap);
+    if (box.isEmpty()) return;
+    var spec = archSpec(url);
+    if (spec) {
+      var w = box.max.x - box.min.x, h = box.max.y - box.min.y;
+      var cx = (box.min.x + box.max.x) * 0.5;
+      var hw = w * spec.halfW, topY = box.min.y + h * spec.top;
+      pushColliderBox(new THREE.Box3(V3(box.min.x, box.min.y, box.min.z), V3(cx - hw, box.max.y, box.max.z)), 'arch-leg', url, wrap);
+      pushColliderBox(new THREE.Box3(V3(cx + hw, box.min.y, box.min.z), V3(box.max.x, box.max.y, box.max.z)), 'arch-leg', url, wrap);
+      pushColliderBox(new THREE.Box3(V3(cx - hw, topY, box.min.z), V3(cx + hw, box.max.y, box.max.z)), 'arch-lintel', url, wrap);
+    } else {
+      pushColliderBox(box, 'solid', url, wrap);
+    }
+  }
+  function rebuildColliders() {
+    colliders.length = 0;
+    for (var i = colliderMeshes.length - 1; i >= 0; i--) collisionRoot.remove(colliderMeshes[i]);
+    colliderMeshes.length = 0;
+    for (var wi = 0; wi < scWraps.length; wi++) addWrapCollider(scWraps[wi].wrap, scWraps[wi].url);
+  }
+
   var scatterReady = (function () {
     var list = C.scatter || [];
     if (!list.length) return Promise.resolve();
@@ -1047,12 +912,15 @@
           wrap.rotation.set(it.rx || 0, it.ry || 0, it.rz || 0);
           var gy = groundHeight(it.x || 0, it.z || 0);
           wrap.position.set(it.x || 0, gy + (it.y || 0), it.z || 0);
+          wrap.name = 'sc|' + (g.url || '') + '|' + scatterCount;
+          wrap.updateMatrixWorld(true);
           scatterRoot.add(wrap);
+          scWraps.push({ wrap: wrap, url: g.url || '' });
           scatterCount++;
         });
         return true;
       });
-    }));
+    })).then(function () { rebuildColliders(); return true; });
   })();
 
   /* =====================================================================
@@ -1088,32 +956,33 @@
   }
   var AX = V3(1, 0, 0), AY = V3(0, 1, 0), AZ = V3(0, 0, 1);
 
-  /* --- procedural air poses (layered after mixer.update) --- */
+  /* --- gentle air poses (clamped to safe anatomical ranges; layered after mixer.update) --- */
   function poseJump(w) {
-    rot('mixamorigLeftUpLeg', 1, 0, 0, -1.15, w);
-    rot('mixamorigLeftLeg', 1, 0, 0, 1.35, w);
-    rot('mixamorigRightUpLeg', 1, 0, 0, -0.15, w);
-    rot('mixamorigRightLeg', 1, 0, 0, 0.55, w);
-    rot('mixamorigLeftArm', 0, 0, 1, 0.95, w); rot('mixamorigLeftArm', 1, 0, 0, -0.55, w);
-    rot('mixamorigRightArm', 0, 0, 1, -1.05, w); rot('mixamorigRightArm', 1, 0, 0, 0.35, w);
-    rot('mixamorigLeftForeArm', 0, 0, 1, 0.45, w); rot('mixamorigRightForeArm', 0, 0, 1, -0.55, w);
-    rot('mixamorigSpine', 1, 0, 0, 0.30, w); rot('mixamorigSpine2', 1, 0, 0, 0.12, w);
-    rot('mixamorigHead', 1, 0, 0, -0.30, w);
+    w = clamp(w, 0, 1) * 0.85;
+    rot('mixamorigLeftUpLeg', 1, 0, 0, -0.42, w);
+    rot('mixamorigLeftLeg', 1, 0, 0, 0.55, w);
+    rot('mixamorigRightUpLeg', 1, 0, 0, -0.10, w);
+    rot('mixamorigRightLeg', 1, 0, 0, 0.28, w);
+    rot('mixamorigLeftArm', 0, 0, 1, 0.30, w); rot('mixamorigLeftArm', 1, 0, 0, -0.18, w);
+    rot('mixamorigRightArm', 0, 0, 1, -0.30, w); rot('mixamorigRightArm', 1, 0, 0, -0.18, w);
+    rot('mixamorigLeftForeArm', 0, 0, 1, 0.22, w); rot('mixamorigRightForeArm', 0, 0, 1, -0.22, w);
+    rot('mixamorigSpine', 1, 0, 0, 0.10, w);
+    rot('mixamorigHead', 1, 0, 0, -0.10, w);
   }
   function poseGlide(w) {
-    rot('mixamorigLeftArm', 1, 0, 0, 1.05, w); rot('mixamorigRightArm', 1, 0, 0, 1.05, w);
-    rot('mixamorigLeftArm', 0, 0, 1, 0.42, w); rot('mixamorigRightArm', 0, 0, 1, -0.42, w);
-    rot('mixamorigLeftForeArm', 1, 0, 0, -0.25, w); rot('mixamorigRightForeArm', 1, 0, 0, -0.25, w);
-    rot('mixamorigLeftUpLeg', 1, 0, 0, 0.20, w); rot('mixamorigRightUpLeg', 1, 0, 0, 0.10, w);
-    rot('mixamorigLeftLeg', 1, 0, 0, -0.10, w); rot('mixamorigRightLeg', 1, 0, 0, -0.22, w);
-    rot('mixamorigHead', 1, 0, 0, -0.85, w); rot('mixamorigNeck', 1, 0, 0, -0.25, w);
-    rot('mixamorigSpine', 1, 0, 0, -0.10, w);
+    w = clamp(w, 0, 1) * 0.8;
+    rot('mixamorigLeftArm', 1, 0, 0, 0.28, w); rot('mixamorigRightArm', 1, 0, 0, 0.28, w);
+    rot('mixamorigLeftArm', 0, 0, 1, 0.34, w); rot('mixamorigRightArm', 0, 0, 1, -0.34, w);
+    rot('mixamorigLeftForeArm', 1, 0, 0, -0.14, w); rot('mixamorigRightForeArm', 1, 0, 0, -0.14, w);
+    rot('mixamorigLeftUpLeg', 1, 0, 0, 0.10, w); rot('mixamorigRightUpLeg', 1, 0, 0, 0.04, w);
+    rot('mixamorigLeftLeg', 1, 0, 0, 0.16, w); rot('mixamorigRightLeg', 1, 0, 0, 0.22, w);
+    rot('mixamorigHead', 1, 0, 0, -0.22, w); rot('mixamorigNeck', 1, 0, 0, -0.08, w);
+    rot('mixamorigSpine', 1, 0, 0, -0.04, w);
   }
   function poseRunLean(w) {
-    rot('mixamorigSpine', 1, 0, 0, 0.13, w);
-    rot('mixamorigHead', 1, 0, 0, -0.16, w);
-    rot('mixamorigLeftArm', 1, 0, 0, 0.25, w);
-    rot('mixamorigRightArm', 1, 0, 0, 0.25, w);
+    w = clamp(w, 0, 1);
+    rot('mixamorigSpine', 1, 0, 0, 0.08, w);
+    rot('mixamorigHead', 1, 0, 0, -0.08, w);
   }
 
   /* --- ribbon (flowing scarf / wings of light) --- */
@@ -1151,6 +1020,7 @@
         for (var i2 = 0; i2 <= N; i2++) {
           var s = i2 / N;
           var flutter = cfg.amp * Math.pow(s, 0.9) * (0.55 + 0.45 * speed);
+          var nyFix = 0;
           var wave = Math.sin(s * cfg.freq - t * cfg.speed * (0.8 + 0.5 * speed) + phase);
           var wave2 = Math.sin(s * cfg.freq * 0.55 - t * cfg.speed * 0.6 + phase * 1.7);
           var back = L * s;
@@ -1158,12 +1028,16 @@
           var x2 = cfg.side + yawOff * s + (wave * flutter + wave2 * flutter * 0.45) * Math.cos(yawOff) + (cfg.flare || 0) * s * (cfg.sideSign || 1);
           var y2 = cfg.lift * s - droop + wave2 * flutter * 0.55 + (cfg.rise || 0) * s;
           var z2 = -back * Math.cos(yawOff) + wave * flutter * 0.25;
+          /* keep the cloth behind the back plane and above the ground (no body / floor clipping) */
+          if (z2 > -0.03) z2 = -0.03;
+          var minY = 0.10 - cfg.anchor[1];
+          if (y2 < minY) { y2 = minY; nyFix = 1; }
           var hw = lerp(w0, w1, s) * 0.5;
           var tw = wave * 0.35 * s;
-          var nx = Math.cos(tw), ny = Math.sin(tw) * 0.8;
+          var nx = Math.cos(tw), ny = Math.min(Math.abs(Math.sin(tw) * 0.8), nyFix ? 0.15 : 1);
           var o = i2 * 6;
-          p[o] = x2 - nx * hw; p[o + 1] = y2 - ny * hw; p[o + 2] = z2 - Math.abs(Math.sin(tw)) * hw * 0.4;
-          p[o + 3] = x2 + nx * hw; p[o + 4] = y2 + ny * hw; p[o + 5] = z2 + Math.abs(Math.sin(tw)) * hw * 0.4;
+          p[o] = x2 - nx * hw; p[o + 1] = Math.max(0.10 - cfg.anchor[1], y2 - ny * hw); p[o + 2] = z2 - Math.abs(Math.sin(tw)) * hw * 0.4;
+          p[o + 3] = x2 + nx * hw; p[o + 4] = Math.max(0.10 - cfg.anchor[1], y2 + ny * hw); p[o + 5] = z2 + Math.abs(Math.sin(tw)) * hw * 0.4;
         }
         geo.attributes.position.needsUpdate = true;
         geo.computeVertexNormals();
@@ -1266,7 +1140,7 @@
     };
   });
   function loadExhibits() {
-    return Promise.all(EX.map(function (ex) {
+    return vfxReady.then(function () { return Promise.all(EX.map(function (ex) {
       return loadGLTF(ex.cfg.glb).then(function (g) {
         var s = g.scene;
         var bb = new THREE.Box3().setFromObject(s); var sz = bb.getSize(V3(0, 0, 0)), c = bb.getCenter(V3(0, 0, 0));
@@ -1295,7 +1169,7 @@
         ex.root.position.set(ex.cfg.position[0], ex.cfg.position[1], ex.cfg.position[2]);
         if (ex.cfg.rotation) ex.root.rotation.set(ex.cfg.rotation[0], ex.cfg.rotation[1], ex.cfg.rotation[2]);
         var hal = new THREE.Sprite(new THREE.SpriteMaterial({
-          map: haloTex, color: ex.cfg.haloColor || 0x9fc8ff, transparent: true, opacity: 0.0,
+          map: vfxTex.glow || haloTex, color: ex.cfg.haloColor || 0x9fc8ff, transparent: true, opacity: 0.0,
           blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, toneMapped: false
         }));
         hal.scale.setScalar((ex.cfg.size || 1.4) * (ex.cfg.haloScale || 1.9));
@@ -1305,7 +1179,7 @@
         ctx.solidTargets.push(ex.root);
         return ex;
       });
-    }));
+    })); });
   }
 
   /* =====================================================================
@@ -1448,20 +1322,171 @@
   }
 
   /* =====================================================================
-     FRAME LOOP
+     v3.0 COLLISION AUDIT · PATH/SPRING-ARM HELPERS
+     ===================================================================== */
+  var HERO_HOLD_P = 0.05;          // hero turns in place until here → backward walking impossible
+  var FIRST_STOP_P = 1 / 7;        // first choreography stop (p = 0.1429)
+  function pathP(p) {
+    if (p <= HERO_HOLD_P) return 0;
+    if (p < FIRST_STOP_P) return (p - HERO_HOLD_P) / (FIRST_STOP_P - HERO_HOLD_P) * FIRST_STOP_P;
+    return p;
+  }
+  function heroPointAt(p) {
+    var pp = pathP(p);
+    var q = heroCurve.getPoint(pp);
+    return { pathP: pp, pos: q, lift: Math.max(0, q.y) };
+  }
+  function heroYawAt(p) {
+    var pp = pathP(p);
+    var tan = heroCurve.getTangent(pp);
+    if (tan.lengthSq() < 1e-9) tan.set(0, 0, -1);
+    tan.normalize();
+    var yaw = Math.atan2(tan.x, tan.z);
+    var A = C.actions ? C.actions(p, 0, 0) : null;
+    if (A && A.turn !== undefined) yaw += Math.PI * (1 - A.turn);
+    return yaw;
+  }
+  /* three body spheres (belly / legs / head) against every Box3 collider */
+  var HERO_TEST_SPHERES = [[0.30, 0.40], [-0.50, 0.30], [0.74, 0.26]];
+  function heroBodyRootY(x, z, lift) { return groundHeight(x, z) + (heroState.hipY || 0.98) + (lift || 0); }
+  function heroHitColliders(x, z, lift) {
+    var rootY = heroBodyRootY(x, z, lift);
+    var hits = [];
+    for (var i = 0; i < colliders.length; i++) {
+      var c = colliders[i], b = c.box;
+      if (x < b.min.x - 0.6 || x > b.max.x + 0.6 || z < b.min.z - 0.6 || z > b.max.z + 0.6) continue;
+      for (var k = 0; k < HERO_TEST_SPHERES.length; k++) {
+        var cy = rootY + HERO_TEST_SPHERES[k][0], rr = HERO_TEST_SPHERES[k][1];
+        if (cy + rr < b.min.y || cy - rr > b.max.y) continue;
+        var dx = Math.max(b.min.x - x, 0, x - b.max.x);
+        var dy = Math.max(b.min.y - cy, 0, cy - b.max.y);
+        var dz = Math.max(b.min.z - z, 0, z - b.max.z);
+        if (dx * dx + dy * dy + dz * dz < rr * rr - 1e-6) { hits.push(c); break; }
+      }
+    }
+    return hits;
+  }
+  function validateHeroPath() {
+    var bad = [];
+    for (var i = 0; i <= 100; i++) {
+      var p = i / 100, q = heroPointAt(p);
+      var hits = heroHitColliders(q.pos.x, q.pos.z, q.lift);
+      if (hits.length) bad.push({
+        p: +p.toFixed(2), x: +q.pos.x.toFixed(2), z: +q.pos.z.toFixed(2), lift: +q.lift.toFixed(2),
+        hits: hits.map(function (c) { return c.label + ':' + c.kind; })
+      });
+    }
+    return bad;
+  }
+  var nudgeLog = [];
+  function wrapStillHits(wrap) {
+    for (var i = 0; i <= 100; i++) {
+      var q = heroPointAt(i / 100);
+      var hits = heroHitColliders(q.pos.x, q.pos.z, q.lift);
+      for (var h = 0; h < hits.length; h++) if (hits[h].wrap === wrap) return true;
+    }
+    return false;
+  }
+  function nudgePathObstacles() {
+    nudgeLog = [];
+    for (var pass = 0; pass < 25; pass++) {
+      var bad = validateHeroPath();
+      if (!bad.length) break;
+      var todo = [];
+      for (var b = 0; b < bad.length; b++) {
+        var q = heroPointAt(bad[b].p);
+        var hits = heroHitColliders(q.pos.x, q.pos.z, q.lift);
+        for (var h = 0; h < hits.length; h++) {
+          var c = hits[h];
+          if (c.kind !== 'solid' || !c.wrap) continue;
+          if (/tower|spire|portal|gable|cloister|lancets|castle_door/i.test(c.label)) continue;
+          if (todo.indexOf(c.wrap) < 0) todo.push({ wrap: c.wrap, heroX: q.pos.x, label: c.label });
+        }
+      }
+      if (!todo.length) break;
+      for (var t = 0; t < todo.length; t++) {
+        var tw = todo[t], wrap = tw.wrap;
+        var dir = (wrap.position.x < tw.heroX) ? -1 : 1;
+        var moved = 0;
+        for (var step = 0; step < 14; step++) {
+          wrap.position.x += dir * 0.35; moved += dir * 0.35;
+          wrap.updateMatrixWorld(true);
+          rebuildColliders();
+          if (!wrapStillHits(wrap)) break;
+        }
+        nudgeLog.push({ wrap: wrap.name, dx: +moved.toFixed(2) });
+      }
+    }
+    rebuildColliders();
+  }
+  var collisionSummary = { pathSamples: 101, penetrations: [], nudged: [] };
+
+  /* B) CAMERA SPRING-ARM — THREE.Raycaster from heroFocus to the desired camera position.
+     Any wall / column / cliff hit pulls the camera to 0.4 m in front of the obstacle;
+     camera.y is always kept ≥ terrainH(x,z) + 0.85. */
+  var springRay = new THREE.Raycaster();
+  var springState = { clamped: false, hit: null, groundClamped: false, desiredDist: 0, actualDist: 0, clearance: 99 };
+  var _sv1 = V3(0, 0, 0), _sv2 = V3(0, 0, 0);
+  function applySpringArm(focus, desired, out) {
+    out.copy(desired);
+    _sv1.copy(desired).sub(focus);
+    var len = _sv1.length();
+    springState.clamped = false; springState.hit = null; springState.groundClamped = false;
+    springState.desiredDist = +len.toFixed(3);
+    if (len > 0.02 && colliderMeshes.length) {
+      _sv2.copy(_sv1).multiplyScalar(1 / len);
+      springRay.set(focus, _sv2);
+      springRay.near = 0; springRay.far = len;
+      var hits = springRay.intersectObjects(colliderMeshes, false);
+      if (hits.length) {
+        var hd = hits[0].distance;
+        var d = Math.max(0.55, hd - 0.40);
+        out.copy(focus).addScaledVector(_sv2, d);
+        springState.clamped = true;
+        var hc = hits[0].object.userData.collider;
+        springState.hit = hc ? (hc.label + ':' + hc.kind) : 'collider';
+      }
+    }
+    var gz = groundHeight(out.x, out.z);
+    if (out.y < gz + 0.85) { out.y = gz + 0.85; springState.groundClamped = true; }
+    springState.actualDist = +out.distanceTo(focus).toFixed(3);
+    springState.clearance = +(out.y - groundHeight(out.x, out.z)).toFixed(3);
+    return out;
+  }
+  function cameraAudit() {
+    var rows = [], blocked = 0, ground = 0, minClear = 999;
+    var out = V3(0, 0, 0);
+    for (var i = 0; i <= 100; i++) {
+      var p = i / 100, q = heroPointAt(p);
+      var cp = camCurve.getPoint(p);
+      var focus = V3(q.pos.x, heroBodyRootY(q.pos.x, q.pos.z, q.lift) + 0.45, q.pos.z);
+      applySpringArm(focus, cp, out);
+      if (springState.clamped) blocked++;
+      if (springState.groundClamped) ground++;
+      if (springState.clearance < minClear) minClear = springState.clearance;
+      if (springState.clamped || springState.groundClamped) rows.push({ p: +p.toFixed(2), clamped: springState.clamped, hit: springState.hit, clearance: springState.clearance });
+    }
+    return { samples: 101, desiredBlocked: blocked, groundClamped: ground, minClearance: +minClear.toFixed(3), rows: rows };
+  }
+
+  /* =====================================================================
+     FRAME LOOP (updateWorld is also callable manually through __world.step for exact audits)
      ===================================================================== */
   var clock = new THREE.Clock();
-  var tmpV = V3(0, 0, 0), tmpQ = new THREE.Quaternion();
+  var tmpV = V3(0, 0, 0);
   var worldUpdate = C.buildWorld ? C.buildWorld(ctx) : null;
   var tGlobal = 0;
   var frameCount = 0;
+  var manualMode = false;
+  var freeCam = null;
   var prevHeroPos = heroCurve.getPoint(0);
-  var prevP = 0, prevYaw = 0, prevPTime = 0;
+  var prevYaw = 0;
   var moveVel = 0;            // smoothed actual world speed (units / second)
+  var wIdle = 1, wWalk = 0, wRun = 0;   // smoothed clip weights, always normalised to 1.0
   var camLookSm = null;       // smoothed look target
   var camFwd = V3(0, 0, -1), camRight = V3(1, 0, 0), camUp = V3(0, 1, 0);
   var parallaxX = 0, parallaxY = 0, camBank = 0;
-  var animDbg = { idle: 1, walk: 0, run: 0, speed: 0, grounded: true };
+  var animDbg = { idle: 1, walk: 0, run: 0, sum: 1, speed: 0, grounded: true, lift: 0, foot: 0 };
 
   function project(v) {
     var w = v.clone().project(camera);
@@ -1470,9 +1495,9 @@
 
   var HERO_STRIDE_RUN = (C.hero && C.hero.strideRun) || 8.2;
   var HERO_STRIDE_WALK = (C.hero && C.hero.strideWalk) || 1.7;
+  var _focusV = V3(0, 0, 0), _desiredV = V3(0, 0, 0);
 
-  function frame() {
-    var dt = Math.min(0.05, clock.getDelta() || 0.016);
+  function updateWorld(dt) {
     tGlobal += dt;
     var kk = 1 - Math.exp(-dt * (C.scrollDamp || 5.5));
     pCur += (pTarget - pCur) * kk;
@@ -1483,29 +1508,41 @@
     var A = C.actions(p, dt, pCur - pTarget);
 
     /* ---- actual world travel speed (drives Idle/Walk/Run blend + timeScale) ---- */
-    var hp = heroCurve.getPoint(p);
+    var q = heroPointAt(p);
+    var hp = q.pos, lift = q.lift;
     var instSpeed = 0;
     if (dt > 0.0001) instSpeed = clamp(hp.distanceTo(prevHeroPos) / dt, 0, 80);
     prevHeroPos.copy(hp);
     moveVel += (instSpeed - moveVel) * (1 - Math.exp(-dt * 9.0));
     if (moveVel < 0.02) moveVel = 0;
 
+    /* ---- Idle ↔ Walk ↔ Run weights: sum normalised to exactly 1.0, Idle = 1.0 at rest ---- */
     var airW = clamp(Math.max(A.jumpW || 0, A.glideW || 0), 0, 1);
-    var grounded = airW < 0.55;
+    var airFrozen = airW >= 0.5;
+    var grounded = !airFrozen && lift < 0.02;
     var walkT = smooth(0.10, 1.9, moveVel);
     var runT = smooth(2.2, 7.2, moveVel);
-    var wIdle = (1 - walkT) * (1 - airW);
-    var wWalk = walkT * (1 - runT) * (1 - airW);
-    var wRun = runT * (1 - airW);
-    // when airborne, freeze the locomotion weights at 0 (pose layers take over)
+    var tIdle, tWalk, tRun;
+    if (airFrozen) { tIdle = 1; tWalk = 0; tRun = 0; }
+    else { tIdle = 1 - walkT; tWalk = walkT * (1 - runT); tRun = walkT * runT; }
+    if (moveVel <= 0.02 && !airFrozen) { wIdle = 1; wWalk = 0; wRun = 0; }
+    else {
+      var wk = 1 - Math.exp(-dt * 10.0);
+      wIdle += (tIdle - wIdle) * wk; wWalk += (tWalk - wWalk) * wk; wRun += (tRun - wRun) * wk;
+    }
+    var wsum = wIdle + wWalk + wRun;
+    if (!(wsum > 1e-6)) { wIdle = 1; wWalk = 0; wRun = 0; wsum = 1; }
+    wIdle /= wsum; wWalk /= wsum; wRun /= wsum;
     actIdle.setEffectiveWeight(wIdle);
     actWalk.setEffectiveWeight(wWalk);
     actRun.setEffectiveWeight(wRun);
     actWalk.timeScale = clamp(moveVel / HERO_STRIDE_WALK, 0.45, 1.9);
     actRun.timeScale = clamp(moveVel / HERO_STRIDE_RUN, 0.55, 2.1) * (C.hero.runSpeed || 1.25) / 1.25;
-    animDbg.idle = wIdle; animDbg.walk = wWalk; animDbg.run = wRun; animDbg.speed = moveVel; animDbg.grounded = grounded;
+    if (mixer) mixer.timeScale = 1;   // keep the mixer writing a fresh clip pose every frame (a frozen mixer would let pose layers accumulate)
+    animDbg.idle = wIdle; animDbg.walk = wWalk; animDbg.run = wRun; animDbg.sum = wIdle + wWalk + wRun;
+    animDbg.speed = moveVel; animDbg.grounded = grounded; animDbg.lift = lift;
 
-    /* --- hero pose --- */
+    /* --- hero pose (gentle clamped air poses layered over frozen locomotion) --- */
     if (heroModel && mixer) {
       mixer.update(dt);
       heroModel.updateMatrixWorld(true);
@@ -1514,15 +1551,18 @@
       if (A.glideW > 0.001) poseGlide(A.glideW);
     }
 
-    /* --- hero transform: rotation.y exactly follows spline tangent (+ reveal turn at cover) --- */
-    var tan = heroCurve.getTangent(p).normalize();
-    var yaw = Math.atan2(tan.x, tan.z);
-    if (A.turn !== undefined) yaw += Math.PI * (1 - A.turn);
-    var bob = (A.bob || 0) * Math.sin(tGlobal * (A.bobFreq || 2.6)) * clamp(moveVel / 3.0, 0, 1);
-    var heroY = Math.max(0, hp.y) + heroState.hipY + bob + (A.dip || 0);
+    /* --- hero transform: rotation.y strictly follows the spline tangent (+ in-place turn at cover) --- */
+    var yaw = heroYawAt(p);
+    var heroGnd = groundHeight(hp.x, hp.z);
+    /* grounding: outside jump/glide arcs the hero sits exactly on terrainH(x,z) (no floating, no sinking) */
+    var airDip = (lift > 0.002) ? (A.dip || 0) : 0;
+    var heroY = heroGnd + heroState.hipY + lift + airDip;
+    var minHeroY = heroGnd + heroState.hipY + lift;
+    if (heroY < minHeroY) heroY = minHeroY;
     heroRoot.position.set(hp.x, heroY, hp.z);
     heroRoot.rotation.set(A.pitch || 0, yaw, A.roll || 0);
     heroRoot.updateMatrixWorld(true);
+    animDbg.foot = +(heroRoot.position.y - heroState.hipY - heroGnd).toFixed(3);
 
     /* --- visual speed for ribbons / wind streaks / wisps: actual motion + air phases --- */
     var speedN = clamp(Math.max(airW * 0.9, moveVel / 11.0), 0, 1);
@@ -1532,36 +1572,43 @@
     /* --- camera: damped look target, pointer parallax, subtle bank + FOV kick --- */
     var cp = camCurve.getPoint(p);
     var lk = lookCurve.getPoint(p);
-    // pointer parallax (damped)
     var pk = 1 - Math.exp(-dt * 3.2);
     parallaxX += ((pointer.inside ? pointer.nx : 0) * 0.42 - parallaxX) * pk;
     parallaxY += ((pointer.inside ? -pointer.ny : 0) * 0.22 - parallaxY) * pk;
-    // travel-speed bank
     var dYaw = Math.abs(yaw - prevYaw); if (dYaw > Math.PI) dYaw = 2 * Math.PI - dYaw;
     prevYaw = yaw;
     var bankTarget = clamp(-dYaw / Math.max(dt, 0.001) * 0.012, -0.028, 0.028) * (p > 0.19 ? 1 : 0);
     camBank += (bankTarget - camBank) * (1 - Math.exp(-dt * 4.0));
 
-    var targetLook = tmpV.set(hp.x + lk.x, Math.max(0, hp.y) + lk.y, hp.z + lk.z);
+    var targetLook = tmpV.set(hp.x + lk.x, heroGnd + lift + lk.y, hp.z + lk.z);
     if (!camLookSm) camLookSm = targetLook.clone();
     camLookSm.lerp(targetLook, 1 - Math.exp(-dt * 7.5));
 
-    camera.position.set(cp.x + Math.sin(tGlobal * 0.31) * 0.04, cp.y + Math.sin(tGlobal * 0.47) * 0.03, cp.z);
+    _desiredV.set(cp.x + Math.sin(tGlobal * 0.31) * 0.04, cp.y + Math.sin(tGlobal * 0.47) * 0.03, cp.z);
+    camera.position.copy(_desiredV);
     camera.lookAt(camLookSm);
-    // apply damped pointer parallax in camera-local space
     camFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
     camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
     camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
-    camera.position.addScaledVector(camRight, parallaxX).addScaledVector(camUp, parallaxY);
+    _desiredV.addScaledVector(camRight, parallaxX).addScaledVector(camUp, parallaxY);
+
+    /* camera spring-arm: raycast heroFocus → desired camera; pull to 0.4 m before any obstruction */
+    _focusV.set(hp.x, heroRoot.position.y + 0.45, hp.z);
+    applySpringArm(_focusV, _desiredV, camera.position);
     camera.lookAt(camLookSm);
     if (Math.abs(camBank) > 0.0005) camera.rotateZ(camBank);
 
     var fv = A.fov || C.fov || 36;
     fv += clamp(moveVel / 14.0, 0, 1) * (C.cam && C.cam.fovKick !== undefined ? C.cam.fovKick : 1.2);
     if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
+    if (freeCam) {
+      camera.position.copy(freeCam.pos);
+      camera.lookAt(freeCam.target);
+      if (freeCam.fov) { camera.fov = freeCam.fov; camera.updateProjectionMatrix(); }
+    }
     camera.updateMatrixWorld(true);
 
-    /* --- engine updatables (mist, god rays, drift fields, contact AO) --- */
+    /* --- engine updatables (mist, drift fields, contact AO) --- */
     for (var ui = 0; ui < ctx.updatables.length; ui++) ctx.updatables[ui](tGlobal, dt, hp, A, heroY, yaw);
 
     /* --- world / architecture --- */
@@ -1600,17 +1647,39 @@
     }
     if (hovered) { canvas.style.cursor = hovered.hover > 0.45 ? 'pointer' : 'default'; }
     else canvas.style.cursor = 'default';
+  }
 
+  function frame() {
+    var dt = Math.min(0.05, clock.getDelta() || 0.016);
+    updateWorld(dt);
     renderFrame();
     frameCount++;
-    requestAnimationFrame(frame);
+    if (!manualMode) requestAnimationFrame(frame);
+  }
+
+  function motionSnapshot() {
+    return {
+      p: +pCur.toFixed(4), pTarget: +pTarget.toFixed(4), pathP: +pathP(pCur).toFixed(4),
+      hero: heroRoot.position.toArray().map(function (v) { return +v.toFixed(4); }),
+      yaw: +heroRoot.rotation.y.toFixed(4), speed: +moveVel.toFixed(4),
+      weights: { idle: +wIdle.toFixed(4), walk: +wWalk.toFixed(4), run: +wRun.toFixed(4), sum: +(wIdle + wWalk + wRun).toFixed(4) },
+      lift: +animDbg.lift.toFixed(3), foot: animDbg.foot, grounded: animDbg.grounded,
+      spring: { clamped: springState.clamped, hit: springState.hit, clearance: springState.clearance }
+    };
   }
 
   sections.forEach(function (s) { s.classList.add('is-active'); });
 
   /* boot */
   measureScroll(); onScroll(); pCur = pTarget;
-  Promise.all([readyPromise, loadExhibits(), skyReady, groundReady, scatterReady]).then(function () {
+  Promise.all([readyPromise, loadExhibits(), skyReady, groundReady, scatterReady, vfxReady]).then(function () {
+    /* B) full 101-sample hero path audit + automatic corridor nudge + final proof */
+    rebuildColliders();
+    nudgePathObstacles();
+    collisionSummary = {
+      pathSamples: 101, penetrations: validateHeroPath(), nudged: nudgeLog.slice(),
+      colliders: colliders.length, archColliders: colliders.filter(function (c) { return c.kind !== 'solid'; }).length
+    };
     root.classList.add('is-ready');
     var boot = doc.getElementById('boot'); if (boot) boot.classList.add('gone');
     if (C.onReady) C.onReady(ctx);
@@ -1623,8 +1692,9 @@
         pTarget = clamp(v, 0, 1);
         if (instant !== false) {
           pCur = pTarget;
-          prevHeroPos.copy(heroCurve.getPoint(pCur));
-          moveVel = 0;
+          prevHeroPos.copy(heroPointAt(pCur).pos);
+          moveVel = 0; wIdle = 1; wWalk = 0; wRun = 0;
+          camLookSm = null;
           if (progressBar) progressBar.style.width = (pCur * 100) + '%';
           setChapter(Math.round(pTarget * 7));
         }
@@ -1632,6 +1702,54 @@
       setScroll: function (v) { pTarget = clamp(v, 0, 1); setChapter(Math.round(pTarget * 7)); },
       getP: function () { return pCur; },
       targetP: function () { return pTarget; },
+      manual: function (on) { manualMode = !!on; },
+      step: function (dt) { updateWorld(dt || 1 / 60); return motionSnapshot(); },
+      snapshot: motionSnapshot,
+      setFreeCam: function (pos, target, fov) {
+        freeCam = pos ? { pos: V3(pos[0], pos[1], pos[2]), target: V3(target[0], target[1], target[2]), fov: fov || 0 } : null;
+      },
+      collisionReport: function () { return collisionSummary; },
+      cameraAudit: cameraAudit,
+      springProbe: function (p, bmin, bmax) {
+        var q = heroPointAt(p);
+        var cp = camCurve.getPoint(p);
+        var focus = V3(q.pos.x, heroBodyRootY(q.pos.x, q.pos.z, q.lift) + 0.45, q.pos.z);
+        pushColliderBox(new THREE.Box3(V3(bmin[0], bmin[1], bmin[2]), V3(bmax[0], bmax[1], bmax[2])), 'probe', 'probe-box', null);
+        var out = V3(0, 0, 0);
+        applySpringArm(focus, cp, out);
+        var res = {
+          p: p, desired: cp.toArray().map(function (v) { return +v.toFixed(3); }),
+          actual: out.toArray().map(function (v) { return +v.toFixed(3); }),
+          clamped: springState.clamped, hit: springState.hit,
+          desiredDist: springState.desiredDist, actualDist: springState.actualDist,
+          pullMargin: +(springState.desiredDist - springState.actualDist).toFixed(3), clearance: springState.clearance
+        };
+        colliderMeshes.pop(); colliders.pop(); collisionRoot.remove(collisionRoot.children[collisionRoot.children.length - 1]);
+        return res;
+      },
+      motionTable: function (list) {
+        list = list || [0, 0.01, 0.02, 0.04, 0.06, 0.08, 0.10, 0.15, 0.25, 0.50];
+        var rows = [], dp = 0.004;
+        for (var i = 0; i < list.length; i++) {
+          var p = list[i];
+          var a = heroPointAt(p), b = heroPointAt(Math.min(1, p + dp));
+          var dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, dd = Math.sqrt(dx * dx + dz * dz);
+          var yaw = heroYawAt(p);
+          var fx = Math.sin(yaw), fz = Math.cos(yaw);
+          var moving = dd > 0.008;
+          var dot = dd > 1e-9 ? (fx * dx + fz * dz) / dd : null;
+          var dpp = pathP(Math.min(1, p + dp)) - pathP(p);
+          rows.push({
+            p: p, moving: moving,
+            speedMperP: +((dpp > 1e-9 ? dd / dpp : 0)).toFixed(2),
+            yaw: +yaw.toFixed(3),
+            forward: [+fx.toFixed(3), 0, +fz.toFixed(3)],
+            vel: dd > 1e-9 ? [+(dx / dd).toFixed(3), 0, +(dz / dd).toFixed(3)] : null,
+            dot: dot === null ? null : +dot.toFixed(3)
+          });
+        }
+        return rows;
+      },
       exhibitScreen: function (key) {
         for (var i = 0; i < EX.length; i++) if (EX[i].cfg.key === key) {
           var ex = EX[i]; var sp = project(ex.root.position);
@@ -1645,12 +1763,16 @@
       sceneCount: sections.length,
       info: function () {
         return {
-          p: pCur, pTarget: pTarget, hero: heroRoot.position.toArray(), cam: camera.position.toArray(), fov: camera.fov,
+          p: +pCur.toFixed(4), pTarget: +pTarget.toFixed(4), pathP: +pathP(pCur).toFixed(4),
+          hero: heroRoot.position.toArray().map(function (v) { return +v.toFixed(3); }), cam: camera.position.toArray().map(function (v) { return +v.toFixed(3); }), fov: +camera.fov.toFixed(1),
           scatter: scatterCount, sky: !!scene.background && !!scene.background.isTexture, env: !!scene.environment,
-          anim: { idle: +animDbg.idle.toFixed(3), walk: +animDbg.walk.toFixed(3), run: +animDbg.run.toFixed(3), speed: +animDbg.speed.toFixed(3), grounded: animDbg.grounded },
+          anim: { idle: +wIdle.toFixed(3), walk: +wWalk.toFixed(3), run: +wRun.toFixed(3), sum: +(wIdle + wWalk + wRun).toFixed(4), speed: +moveVel.toFixed(3), grounded: animDbg.grounded, lift: +animDbg.lift.toFixed(3), foot: animDbg.foot },
           yaw: +heroRoot.rotation.y.toFixed(3),
-          sun: skyInfo.sun ? { u: +skyInfo.sun.u.toFixed(3), v: +skyInfo.sun.v.toFixed(3), dir: [+skyInfo.sun.dir.x.toFixed(3), +skyInfo.sun.dir.y.toFixed(3), +skyInfo.sun.dir.z.toFixed(3)] } : null,
-          post: !!post, postSamples: post ? post.rt.samples : 0, maxAniso: MAX_ANISO, driftFields: driftFields.length, softwareGL: IS_SOFTWARE
+          spring: { clamped: springState.clamped, hit: springState.hit, clearance: springState.clearance },
+          colliders: colliders.length, pathPenetrations: collisionSummary.penetrations.length, nudged: collisionSummary.nudged.length,
+          vfx: Object.keys(vfxTex).length, driftFields: driftFields.length, softwareGL: IS_SOFTWARE,
+          post: !!post, postSamples: post ? post.rt.samples : 0, maxAniso: MAX_ANISO,
+          sun: skyInfo.sun ? { u: +skyInfo.sun.u.toFixed(3), v: +skyInfo.sun.v.toFixed(3), dir: [+skyInfo.sun.dir.x.toFixed(3), +skyInfo.sun.dir.y.toFixed(3), +skyInfo.sun.dir.z.toFixed(3)] } : null
         };
       }
     };

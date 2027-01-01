@@ -1,11 +1,12 @@
 # 공양식 03 · 코발트 일렉트릭 — ORBITAL VANGUARD (궤도 선봉)
 
-붉은사막(Crimson Desert) 아트 디렉션에서 길어 올린 **폭풍 설산 고원 · 빙결의 고대 유적**을
+폭풍 설산 고원과 **빙결의 고대 유적**을
 실제 CC0 에셋(HDRI 스카이박스 · PBR 지형 텍스처 · 스캔 GLB 바위·유적·성상)으로 재구축한
 스크롤 인터랙티브 3D 공양식 (8장면 · 실제 GLB 다중 에셋 · 클릭형 전시 카드)
 
 > 이전 버전에 있던 절차적 도형 배경(Torus/Box/Cylinder 링·아치·기둥·바닥, 셰이더 하늘, 코드 행성)은 **전부 제거**했습니다.
-> 하늘·조명·지형·바위·유적·성상·눈 입자까지 전부 다운로드한 외부 에셋으로만 구성하며, 코드로 남은 것은 안개(FogExp2)·눈 입자·리본 잔상·HUD 링 오버레이뿐입니다.
+> 하늘·조명·지형·바위·유적·성상·VFX 스프라이트까지 전부 다운로드한 외부 에셋으로만 구성하며, 코드로 남은 것은 안개(FogExp2)·스프라이트 파티클 구동 셰이더·리본 잔상·HUD 링 오버레이뿐입니다.
+> v3.0부터 눈발·눈보라·반짝임·안개는 모두 `vendor/vfx/`의 **Kenney Particle Pack(CC0) 실제 알파 PNG 스프라이트**를 회전·UV 셀 샘플링으로 구동합니다(코드로 그린 입자 0).
 
 ## 실행
 ```bash
@@ -37,6 +38,7 @@ python3 -m http.server 8080
 | `assets/searchlight.glb` | **EX-03** 광학 탐조등 | Portable Searchlight — Poly Haven · CC0 |
 | `vendor/ramhead-data.js` | 양 머리 장갑 지오메트리 — `Head` 본에 밀착 장착 | Ram with Curled Horns — Mint · CC0 1.0 |
 | `vendor/three.min.js`, `vendor/gltf-loader.js`, `vendor/rgbe-loader.js` | three.js r159 + GLTFLoader + RGBELoader (전역 스크립트 변환) | three.js authors — MIT |
+| `vendor/vfx/{flake,glint,smoke_a,smoke_b}.png` | v3.0 VFX 스프라이트 — 눈발 소프트 도트 · 얼음 반짝임 · 눈보라/안개 연기 퍼프 (로컬 번들, 런타임 외부 요청 0) | Kenney Particle Pack · CC0 1.0 |
 | `vendor/fonts/` | Pretendard · Instrument Serif · JetBrains Mono (로컬 WOFF) | 각 폰트 라이선스(OFL) 유지 |
 | `index.html` | 8장면 스크롤 스토리 · 카메라/주인공 안무 · Raycaster 클릭 · 상세 드로어 · 2D 폴백 | — |
 
@@ -52,6 +54,12 @@ python3 -m http.server 8080
 - 동작 범위: 스크롤 진행 `p`(0~1) → 8개 키프레임(주인공 이동 곡선 · 카메라 · 시선 · FOV)과
   `Idle → Run → Leap → Glide → Land` 가중치가 이어집니다.
 - `CFG.props` / `CFG.fort` = 배치 목록(`[모델, x, z, 배율, ry, dy, rx, rz, 그림자, 모바일숨김]`), `CFG.exhibits` = 전시물 좌표.
+
+## v3.0 — 실제 VFX 텍스처 · 충돌 방지 · 모션 교정
+- **VFX**: `vendor/vfx/`의 Kenney Particle Pack(CC0) 알파 PNG를 Points 셰이더에서 회전·UV 셀 샘플링(α 컷 + 소프트 블렌딩)으로 구동. 눈발 620(모바일 240)·눈보라 연기 14(6)·얼음 반짝임 24(10)·안개 평면 6. 코드로 그린 눈송이/별/안개 캔버스 텍스처는 전부 제거.
+- **충돌**: 배치된 절벽·바위·성벽·성상 123개를 `THREE.Box3` 콜라이더로 등록 → 주인공 스플라인 101샘플 전수 검사(관통 0). 카메라 스프링암은 매 프레임 `THREE.Raycaster`로 `heroFocus→camera`를 실제 메시와 교차 검사해 걸리면 장애물 앞 0.4m로 당기고, `camera.y ≥ terrainH+0.85`·히어로 최소 이격(2.35m)을 유지. 히어로 발은 점프/활공 구간 밖에서 `terrainH`에 정확히 밀착(최대 오차 0).
+- **모션**: `p<0.06`은 제자리 Idle로 고정(뒤로 걷기 0), 진행 방향은 스플라인 접선과 일치, `Idle↔Walk↔Run` 가중치 합 1.0 정규화, 공중은 Run 클립의 단일 프레임을 고정하고 수동 본 꺾기(역관절)는 전부 제거. 실측 `dot(정면, 이동방향)` 최소 0.9998.
+- 검증: 헤드리스 Chromium/SwiftShader WebGL2, 8스톱(p=0.00·0.14·0.28·0.42·0.56·0.70·0.85·1.00) 캡처 검수, 콘솔 에러 0 · 비로컬 요청 0.
 
 ## 검증 (로컬 HTTP + 헤드리스 Chromium/SwiftShader WebGL2)
 - 콘솔 에러 0 · 비로컬 HTTP 요청 0 · 8장면 스크린샷 확인 · 전시물 클릭 → 드로어 정상 오픈.

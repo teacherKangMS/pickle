@@ -1,13 +1,14 @@
 /* =====================================================================
-   World 01 — 🖤 옵시디언 크롬  ·  Ashen Citadel v2
-   Art direction: Crimson Desert (Pearl Abyss) — storm-before-dusk sky,
-   ashen twilight, volcanic cliff faces, weathered black-stone gothic ruins,
-   a far ember/crimson horizon glow against cold obsidian & steel.
-   v2.0 expansion: far citadel skyline (great keep + flanking spires behind the
-   portal), extended cloister nave to z=-101, wider volcanic cliff walls and
-   fire-pit courts on both flanks, GPU ember/ash/smoke artifact fields, god rays
-   aligned to the HDRI sun, layered ground mist and contact AO.
-   ALL scenery is real downloaded CC0 assets:
+   World 01 — 🖤 옵시디언 크롬  ·  Ashen Citadel (v3.0)
+   Art direction: storm-before-dusk sky, ashen twilight, volcanic cliff faces,
+   weathered black-stone gothic ruins, a far ember horizon glow against cold
+   obsidian & steel.
+   v3.0 pass: canvas-drawn fake artifacts removed -> real CC0 Kenney Particle Pack
+   sprites (vendor/vfx: glow, spark, flare, smoke_atlas, flame_atlas) with atlas UV
+   scrolling at restrained density around the fire pits only; god-ray cones removed;
+   hero turns in place before running (no backward walk), clamped air poses, scarf
+   ribbons clamped above ground; Box3 colliders + Raycaster spring-arm camera;
+   101-sample spline path audit. ALL scenery is downloaded CC0 assets:
      - Sky + IBL : the_sky_is_on_fire (Poly Haven, CC0) equirect HDRI
      - Terrain   : burned_ground_01 PBR (Poly Haven, CC0) + displaced mesh
      - Cliffs    : mountainside, rock_face_01/02, boulder_01, rock_07 (Poly Haven, CC0)
@@ -27,6 +28,12 @@
   W.shadows = true;
   W.fog = { color: 0x3a2028, density: 0.0070 };
   W.scrollDamp = 5.2;
+
+  /* ---------- v3.0 real CC0 VFX textures (Kenney Particle Pack, CC0, local bundle) ---------- */
+  W.vfx = {
+    base: 'vendor/vfx/',
+    files: { glow: 'glow.png', spark: 'spark.png', smoke: 'smoke_atlas.png', flame: 'flame_atlas.png' }
+  };
 
   /* ---------- v2 post pass: ACES + micro grade + IGN dithering ---------- */
   W.post = {
@@ -93,43 +100,41 @@
     },
     maskPlace: { h: 0.335, x: 0, y: 0.115, z: 0.115, rx: 0.0, ry: 0, rz: 0 },
     ribbons: [
-      { anchor: [0.06, 0.40, -0.12], side: 0.09, length: 1.35, width0: 0.11, width1: 0.022, droop: 0.42, lift: 0.10, amp: 0.15, freq: 8.5, speed: 6.2, color: 0x6d7588, roughness: 0.55, metalness: 0.25, opacity: 0.78, yawOffset: 0.40 },
-      { anchor: [0.11, 0.37, -0.12], side: 0.16, length: 1.05, width0: 0.075, width1: 0.02, droop: 0.30, lift: 0.04, amp: 0.13, freq: 9.5, speed: 7.4, color: 0x575e70, roughness: 0.5, metalness: 0.3, opacity: 0.74, yawOffset: 0.62 },
-      { anchor: [-0.17, 0.50, -0.13], side: -0.04, length: 2.3, width0: 0.2, width1: 0.015, droop: 0.35, lift: 0.22, amp: 0.10, freq: 6.5, speed: 8.5, color: 0xff9b5e, emissive: 0xff6a2a, emissiveIntensity: 1.2, additive: true, opacity: 0.0, sideSign: -1, flare: 0.42, depthWrite: false, renderOrder: 4 },
-      { anchor: [0.17, 0.50, -0.13], side: 0.04, length: 2.3, width0: 0.2, width1: 0.015, droop: 0.35, lift: 0.22, amp: 0.10, freq: 6.5, speed: 8.5, color: 0xff9b5e, emissive: 0xff6a2a, emissiveIntensity: 1.2, additive: true, opacity: 0.0, sideSign: 1, flare: 0.42, depthWrite: false, renderOrder: 4 }
+      { anchor: [0.07, 0.36, -0.15], side: 0.085, length: 0.95, width0: 0.085, width1: 0.015, droop: 0.16, lift: 0.05, amp: 0.07, freq: 7.0, speed: 5.6, color: 0x6d7588, roughness: 0.55, metalness: 0.25, opacity: 0.78, yawOffset: 0.28 },
+      { anchor: [0.11, 0.33, -0.16], side: 0.13, length: 0.75, width0: 0.06, width1: 0.014, droop: 0.11, lift: 0.03, amp: 0.06, freq: 8.0, speed: 6.2, color: 0x575e70, roughness: 0.5, metalness: 0.3, opacity: 0.72, yawOffset: 0.42 }
     ]
   };
 
   /* ---------- 8-stop choreography (v2: grander reveal → chase → low-angle leap → wide glide → finale) ---------- */
   W.stops = [
-    /* 00 cover  */ { hero: [0.0, 0.00, 6.0],    cam: [2.85, 1.26, 11.5],   look: [-0.58, 1.34, -3.2], fov: 32 },
-    /* 01 ask    */ { hero: [0.5, 0.00, 1.2],    cam: [2.10, 1.50, 6.3],    look: [-1.15, 0.85, -2.2], fov: 35 },
+    /* 00 cover  */ { hero: [0.0, 0.00, 6.0],    cam: [2.85, 1.26, 11.5],   look: [-1.05, 1.34, -3.2], fov: 32 },
+    /* 01 ask    */ { hero: [0.5, 0.00, 1.2],    cam: [2.10, 1.50, 6.3],    look: [-1.55, 0.85, -2.2], fov: 35 },
     /* 02 proof  */ { hero: [0.0, 0.00, -8.5],   cam: [2.30, 1.72, -1.6],   look: [1.15, 0.98, -4.6], fov: 37 },
-    /* 03 turn   */ { hero: [-0.8, 0.00, -19.5], cam: [-3.05, 1.90, -14.2], look: [-1.35, 0.92, -4.4], fov: 38 },
-    /* 04 leap   */ { hero: [0.5, 3.30, -30.0],  cam: [1.78, 0.90, -26.0],  look: [-0.55, 1.02, -0.2], fov: 43 },
-    /* 05 glide  */ { hero: [-0.4, 4.55, -43.0], cam: [-2.04, 5.42, -38.6], look: [1.30, 0.84, -4.5], fov: 40 },
-    /* 06 fly    */ { hero: [0.3, 4.85, -56.5],  cam: [2.40, 5.46, -50.4],  look: [-1.45, 0.95, -4.5], fov: 42 },
-    /* 07 finale */ { hero: [0.0, 0.00, -70.0],  cam: [-2.10, 1.34, -63.4], look: [-2.55, 1.22, 0.0], fov: 34 }
+    /* 03 turn   */ { hero: [-0.8, 0.00, -19.5], cam: [-1.80, 1.82, -14.4], look: [-0.85, 0.95, -4.3], fov: 38 },
+    /* 04 leap   */ { hero: [0.5, 3.30, -30.0],  cam: [1.20, 0.95, -25.2],  look: [0.55, 0.55, -0.4], fov: 42 },
+    /* 05 glide  */ { hero: [-0.4, 4.55, -43.0], cam: [-1.20, 5.25, -36.6], look: [-1.30, 0.85, -3.0], fov: 40 },
+    /* 06 fly    */ { hero: [0.3, 4.85, -56.5],  cam: [-0.90, 4.75, -52.0], look: [0.90, 0.55, -0.6], fov: 42 },
+    /* 07 finale */ { hero: [0.0, 0.00, -70.0],  cam: [0.90, 1.45, -75.6],  look: [2.25, 1.25, 0.1], fov: 34 }
   ];
 
   W.actions = function (p, dt, dP) {
     var s = function (a, b, x) { var t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     var bump = function (x, a, b, c, d) { return s(a, b, x) * (1 - s(c, d, x)); };
-    var turn = s(0.048, 0.145, p);
+    var turn = s(0.004, 0.048, p);   // in-place turn during the hero hold (pathP keeps hero still until p=0.05)
     var runW = s(0.105, 0.175, p) * (1 - s(0.415, 0.475, p));
     var jumpW = bump(p, 0.435, 0.505, 0.595, 0.665);
     var glideW = s(0.60, 0.685, p) * (1 - s(0.855, 0.945, p));
     var landW = bump(p, 0.925, 0.965, 0.99, 1.02);
     var idx = p * 7, i0 = Math.min(6, Math.floor(idx)), fr = idx - i0;
     var fov = W.stops[i0].fov + (W.stops[i0 + 1].fov - W.stops[i0].fov) * (s(0, 1, fr));
-    var glidePitch = glideW * 1.26;
-    var jumpPitch = jumpW * 0.22;
+    var glidePitch = glideW * 0.46;
+    var jumpPitch = jumpW * 0.10;
     return {
       turn: turn, runW: runW, jumpW: jumpW, glideW: glideW,
-      pitch: jumpPitch + glidePitch, roll: 0.10 * glideW * Math.sin((p - 0.6) * 14),
+      pitch: jumpPitch + glidePitch, roll: 0.045 * glideW * Math.sin((p - 0.6) * 14),
       speed: runW * 0.78 + jumpW * 0.55 + glideW * 1.0,
       lean: runW, fov: fov,
-      dip: -0.14 * landW, bob: 0.03 * runW, bobFreq: 10.5
+      dip: -0.06 * landW, bob: 0.03 * runW, bobFreq: 10.5
     };
   };
 
@@ -233,8 +238,7 @@
     var sunset = new T.DirectionalLight(0xff7a38, 2.5); scene.add(sunset); scene.add(sunset.target);
     var key = new T.DirectionalLight(0xffd2a4, 3.7);
     key.castShadow = true;
-    /* (2) 2048×2048 PCFSoft shadow map with fine-tuned bias / normalBias */
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.set(ctx.highQualityShadow || 2048, ctx.highQualityShadow || 2048);   // 2048 on GPU, 1024 on software GL so headless SwiftShader verification does not hit the GPU watchdog
     key.shadow.camera.near = 0.5; key.shadow.camera.far = 40;
     key.shadow.camera.left = -6.0; key.shadow.camera.right = 6.0; key.shadow.camera.top = 7.0; key.shadow.camera.bottom = -4.0;
     key.shadow.bias = -0.0006; key.shadow.normalBias = 0.025; key.shadow.radius = 2.4;
@@ -242,60 +246,58 @@
     var rim = new T.DirectionalLight(0x8fa2c8, 1.65); scene.add(rim); scene.add(rim.target);
     var fill = new T.PointLight(0xff9b5e, 18, 26, 2); scene.add(fill);
 
-    /* ---- fire pits: flickering warm point lights + glow sprites ---- */
+    /* ---- fire pits: flickering warm point lights + real CC0 glow sprites (vendor/vfx/glow.png) ---- */
     var fires = W.fires || [[-4.2, -10.5], [4.25, -32.0], [-4.2, -54.5], [4.2, -66.5]];
     var fireLights = [];
     var fireLightBase = [];
-    var glowTex = ctx.radialTexture('rgba(255,150,70,0.95)', 'rgba(255,90,30,0)');
     var glows = [];
     for (var fi = 0; fi < fires.length; fi++) {
       var f = fires[fi];
-      // point lights on the 4 main path fires + the 2 nearest flanking braziers (perf budget)
       if (fi < 6) {
-        var l = new T.PointLight(0xff8a3c, 26, 16, 2.2); l.position.set(f[0], 0.85, f[1]); grp.add(l);
-        fireLights.push(l); fireLightBase.push(fi < 4 ? 26 : 20);
+        var l = new T.PointLight(0xff8a3c, 24, 15, 2.2); l.position.set(f[0], 0.85, f[1]); grp.add(l);
+        fireLights.push(l); fireLightBase.push(fi < 4 ? 24 : 17);
       }
-      var sp = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xffa055, transparent: true, opacity: 0.78, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
-      sp.position.set(f[0], 0.62, f[1]); sp.scale.setScalar(fi < 4 ? 2.1 : 2.9); grp.add(sp);
-      glows.push(sp);
+      (function (idx) {
+        var mat = new T.SpriteMaterial({ map: null, color: 0xffa055, transparent: true, opacity: 0.42, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
+        ctx.bindVfx(function (t) { mat.map = t; mat.needsUpdate = true; }, 'glow');
+        var sp = new T.Sprite(mat);
+        sp.position.set(fires[idx][0], 0.62, fires[idx][1]); sp.scale.setScalar(idx < 4 ? 1.5 : 1.9); grp.add(sp);
+        glows.push(sp);
+      })(fi);
     }
 
-    /* ---- (7) GPU drift artifact fields: swirling embers, ash flakes, smoke wisps ---- */
-    var mainFireSources = fires.slice(0, 4);
+    /* ---- v3.0 VFX — real CC0 Kenney sprites, restrained cinematic density at the fire pits only ----
+       flames: 4 tongues per main fire (flame_atlas, 2 frames @ 3.2 fps)
+       embers: 72 rising sparks across all fires (spark.png, twinkling)
+       smoke : 6 slow puffs per main fire (smoke_atlas, 4 frames @ 1.4 fps) */
     ctx.createDriftField({
-      mode: 'vortex', sources: fires, box: { x: [0, 0], y: [0.15, 8.6], z: [0, 0] },
-      count: 400, size: 0.098, swirl: 1.25, spin: 1.45, rise: 1.55,
-      texture: 'ember', color: 0xff8a3a, opacity: 0.95, hdr: 2.3, additive: true, maxPx: 96, renderOrder: 6
+      mode: 'vortex', sources: fires.slice(0, 4), box: { x: [0, 0], y: [0.30, 1.65], z: [0, 0] },
+      count: 16, size: 0.82, swirl: 0.30, spin: 0.45, rise: 0.55,
+      tex: 'flame', atlas: [2, 3.2], color: 0xffa24a, opacity: 0.9, hdr: 1.9, additive: true, maxPx: 190, renderOrder: 6
     });
     ctx.createDriftField({
-      mode: 'vortex', sources: fires, box: { x: [0, 0], y: [0.1, 7.4], z: [0, 0] },
-      count: 120, size: 0.055, swirl: 0.78, spin: 1.9, rise: 2.05,
-      texture: 'emberCore', color: 0xffd28a, opacity: 1.0, hdr: 3.0, additive: true, maxPx: 64, renderOrder: 7
+      mode: 'vortex', sources: fires, box: { x: [0, 0], y: [0.45, 4.6], z: [0, 0] },
+      count: 72, size: 0.058, swirl: 0.42, spin: 1.15, rise: 1.05,
+      tex: 'spark', color: 0xffa451, opacity: 0.82, hdr: 2.2, additive: true, twinkle: true, maxPx: 34, renderOrder: 7
     });
     ctx.createDriftField({
-      mode: 'flow', box: { x: [-14, 14], y: [0.2, 10.5], z: [-88, 16] },
-      count: 560, size: 0.105, swirl: 0.6, freq: 0.95, wind: [0.55, 0.12, -1.55],
-      ribbonWave: 0.85, waveAmp: 0.42,
-      texture: 'ash', color: 0xe8d0c2, opacity: 0.9, hdr: 1.0, additive: false, maxPx: 46, renderOrder: 5
-    });
-    ctx.createDriftField({
-      mode: 'vortex', sources: fires.slice(0, 6), box: { x: [0, 0], y: [0.45, 9.6], z: [0, 0] },
-      count: 52, size: 2.0, swirl: 0.62, spin: 0.5, rise: 0.9,
-      texture: 'smoke', color: 0x8a5a4a, opacity: 0.32, hdr: 0.9, additive: false, maxPx: 185, renderOrder: 4
+      mode: 'vortex', sources: fires.slice(0, 6), box: { x: [0, 0], y: [0.8, 7.2], z: [0, 0] },
+      count: 36, size: 2.3, swirl: 0.40, spin: 0.30, rise: 0.55,
+      tex: 'smoke', atlas: [4, 1.4], color: 0x8a6558, opacity: 0.17, hdr: 0.85, additive: false, maxPx: 250, renderOrder: 4
     });
 
-    /* ---- (5) layered height mist (horizontal drifting mist planes + FogExp2) ---- */
+    /* ---- layered height mist (soft, low opacity) ---- */
     ctx.createMist({
-      color: 0x5e3a44, near: 5, far: 26,
+      color: 0x5e3a44, near: 6, far: 28,
       layers: [
-        { y: 0.24, opacity: 0.14, w: 72, d: 132, z: -34, repeatX: 3.0, repeatZ: 3.0, speedX: 0.012, speedZ: 0.024 },
-        { y: 0.62, opacity: 0.085, w: 80, d: 140, z: -40, repeatX: 2.6, repeatZ: 2.8, speedX: -0.009, speedZ: 0.019 },
-        { y: 1.05, opacity: 0.05, w: 86, d: 150, z: -46, repeatX: 2.2, repeatZ: 2.4, speedX: 0.007, speedZ: 0.015 },
-        { y: 1.62, opacity: 0.028, w: 92, d: 160, z: -52, repeatX: 1.9, repeatZ: 2.1, speedX: -0.005, speedZ: 0.011 }
+        { y: 0.24, opacity: 0.075, w: 72, d: 132, z: -34, repeatX: 3.0, repeatZ: 3.0, speedX: 0.012, speedZ: 0.024 },
+        { y: 0.62, opacity: 0.045, w: 80, d: 140, z: -40, repeatX: 2.6, repeatZ: 2.8, speedX: -0.009, speedZ: 0.019 },
+        { y: 1.05, opacity: 0.026, w: 86, d: 150, z: -46, repeatX: 2.2, repeatZ: 2.4, speedX: 0.007, speedZ: 0.015 },
+        { y: 1.62, opacity: 0.013, w: 92, d: 160, z: -52, repeatX: 1.9, repeatZ: 2.1, speedX: -0.005, speedZ: 0.011 }
       ]
     });
 
-    /* ---- (10) contact AO under ruins, fire pits and the great portal ---- */
+    /* ---- contact AO under ruins, fire pits and the great portal ---- */
     var aoSpots = [];
     for (var ci = 0; ci < 20; ci += 2) {
       var zz = -6.0 - ci * COL_STEP;
@@ -310,21 +312,18 @@
     aoSpots.push({ x: 0, z: -74.5, w: 6.0, d: 3.4, opacity: 0.3 });
     ctx.createContactAO({ heroOpacity: 0.62, heroW: 2.25, heroD: 1.75, spots: aoSpots });
 
-    /* ---- (8) god rays: created after the HDRI sun angle is measured (setSun) ---- */
-    var godRays = null;
     var sunVec = new T.Vector3(0.58, 0.11, -0.81).normalize();
 
     return {
       update: function (t, dt, p, hp, A) {
         /* key light follows the hero for crisp 2048 shadow detail */
         key.position.set(hp.x - 5.5, hp.y + 7.6, hp.z + 5.2); key.target.position.set(hp.x, hp.y + 1.0, hp.z);
-        /* HDRI sun direction drives the warm sunset backlight (1) */
         sunset.position.set(hp.x + sunVec.x * 15.0, hp.y + Math.max(2.2, sunVec.y * 15.0 + 2.0), hp.z + sunVec.z * 15.0);
         sunset.target.position.set(hp.x, hp.y + 1.9, hp.z);
         rim.position.set(hp.x + 4.6, hp.y + 3.0, hp.z - 7.2); rim.target.position.set(hp.x, hp.y + 1.1, hp.z);
         fill.position.set(hp.x + 1.6, hp.y + 1.5, hp.z + 2.4);
 
-        /* (10) flickering fire lights + breathing glow sprites */
+        /* flickering fire lights + breathing CC0 glow sprites */
         for (var k = 0; k < fireLights.length; k++) {
           var base = fireLightBase[k];
           var fl = 0.78 + 0.14 * Math.sin(t * 5.1 + k * 1.7) + 0.08 * Math.sin(t * 11.3 + k * 2.3) + 0.05 * Math.sin(t * 23.7 + k * 3.1);
@@ -333,29 +332,12 @@
           fireLights[k].position.y = 0.85 + Math.sin(t * 9.1 + k * 0.8) * 0.05;
         }
         for (var g2 = 0; g2 < glows.length; g2++) {
-          glows[g2].material.opacity = 0.56 + 0.16 * Math.sin(t * 6.3 + g2 * 1.3) + 0.07 * Math.sin(t * 13.7 + g2);
-          var gs = (g2 < 4 ? 2.1 : 2.9) * (1 + 0.06 * Math.sin(t * 8.2 + g2 * 2.1));
+          glows[g2].material.opacity = 0.30 + 0.07 * Math.sin(t * 6.3 + g2 * 1.3) + 0.03 * Math.sin(t * 13.7 + g2);
+          var gs = (g2 < 4 ? 1.5 : 1.9) * (1 + 0.05 * Math.sin(t * 8.2 + g2 * 2.1));
           glows[g2].scale.setScalar(gs);
         }
-        /* ribbons' additive wing opacity follows travel speed */
-        var sp = Math.max(0, Math.min(1, A.speed || 0));
-        if (ctx.ribbons) for (var r = 0; r < ctx.ribbons.length; r++) { var rb = ctx.ribbons[r]; if (rb.cfg.additive) rb.mesh.material.opacity = Math.pow(sp, 1.8) * 0.34; }
       },
-      setSun: function (sun) {
-        if (sun && sun.dir) sunVec.set(sun.dir.x, sun.dir.y, sun.dir.z).normalize();
-        if (godRays) return;
-        godRays = ctx.createGodRays({
-          dir: [sunVec.x, sunVec.y, sunVec.z], lift: 0.95,
-          color: 0xff9b5a, hdr: 2.0, streak: 0.3,
-          beams: [
-            { x: -3.0, y: 5.5, z: -8, len: 13, rTop: 0.19, rBot: 1.22, opacity: 0.21 },
-            { x: 2.6, y: 5.7, z: -20, len: 13, rTop: 0.19, rBot: 1.26, opacity: 0.2 },
-            { x: -2.4, y: 5.6, z: -36, len: 14, rTop: 0.19, rBot: 1.28, opacity: 0.18 },
-            { x: 2.4, y: 5.8, z: -52, len: 14, rTop: 0.2, rBot: 1.32, opacity: 0.16 },
-            { x: -2.4, y: 5.4, z: -68, len: 13, rTop: 0.19, rBot: 1.24, opacity: 0.13 }
-          ]
-        });
-      }
+      setSun: function (sun) { if (sun && sun.dir) sunVec.set(sun.dir.x, sun.dir.y, sun.dir.z).normalize(); }
     };
   };
 

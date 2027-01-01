@@ -1,0 +1,6 @@
+Kenney Particle Pack (1.1) / Foliage Sprites — CC0 1.0 (Public Domain)
+https://kenney.nl/assets/particle-pack
+https://kenney.nl/assets/foliage-sprites
+
+Source PNGs were downscaled and (for leaves) packed into a 2x2 atlas. No other edits.
+Credit: Kenney (www.kenney.nl) — CC0, credit optional.

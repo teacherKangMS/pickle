@@ -99,6 +99,8 @@
   table.road tr.now td:first-child{color:var(--muted)}
   table.road tr.now a{display:inline-block;margin-left:6px;padding:2px 7px;border:1px solid var(--line-2);font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:#e6e6ea}
   table.road tr.now a:hover,table.road tr.now a:focus-visible{background:rgba(255,255,255,.14);color:#fff}
+  table.road td.trk{font-family:var(--mono);font-size:10px;letter-spacing:.1em;white-space:nowrap;color:var(--muted)}
+  table.road td.trk.a{color:var(--text)}
   .road-foot{margin:16px 0 0;font-size:12.5px;font-weight:300;color:var(--dim)}
 
   /* ── Footer ── */
@@ -127,14 +129,14 @@
   <header class="topbar">
     <div class="brand"><i aria-hidden="true"></i>INTERACTIVE 3D SHOWCASE</div>
     <div class="top-meta" aria-label="문서 정보">
-      <span>VOL. 01 · v2.0</span>
+      <span>VOL. 01 · v3.0</span>
       <span>2027.01.01</span>
     </div>
   </header>
 
   <section class="hero">
     <h1>공양식 <em>4종.</em></h1>
-    <p>3D 인터랙티브 웹 공양식 · 열기 · ↓ .zip 클릭 다운로드</p>
+    <p>3D 인터랙티브 웹 공양식 · v3.0 · 열기 · ↓ .zip 클릭 다운로드</p>
   </section>
 
   <main>
@@ -150,7 +152,7 @@
           <p class="feat">다크 고딕 · 불티·재 아티팩트 · 스크롤 · 클릭 모달</p>
           <div class="cta">
             <a class="btn open" href="2027-01-01-crimson-desert/01-obsidian-chrome/index.html">열기 <span aria-hidden="true">→</span></a>
-            <a class="btn dl" href="downloads/01-obsidian-chrome-v2.zip" download aria-label="옵시디언 크롬 .zip 다운로드 (19.0 MB)">↓ .zip <em>19.0 MB</em></a>
+            <a class="btn dl" href="downloads/01-obsidian-chrome-v3.zip" download aria-label="옵시디언 크롬 .zip 다운로드 (19.1 MB)">↓ .zip <em>19.1 MB</em></a>
           </div>
         </div>
       </article>
@@ -165,7 +167,7 @@
           <p class="feat">라이트 아치 · 꽃잎·모래 아티팩트 · 스크롤 · 클릭 모달</p>
           <div class="cta">
             <a class="btn open" href="2027-01-01-crimson-desert/02-ivory-editorial/index.html">열기 <span aria-hidden="true">→</span></a>
-            <a class="btn dl" href="downloads/02-ivory-editorial-v2.zip" download aria-label="아이보리 에디토리얼 .zip 다운로드 (31.7 MB)">↓ .zip <em>31.7 MB</em></a>
+            <a class="btn dl" href="downloads/02-ivory-editorial-v3.zip" download aria-label="아이보리 에디토리얼 .zip 다운로드 (31.7 MB)">↓ .zip <em>31.7 MB</em></a>
           </div>
         </div>
       </article>
@@ -180,7 +182,7 @@
           <p class="feat">설산 코발트 · 눈·얼음결정 아티팩트 · 스크롤 · 클릭 모달</p>
           <div class="cta">
             <a class="btn open" href="2027-01-01-crimson-desert/03-cobalt-electric/index.html">열기 <span aria-hidden="true">→</span></a>
-            <a class="btn dl" href="downloads/03-cobalt-electric-v2.zip" download aria-label="코발트 일렉트릭 .zip 다운로드 (18.9 MB)">↓ .zip <em>18.9 MB</em></a>
+            <a class="btn dl" href="downloads/03-cobalt-electric-v3.zip" download aria-label="코발트 일렉트릭 .zip 다운로드 (18.9 MB)">↓ .zip <em>18.9 MB</em></a>
           </div>
         </div>
       </article>
@@ -195,7 +197,7 @@
           <p class="feat">숲 성소 골드 · 낙엽·반딧불 아티팩트 · 스크롤 · 클릭 모달</p>
           <div class="cta">
             <a class="btn open" href="2027-01-01-crimson-desert/04-forest-gold/index.html">열기 <span aria-hidden="true">→</span></a>
-            <a class="btn dl" href="downloads/04-forest-gold-v2.zip" download aria-label="포레스트 골드 .zip 다운로드 (23.6 MB)">↓ .zip <em>23.6 MB</em></a>
+            <a class="btn dl" href="downloads/04-forest-gold-v3.zip" download aria-label="포레스트 골드 .zip 다운로드 (23.7 MB)">↓ .zip <em>23.7 MB</em></a>
           </div>
         </div>
       </article>
@@ -204,34 +206,34 @@
 
     <section class="roadmap" aria-labelledby="road-title">
       <div class="sec-head">
-        <h2 id="road-title">12대 세계관 로테이션</h2>
+        <h2 id="road-title">투트랙 12일 로테이션</h2>
         <p class="note">Cycle 1 · Day 01 live</p>
       </div>
       <div class="table-scroll">
         <table class="road">
           <thead>
-            <tr><th>Day</th><th>컨셉</th><th>장르</th><th>특징</th></tr>
+            <tr><th>Day</th><th>트랙</th><th>컨셉</th><th>세트</th></tr>
           </thead>
           <tbody>
             <tr class="now">
-              <td>01 · 01.01</td><td>다크 판타지 유적</td><td>스크롤 · 3인칭</td>
+              <td>01 · 01.01</td><td class="trk a">A · 인터랙티브</td><td>다크 고딕 / 라이트 아치 / 설산 / 숲 성소</td>
               <td>공개 —<a href="2027-01-01-crimson-desert/01-obsidian-chrome/index.html">01</a><a href="2027-01-01-crimson-desert/02-ivory-editorial/index.html">02</a><a href="2027-01-01-crimson-desert/03-cobalt-electric/index.html">03</a><a href="2027-01-01-crimson-desert/04-forest-gold/index.html">04</a></td>
             </tr>
-            <tr><td>02 · 01.02</td><td>초원 · 하늘섬 탐험</td><td>이동 게임</td><td>WASD · 조이스틱 · 클릭 이동</td></tr>
-            <tr><td>03 · 01.03</td><td>도시 라이프</td><td>아이소메트릭 룸투어</td><td>자유 시점</td></tr>
-            <tr><td>04 · 01.04</td><td>사이버펑크 네온</td><td>드론 자유 시점</td><td>클릭 해킹 UI</td></tr>
-            <tr><td>05 · 01.05</td><td>수채화 미니어처</td><td>오르골 턴테이블</td><td>클릭 팝업북</td></tr>
-            <tr><td>06 · 01.06</td><td>브루탈리즘 미술관</td><td>1인칭 갤러리 워크</td><td>오디오 가이드</td></tr>
-            <tr><td>07 · 01.07</td><td>심해 · 해저 유적</td><td>잠수정 스캔</td><td>수심 스크롤</td></tr>
-            <tr><td>08 · 01.08</td><td>스팀펑크 하늘도시</td><td>비행선 활공</td><td>황동 기어 조작</td></tr>
-            <tr><td>09 · 01.09</td><td>동양 고궁</td><td>검객 · 나비 시점</td><td>두루마리 UI</td></tr>
-            <tr><td>10 · 01.10</td><td>SF 외계 행성</td><td>저중력 점프 탐사</td><td>텔레메트리 HUD</td></tr>
-            <tr><td>11 · 01.11</td><td>사계절 자연</td><td>시간대 전환</td><td>모닥불 감상</td></tr>
-            <tr><td>12 · 01.12</td><td>아카데미 서재</td><td>층별 이동</td><td>책 클릭 열람</td></tr>
+            <tr><td>02 · 01.02</td><td class="trk">B · 게임형 탐험</td><td>애니메이션풍 오픈맵 탐험</td><td>초원 바람 마을 · 부유 하늘섬 신전 · 야간 등불 축제 거리</td></tr>
+            <tr><td>03 · 01.03</td><td class="trk a">A · 인터랙티브</td><td>고후킹 제품 쇼케이스 · 공간 리빌</td><td>글래스 모놀리스 · 리퀴드 크롬 스튜디오 · 매트 블랙 플래그십</td></tr>
+            <tr><td>04 · 01.04</td><td class="trk">B · 게임형 탐험</td><td>도시 라이프 · 룸투어</td><td>선셋 해안도로 · 모던 3층 하우스 투어 · 도심 루프탑 라운지</td></tr>
+            <tr><td>05 · 01.05</td><td class="trk a">A · 인터랙티브</td><td>키네틱 타이포 · 볼류메트릭 무대</td><td>광선 슬릿 타이포 · 중력 붕괴 카드덱 · 미러 터널 연설 무대</td></tr>
+            <tr><td>06 · 01.06</td><td class="trk">B · 게임형 탐험</td><td>네온 디스토피아 드론 스캔</td><td>비 젖은 네온 골목 · 고층 로비 스캔 · 지하 서버 벙커</td></tr>
+            <tr><td>07 · 01.07</td><td class="trk a">A · 인터랙티브</td><td>현대미술관 · 공간 타임라인</td><td>콘크리트 채광 홀 · 거울 미로 조각관 · 수상 파빌리온</td></tr>
+            <tr><td>08 · 01.08</td><td class="trk">B · 게임형 탐험</td><td>심해 탐사 · 잠수정 라이트 스캔</td><td>산호 협곡 연구기지 · 침몰 대리석 유적 · 열수구 생태관</td></tr>
+            <tr><td>09 · 01.09</td><td class="trk a">A · 인터랙티브</td><td>데이터 조각 · 3D 인포그래픽</td><td>빛 기둥 랭킹 홀 · 궤도 노드 네트워크 · 지형 히트맵 아카이브</td></tr>
+            <tr><td>10 · 01.10</td><td class="trk">B · 게임형 탐험</td><td>스팀펑크 비행선 활공</td><td>구름 위 시계탑 항구 · 증기 철교 · 황동 천문대 도서관</td></tr>
+            <tr><td>11 · 01.11</td><td class="trk a">A · 인터랙티브</td><td>동화 팝업북 · 오르골 디오라마</td><td>언덕 위 빵집 · 별밤 기차역 · 유리병 속 사계절 정원</td></tr>
+            <tr><td>12 · 01.12</td><td class="trk">B · 게임형 탐험</td><td>아카데미 서재 · 층별 탐험</td><td>촛불 대도서관 나선계단 · 연금술 온실 · 별자리 천문 탑</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="road-foot">매일 새벽 04:10 자동 제작 · Cycle 2+는 같은 세계관을 확장·업그레이드.</p>
+      <p class="road-foot">매일 새벽 04:10 자동 제작 · A(인터랙티브) · B(게임형 탐험) 투트랙 격일 로테이션 · Cycle 2+는 같은 세계관을 확장·업그레이드.</p>
     </section>
   </main>
 

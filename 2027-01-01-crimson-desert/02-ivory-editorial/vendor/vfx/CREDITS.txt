@@ -1,0 +1,8 @@
+VFX textures — Kenney Particle Pack (CC0 1.0)
+Source: https://kenney.nl/assets/particle-pack  (mirror: https://github.com/Calinou/kenney-particle-pack)
+License: Creative Commons Zero 1.0 Universal (CC0) — attribution not required.
+
+Local bundle (downscaled to 96–128px, alpha preserved) from the original 512px CC0 sprites:
+  glow.png          <- circle_05.png   (soft sunlit dust motes)
+  spark.png         <- star_06.png     (sunlit glints)
+Source pack copyright Kenney Vleugels (www.kenney.nl), released under CC0 1.0.

@@ -1,11 +1,12 @@
 # 공양식 04 · 포레스트 골드 — VERDANT RELIC (에메랄드 유물원)
 
-붉은사막(Crimson Desert)의 **이끼 낀 고대 석조 숲 유적과 황혼의 금빛 햇살이 스며드는 깊은 협곡**을
+**이끼 낀 고대 석조 숲 유적과 황혼의 금빛 햇살이 스며드는 깊은 협곡**을
 실제 CC0 에셋(HDRI 스카이박스 · PBR 지형 텍스처 · 스캔 GLB 나무·고사리·바위·유적·성상·황동 유물)으로 재구축한
 스크롤 인터랙티브 3D 공양식 (8장면 · 실제 GLB 다중 에셋 · 클릭형 전시 카드)
 
 > 이전 버전의 절차적 온실/수면/달/기둥 배경(Box·Cylinder·Torus·셰이더)은 **전부 제거**했습니다.
-> 하늘·조명·지형·숲·고사리·유적·성상·황동 랜턴까지 전부 다운로드한 외부 에셋으로만 구성하며, 코드로 남은 것은 안개·황금 부유 입자·리본·HUD 링 오버레이뿐입니다.
+> 하늘·조명·지형·숲·고사리·유적·성상·황동 랜턴·VFX 스프라이트까지 전부 다운로드한 외부 에셋으로만 구성하며, 코드로 남은 것은 안개·스프라이트 파티클 구동 셰이더·리본·HUD 링 오버레이뿐입니다.
+> v3.0부터 낙엽·꽃가루·안개·화덕 불꽃은 모두 `vendor/vfx/`의 **Kenney Particle Pack / Foliage Sprites(CC0) 실제 알파 PNG 스프라이트**를 회전·UV 셀 샘플링으로 구동합니다(코드로 그린 잎·불꽃 0).
 
 ## 실행
 ```bash
@@ -38,6 +39,7 @@ python3 -m http.server 8080
 | `assets/calathea.glb` | **EX-03** 칼라테아 표본 | Calathea Orbifolia 01 — Poly Haven · CC0 |
 | `vendor/ramhead-data.js` | 양 머리 장갑 지오메트리 — `Head` 본에 밀착 장착(황동 주조) | Ram with Curled Horns — Mint · CC0 1.0 |
 | `vendor/three.min.js`, `vendor/gltf-loader.js`, `vendor/rgbe-loader.js` | three.js r159 + GLTFLoader + RGBELoader (전역 스크립트 변환) | three.js authors — MIT |
+| `vendor/vfx/{leaf_atlas,smoke_a,smoke_b,glow,spark,flame,fire}.png` | v3.0 VFX 스프라이트 — 실제 나뭇잎 4종 아틀라스 · 연기/안개 · 황금 꽃가루 글로우 · 화덕 불꽃/불씨 (로컬 번들, 런타임 외부 요청 0) | Kenney Particle Pack / Foliage Sprites · CC0 1.0 |
 | `vendor/fonts/` | Pretendard · Instrument Serif · JetBrains Mono (로컬 WOFF) | 각 폰트 라이선스(OFL) 유지 |
 | `index.html` | 8장면 스크롤 스토리 · 카메라/주인공 안무 · Raycaster 클릭 · 상세 드로어 · 2D 폴백 | — |
 
@@ -53,6 +55,12 @@ python3 -m http.server 8080
 - 동작 범위: 스크롤 진행 `p`(0~1) → 8개 키프레임(주인공 이동 곡선 · 카메라 · 시선 · FOV)과
   `Idle → Run → Leap → Glide → Land` 가중치가 이어집니다.
 - `CFG.props` / `CFG.fort` = 배치 목록(`[모델, x, z, 배율, ry, dy, rx, rz, 그림자, 모바일숨김]`), `CFG.exhibits` = 전시물 좌표.
+
+## v3.0 — 실제 VFX 텍스처 · 충돌 방지 · 모션 교정
+- **VFX**: `vendor/vfx/`의 Kenney Particle Pack / Foliage Sprites(CC0) 알파 PNG를 Points 셰이더에서 회전·UV 셀 샘플링(α 컷 + 소프트 블렌딩)으로 구동. 실제 나뭇잎 4종 아틀라스 낙엽 58(모바일 20)·황금 꽃가루 96(36)·안개 평면 6·화덕 불꽃(실제 flame/fire PNG) 4. 코드로 그린 동그란 잎사귀·반딧불·안개 캔버스 텍스처는 제거.
+- **충돌**: 배치된 나무·바위·성벽·성상 158개를 `THREE.Box3` 콜라이더로 등록 → 주인공 스플라인 101샘플 전수 검사(관통 0). 카메라 스프링암은 매 프레임 `THREE.Raycaster`로 `heroFocus→camera`를 실제 메시와 교차 검사해 걸리면 장애물 앞 0.4m로 당기고, `camera.y ≥ terrainH+0.85`·히어로 최소 이격(2.35m)을 유지. 히어로 발은 점프/활공 구간 밖에서 `terrainH`에 정확히 밀착(최대 오차 0).
+- **모션**: `p<0.06`은 제자리 Idle로 180° 방향만 먼저 틀고(이동 0) 이후에만 진행(turn 후 정면=진행방향), `Idle↔Walk↔Run` 가중치 합 1.0 정규화, 공중은 Run 클립의 단일 프레임 고정·수동 본 꺾기 제거. 실측 `dot(정면, 이동방향)` 최소 0.9993.
+- 검증: 헤드리스 Chromium/SwiftShader WebGL2, 8스톱(p=0.00·0.14·0.28·0.42·0.56·0.70·0.85·1.00) 캡처 검수, 콘솔 에러 0 · 비로컬 요청 0.
 
 ## 검증 (로컬 HTTP + 헤드리스 Chromium/SwiftShader WebGL2)
 - 콘솔 에러 0 · 비로컬 HTTP 요청 0 · 8장면 스크린샷 확인 · 전시물 클릭 → 드로어 정상 오픈.

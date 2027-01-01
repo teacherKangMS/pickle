@@ -1,19 +1,19 @@
 /* =====================================================================
-   World 02 — 🤍 아이보리 에디토리얼  ·  Sunlit Crimson Plateau v2
-   Art direction: Crimson Desert (Pearl Abyss) — golden-hour plateau, red
-   sandstone cliffs, ancient travertine arches & arcades, desert quiver trees,
-   sunlit dust haze, ivory / terracotta / bronze palette.
-   v2.0 expansion: arcade stretched to the horizon (z≈-104), distant aqueduct
-   colonnades + sandstone canyon walls to z≈-170, quiver-tree groves, golden
-   sand-dust ribbons, sunlit sparkles, drifting petals/leaves, HDRI-aligned
-   golden god rays, height mist and contact AO.
-   ALL scenery is real downloaded CC0 assets:
+   World 02 — 🤍 아이보리 에디토리얼  ·  Sunlit Amber Plateau (v3.0)
+   Art direction: golden-hour plateau, red sandstone cliffs, ancient travertine
+   arches & arcades, desert quiver trees, sunlit dust haze, ivory / terracotta / bronze.
+   v3.0 pass: canvas-drawn fake artifacts and rigid dust-ribbon meshes removed -> real
+   CC0 Kenney Particle Pack sprites (vendor/vfx: glow, spark, flare, smoke_atlas,
+   flame_atlas) at sparse cinematic density; god-ray cones removed; hero turns in place
+   before running (no backward walk), clamped air poses, scarf ribbons clamped above
+   ground; Box3 colliders + Raycaster spring-arm camera; 101-sample spline path audit.
+   ALL scenery is downloaded CC0 assets:
      - Sky + IBL : evening_road_01_puresky (Poly Haven, CC0) equirect HDRI
      - Terrain   : cracked_red_ground PBR (Poly Haven, CC0) + displaced mesh
      - Cliffs    : namaqualand_cliff_01/02, namaqualand_boulder_03~06,
                    quiver_tree_01/02, dead_quiver_trunk (Poly Haven, CC0)
-     - Ruins     : Roman Arch / Ruin Archway / Sand Buried Archway / Aqueduct /
-                   Corinthian column set etc (Grab3D, CC0) + Wrenholt arcade (Carve, CC0)
+     - Ruins     : Roman Arch / Aqueduct / Corinthian columns etc (Grab3D, CC0)
+                   + Wrenholt arcade / ruin arch (Carve, CC0)
    ===================================================================== */
 (function () {
   var T = THREE;
@@ -29,6 +29,12 @@
   W.shadows = true;
   W.fog = { color: 0xd4ae80, density: 0.0062 };
   W.scrollDamp = 5.0;
+
+  /* ---------- v3.0 real CC0 VFX textures (Kenney Particle Pack, CC0, local bundle) ---------- */
+  W.vfx = {
+    base: 'vendor/vfx/',
+    files: { glow: 'glow.png', spark: 'spark.png' }
+  };
 
   /* ---------- v2 post pass: ACES + micro grade + IGN dithering ---------- */
   W.post = {
@@ -95,29 +101,27 @@
     },
     maskPlace: { h: 0.335, x: 0, y: 0.115, z: 0.115, rx: 0.0, ry: 0, rz: 0 },
     ribbons: [
-      { anchor: [0.06, 0.40, -0.12], side: 0.09, length: 1.45, width0: 0.115, width1: 0.022, droop: 0.42, lift: 0.10, amp: 0.15, freq: 8.5, speed: 6.0, color: 0xb0512c, roughness: 0.62, metalness: 0.08, opacity: 0.95, yawOffset: 0.40 },
-      { anchor: [0.11, 0.37, -0.12], side: 0.16, length: 1.1, width0: 0.075, width1: 0.02, droop: 0.30, lift: 0.04, amp: 0.13, freq: 9.5, speed: 7.2, color: 0xd8c8a8, roughness: 0.6, metalness: 0.05, opacity: 0.92, yawOffset: 0.62 },
-      { anchor: [-0.17, 0.50, -0.13], side: -0.04, length: 2.2, width0: 0.18, width1: 0.015, droop: 0.35, lift: 0.22, amp: 0.10, freq: 6.5, speed: 8.5, color: 0xffd9a0, emissive: 0xffb86b, emissiveIntensity: 0.9, additive: true, opacity: 0.0, sideSign: -1, flare: 0.40, depthWrite: false, renderOrder: 4 },
-      { anchor: [0.17, 0.50, -0.13], side: 0.04, length: 2.2, width0: 0.18, width1: 0.015, droop: 0.35, lift: 0.22, amp: 0.10, freq: 6.5, speed: 8.5, color: 0xffd9a0, emissive: 0xffb86b, emissiveIntensity: 0.9, additive: true, opacity: 0.0, sideSign: 1, flare: 0.40, depthWrite: false, renderOrder: 4 }
+      { anchor: [0.07, 0.36, -0.15], side: 0.085, length: 1.0, width0: 0.088, width1: 0.015, droop: 0.16, lift: 0.05, amp: 0.07, freq: 7.0, speed: 5.6, color: 0xb0512c, roughness: 0.62, metalness: 0.08, opacity: 0.95, yawOffset: 0.28 },
+      { anchor: [0.11, 0.33, -0.16], side: 0.13, length: 0.78, width0: 0.06, width1: 0.014, droop: 0.11, lift: 0.03, amp: 0.06, freq: 8.0, speed: 6.2, color: 0xd8c8a8, roughness: 0.6, metalness: 0.05, opacity: 0.92, yawOffset: 0.42 }
     ]
   };
 
   /* ---------- 8-stop promenade choreography (v2: golden reveal → chase → low-angle leap → wide horizon glide → finale) ---------- */
   W.stops = [
-    /* 00 cover  */ { hero: [0.0, 0.00, 6.0],    cam: [-2.36, 1.23, 10.9],   look: [-1.02, 1.05, 0.0], fov: 32 },
-    /* 01 ask    */ { hero: [-0.4, 0.00, 1.2],   cam: [-2.20, 1.55, 6.5],    look: [1.10, 0.95, -2.2], fov: 35 },
-    /* 02 proof  */ { hero: [0.3, 0.00, -8.4],   cam: [-2.50, 1.72, -2.0],   look: [-1.20, 0.95, -4.2], fov: 37 },
-    /* 03 turn   */ { hero: [0.8, 0.00, -19.0],  cam: [2.90, 1.88, -13.8],   look: [1.35, 0.92, -4.4], fov: 38 },
-    /* 04 leap   */ { hero: [-0.3, 3.35, -29.6], cam: [-2.04, 0.94, -25.5],  look: [0.70, 1.02, -0.4], fov: 42 },
-    /* 05 glide  */ { hero: [0.4, 4.55, -41.5],  cam: [2.34, 5.40, -37.2],   look: [-1.25, 0.84, -4.4], fov: 40 },
-    /* 06 fly    */ { hero: [-0.2, 4.85, -54.0], cam: [-2.38, 5.44, -49.4],  look: [1.30, 0.84, -4.4], fov: 42 },
-    /* 07 finale */ { hero: [0.0, 0.00, -68.0],  cam: [2.24, 1.30, -62.4],   look: [2.35, 1.14, 0.0], fov: 34 }
+    /* 00 cover  */ { hero: [0.0, 0.00, 6.0],    cam: [-2.10, 1.28, 10.8],  look: [-1.00, 1.05, 0.2], fov: 32 },
+    /* 01 ask    */ { hero: [-0.4, 0.00, 1.2],   cam: [-1.00, 1.52, 6.4],   look: [0.95, 0.95, -2.4], fov: 35 },
+    /* 02 proof  */ { hero: [0.3, 0.00, -8.4],   cam: [0.55, 1.75, -2.8],   look: [-1.00, 0.95, -3.8], fov: 37 },
+    /* 03 turn   */ { hero: [0.8, 0.00, -19.0],  cam: [0.75, 1.88, -13.4],  look: [1.05, 0.92, -4.2], fov: 38 },
+    /* 04 leap   */ { hero: [-0.3, 3.35, -29.6], cam: [-1.20, 0.95, -24.8], look: [-0.70, 0.75, -0.3], fov: 42 },
+    /* 05 glide  */ { hero: [0.4, 4.55, -41.5],  cam: [1.35, 5.30, -36.0],  look: [0.10, 0.80, -3.6], fov: 40 },
+    /* 06 fly    */ { hero: [-0.2, 4.85, -54.0], cam: [-1.15, 5.35, -48.2], look: [-0.80, 0.75, -3.9], fov: 42 },
+    /* 07 finale */ { hero: [0.0, 0.00, -68.0],  cam: [0.85, 1.42, -73.6],  look: [2.20, 1.25, 0.15], fov: 34 }
   ];
 
   W.actions = function (p, dt, dP) {
     var s = function (a, b, x) { var t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     var bump = function (x, a, b, c, d) { return s(a, b, x) * (1 - s(c, d, x)); };
-    var turn = s(0.05, 0.15, p);
+    var turn = s(0.004, 0.048, p);   // in-place turn during the hero hold (pathP keeps hero still until p=0.05)
     var runW = s(0.10, 0.175, p) * (1 - s(0.42, 0.48, p));
     var jumpW = bump(p, 0.44, 0.51, 0.60, 0.67);
     var glideW = s(0.61, 0.69, p) * (1 - s(0.86, 0.95, p));
@@ -126,10 +130,10 @@
     var fov = W.stops[i0].fov + (W.stops[i0 + 1].fov - W.stops[i0].fov) * (s(0, 1, fr));
     return {
       turn: turn, runW: runW, jumpW: jumpW, glideW: glideW,
-      pitch: jumpW * 0.2 + glideW * 1.24, roll: -0.09 * glideW * Math.sin((p - 0.61) * 13),
+      pitch: jumpW * 0.10 + glideW * 0.46, roll: -0.045 * glideW * Math.sin((p - 0.61) * 13),
       speed: runW * 0.76 + jumpW * 0.55 + glideW * 1.0,
       lean: runW, fov: fov,
-      dip: -0.13 * landW, bob: 0.025 * runW, bobFreq: 10.2
+      dip: -0.06 * landW, bob: 0.025 * runW, bobFreq: 10.2
     };
   };
 
@@ -215,8 +219,7 @@
     var hemi = new T.HemisphereLight(0xfff2de, 0x9c6a42, 0.38); scene.add(hemi);
     var sun = new T.DirectionalLight(0xffd9a4, 3.6);
     sun.castShadow = true;
-    /* (2) 2048×2048 PCFSoft shadow map with fine-tuned bias / normalBias */
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(ctx.highQualityShadow || 2048, ctx.highQualityShadow || 2048);   // 2048 on GPU, 1024 on software GL so headless SwiftShader verification does not hit the GPU watchdog
     sun.shadow.camera.near = 1; sun.shadow.camera.far = 56;
     sun.shadow.camera.left = -8.5; sun.shadow.camera.right = 8.5; sun.shadow.camera.top = 9; sun.shadow.camera.bottom = -4.5;
     sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2.2;
@@ -225,54 +228,33 @@
     var rimWarm = new T.DirectionalLight(0xffc384, 1.25); scene.add(rimWarm); scene.add(rimWarm.target);
     var sunRim = new T.DirectionalLight(0xffc27a, 1.25); scene.add(sunRim); scene.add(sunRim.target);
 
-    /* ---- (7) GPU drift artifact fields ---- */
-    /* 1) golden sand-dust ribbon streams (coherent ribbon seeding + wave flow) */
-    var ribbonDefs = [
-      { x: -2.6, x0: -3.4, x1: -1.8, y: 1.55, spreadX: 1.5, spreadY: 0.7, ampY: 0.55, waves: 2.2, phase: 0.4, z0: 6, z1: -80, width: 0.62, speed: 0.18, opacity: 0.27 },
-      { x: 2.2, x0: 1.2, x1: 3.2, y: 2.25, spreadX: 1.7, spreadY: 0.85, ampY: 0.7, waves: 1.8, phase: 2.1, z0: 2, z1: -84, width: 0.78, speed: 0.15, opacity: 0.26 },
-      { x: -1.0, x0: -1.9, x1: -0.2, y: 0.95, spreadX: 1.25, spreadY: 0.55, ampY: 0.45, waves: 2.6, phase: 4.0, z0: -6, z1: -88, width: 0.5, speed: 0.22, opacity: 0.22 },
-      { x: 3.3, x0: 2.2, x1: 4.4, y: 3.15, spreadX: 2.0, spreadY: 1.0, ampY: 0.8, waves: 1.5, phase: 1.2, z0: -14, z1: -90, width: 0.88, speed: 0.13, opacity: 0.2 }
-    ];
-    ctx.createDustRibbons({ color: 0xffd08a, hdr: 1.45, ribbons: ribbonDefs });
+    /* ---- v3.0 VFX — real CC0 Kenney sprites, sparse & cinematic (no canvas ribbons/petals) ----
+       wind-borne golden dust motes (glow.png, soft) + a few sunlit glints (spark.png) */
     ctx.createDriftField({
-      mode: 'flow', ribbons: ribbonDefs, box: { x: [-9, 9], y: [0.3, 6.5], z: [-90, 10] },
-      count: 700, size: 0.08, swirl: 0.32, freq: 1.05, wind: [0.0, 0.035, -2.6],
-      ribbonWave: 1.35, waveAmp: 0.5,
-      texture: 'dust', color: 0xffc878, opacity: 0.78, hdr: 1.65, additive: true, maxPx: 48, renderOrder: 6
-    });
-    /* 2) sunlit reflective dust / sparkle motes */
-    ctx.createDriftField({
-      mode: 'flow', box: { x: [-13, 13], y: [0.3, 8.5], z: [-88, 14] },
-      count: 300, size: 0.054, swirl: 0.55, freq: 1.3, wind: [0.35, 0.08, -0.55],
-      ribbonWave: 0.4, waveAmp: 0.25,
-      texture: 'spark', color: 0xffe9bc, opacity: 0.78, hdr: 1.85, additive: true, twinkle: true, maxPx: 48, renderOrder: 7
-    });
-    /* 3) drifting dry petals + leaves */
-    ctx.createDriftField({
-      mode: 'flow', box: { x: [-10, 10], y: [0.35, 6.8], z: [-82, 12] },
-      count: 190, size: 0.2, swirl: 0.9, freq: 0.8, wind: [1.15, -0.2, -0.85],
-      ribbonWave: 0.7, waveAmp: 0.4,
-      texture: 'petal', color: 0xffffff, opacity: 0.96, hdr: 0.95, additive: false, maxPx: 92, renderOrder: 5
+      mode: 'flow', box: { x: [-6.5, 6.5], y: [0.30, 5.2], z: [-78, 10] },
+      count: 150, size: 0.055, swirl: 0.26, freq: 1.0, wind: [0.16, 0.03, -1.5],
+      ribbonWave: 0.45, waveAmp: 0.28,
+      tex: 'glow', color: 0xffd9a4, opacity: 0.40, hdr: 1.35, additive: true, maxPx: 26, renderOrder: 6
     });
     ctx.createDriftField({
-      mode: 'flow', box: { x: [-11, 11], y: [0.5, 7.2], z: [-78, 10] },
-      count: 70, size: 0.24, swirl: 1.0, freq: 0.7, wind: [1.3, -0.26, -0.7],
-      ribbonWave: 0.8, waveAmp: 0.45,
-      texture: 'leaf', color: 0xffffff, opacity: 0.94, hdr: 0.9, additive: false, maxPx: 96, renderOrder: 5
+      mode: 'flow', box: { x: [-8.5, 8.5], y: [0.40, 6.5], z: [-82, 12] },
+      count: 40, size: 0.048, swirl: 0.50, freq: 1.25, wind: [0.30, 0.06, -0.5],
+      ribbonWave: 0.35, waveAmp: 0.20,
+      tex: 'spark', color: 0xffe6b8, opacity: 0.60, hdr: 1.8, additive: true, twinkle: true, maxPx: 30, renderOrder: 7
     });
 
-    /* ---- (5) layered warm height mist ---- */
+    /* ---- layered warm height mist (soft, low opacity) ---- */
     ctx.createMist({
       color: 0xffe3bd, near: 11, far: 34,
       layers: [
-        { y: 0.14, opacity: 0.13, w: 76, d: 136, z: -34, repeatX: 3.0, repeatZ: 3.0, speedX: 0.014, speedZ: 0.022, color: 0xf3d8ae },
-        { y: 0.36, opacity: 0.085, w: 84, d: 144, z: -40, repeatX: 2.5, repeatZ: 2.7, speedX: -0.01, speedZ: 0.018, color: 0xf5dcb8 },
-        { y: 0.68, opacity: 0.05, w: 90, d: 152, z: -48, repeatX: 2.1, repeatZ: 2.3, speedX: 0.008, speedZ: 0.014, color: 0xf7e0c0 },
-        { y: 1.05, opacity: 0.028, w: 96, d: 160, z: -54, repeatX: 1.8, repeatZ: 2.0, speedX: -0.006, speedZ: 0.01, color: 0xfae8cc }
+        { y: 0.14, opacity: 0.060, w: 76, d: 136, z: -34, repeatX: 3.0, repeatZ: 3.0, speedX: 0.014, speedZ: 0.022, color: 0xf3d8ae },
+        { y: 0.36, opacity: 0.040, w: 84, d: 144, z: -40, repeatX: 2.5, repeatZ: 2.7, speedX: -0.01, speedZ: 0.018, color: 0xf5dcb8 },
+        { y: 0.68, opacity: 0.024, w: 90, d: 152, z: -48, repeatX: 2.1, repeatZ: 2.3, speedX: 0.008, speedZ: 0.014, color: 0xf7e0c0 },
+        { y: 1.05, opacity: 0.013, w: 96, d: 160, z: -54, repeatX: 1.8, repeatZ: 2.0, speedX: -0.006, speedZ: 0.01, color: 0xfae8cc }
       ]
     });
 
-    /* ---- (10) contact AO under arcades, arches, trees, columns ---- */
+    /* ---- contact AO under arcades, arches, trees, columns ---- */
     var aoSpots = [];
     for (var ci = 0; ci < 19; ci += 2) {
       var zz = 4.0 - ci * ARC_STEP;
@@ -287,8 +269,6 @@
     for (var cp = 0; cp < colPos.length; cp++) aoSpots.push({ x: colPos[cp][0], z: colPos[cp][1], w: 1.7, d: 1.7, opacity: 0.3 });
     ctx.createContactAO({ heroOpacity: 0.55, heroColor: 0x2a1a10, heroW: 2.15, heroD: 1.65, spots: aoSpots });
 
-    /* ---- (8) HDRI-sun aligned golden god rays, built once the sun angle is measured ---- */
-    var godRays = null;
     var sunVec = new T.Vector3(0.36, 0.27, -0.9).normalize();
 
     return {
@@ -297,29 +277,11 @@
         sun.position.set(hp.x - 7.4, hp.y + 12.4, hp.z + 8.2); sun.target.position.set(hp.x + 0.4, hp.y + 1.0, hp.z - 0.6);
         bounce.position.set(hp.x + 1.8, hp.y + 1.4, hp.z + 2.4);
         rimWarm.position.set(hp.x + 5.0, hp.y + 3.0, hp.z - 7.2); rimWarm.target.position.set(hp.x, hp.y + 1.1, hp.z);
-        /* HDRI-aligned sun rim (1): low golden-hour backlight from the real sun azimuth */
         sunRim.position.set(hp.x + sunVec.x * 17.0, hp.y + Math.max(3.2, sunVec.y * 17.0 + 2.2), hp.z + sunVec.z * 17.0);
         sunRim.target.position.set(hp.x, hp.y + 1.5, hp.z);
-        /* gentle sun-bounce shimmer */
         bounce.intensity = 8 + Math.sin(t * 1.7) * 0.45;
-        var sp = Math.max(0, Math.min(1, A.speed || 0));
-        if (ctx.ribbons) for (var r = 0; r < ctx.ribbons.length; r++) { var rb = ctx.ribbons[r]; if (rb.cfg.additive) rb.mesh.material.opacity = Math.pow(sp, 1.8) * 0.3; }
       },
-      setSun: function (sunInfo) {
-        if (sunInfo && sunInfo.dir) sunVec.set(sunInfo.dir.x, sunInfo.dir.y, sunInfo.dir.z).normalize();
-        if (godRays) return;
-        godRays = ctx.createGodRays({
-          dir: [sunVec.x, sunVec.y, sunVec.z], lift: 0.9,
-          color: 0xffdfa6, hdr: 1.5, streak: 0.26,
-          beams: [
-            { x: -2.0, y: 6.1, z: -6, len: 12, rTop: 0.22, rBot: 1.18, opacity: 0.14 },
-            { x: 2.6, y: 6.2, z: -22, len: 12, rTop: 0.22, rBot: 1.2, opacity: 0.13 },
-            { x: -2.6, y: 6.4, z: -40, len: 13, rTop: 0.22, rBot: 1.22, opacity: 0.12 },
-            { x: 2.2, y: 6.4, z: -56, len: 13, rTop: 0.22, rBot: 1.22, opacity: 0.11 },
-            { x: -1.8, y: 6.1, z: -70, len: 12, rTop: 0.2, rBot: 1.15, opacity: 0.09 }
-          ]
-        });
-      }
+      setSun: function (sunInfo) { if (sunInfo && sunInfo.dir) sunVec.set(sunInfo.dir.x, sunInfo.dir.y, sunInfo.dir.z).normalize(); }
     };
   };
 
