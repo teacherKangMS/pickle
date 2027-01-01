@@ -1,20 +1,11 @@
 /* =====================================================================
-   World 03 — 🏮 야간 등불 축제 거리  ·  Lantern Night Market (v3.0)
+   World 03 — 🏮 야간 등불 축제 거리  ·  Lantern Night Market (v3.2 · Round 2)
    Track B · 게임형 탐험 (WASD / 클릭 이동 / 드래그 궤도 카메라 / Raycaster 기록)
-   Art direction: deep indigo starry night sky (Poly Haven HDRI, PMREM IBL),
-   cool moonlight rim against warm amber lantern pools on wet cobblestone,
-   stone arcade street opening into a bonfire plaza, far lantern gate.
-   ALL scenery is downloaded CC0 / CC-BY assets bundled locally:
-     - Sky + IBL   : kloppenheim_02_puresky (Poly Haven, CC0) 1k HDRI
-     - Ground PBR  : cobblestone_floor_08 + monastery_stone_floor (Poly Haven, CC0)
-     - Stone kit   : Wrenholt Gothic Abbey kit (Carve, CC0) + roman_arch, aqueduct (Grab3D, CC0)
-     - Market props: Lantern_01, wooden_lantern_01, brass_diya_lantern, lantern_chandelier_01,
-                     vintage_oil_lamp, wine_barrel_01, wooden_crate_01, wicker_basket_01,
-                     round_wooden_table_01, wooden_stool_01, dining_table, wine_bottles_01,
-                     jug_01, wooden_bowl_01, ceramic_pot, food_* , street_lamp_01,
-                     large_iron_gate, gothic_statue, stone_fire_pit (Poly Haven, CC0)
-     - Heroine     : anime girl, rigged, 20 clips (mintdotgg/free-animated-3d-characters, CC0)
-     - VFX         : Kenney Particle Pack (CC0) glow / spark / flame_atlas / smoke_atlas
+   Art direction: deep indigo starry night sky (PMREM IBL), cool moonlight rim
+   against warm amber lantern pools on wet cobblestone, stone arcade street
+   opening into a bonfire plaza, far lantern gate.
+   ALL assets are bundled locally under vendor/ — asset credits & licenses:
+   see README.md and CREDITS.txt (never shown in the in-world UI).
    ===================================================================== */
 (function () {
   var T = THREE;
@@ -77,10 +68,11 @@
     /* GLB faces +Z (measured: face visible from +Z camera, symmetric X/Z bbox 0.644 x 0.702) */
     facingAxis: '+Z',
     clipIdle: 'idle-a', clipWalk: 'walk', clipRun: 'jog',
-    walkSpeed: 1.32, runSpeed: 4.05,
+    walkSpeed: 1.55, runSpeed: 4.70,
     /* natural ground speeds measured from the clips: walk 0.81*hipH(0.80)=0.648 m/s, jog 4.7*0.80=3.76 m/s */
     walkNatural: 0.648, runNatural: 3.76,
-    turnRate: 10.5, radius: 0.34, accel: 16, decel: 20
+    /* Round 2 feel pass: base speeds +17% / +16%, snappier accel/decel + turn, ease-in arrival */
+    turnRate: 12.0, radius: 0.34, accel: 19, decel: 25, arriveDist: 0.16, arriveEase: 0.62
   };
 
   W.spawn = { x: 0, z: 12.4, yaw: PI };
@@ -88,8 +80,8 @@
   W.camera = { dist: 7.1, minDist: 3.6, maxDist: 11.5, theta: 0.10, phi: 0.065, minPhi: 0.045, maxPhi: 1.12, focusH: 1.28, pull: 0.40, minClear: 0.85, damp: 9.5 };
 
   /* =====================================================================
-     SCATTER — real CC0 GLBs (all instances get THREE.Box3 colliders)
-     kind: 'stone' (Wrenholt vertex-colour kit, restyled), 'tex' (Poly Haven PBR)
+     SCATTER — bundled GLB models (all instances get THREE.Box3 colliders)
+     kind: 'stone' (vertex-colour stone kit, restyled), 'tex' (textured glTF props)
      carve: arch passage (legs + lintel boxes)  ·  arch spec measured from geometry
      ===================================================================== */
   var S = [];
@@ -103,7 +95,7 @@
   /* ---- stone kit shared material recipe ---- */
   var KIT = {
     kind: 'stone',
-    /* Round-1 real-PBR: Poly Haven CC0 stone (triplanar, UV-less Wrenholt kit) + leaded stained glass */
+    /* Round-1 real-PBR: stone PBR texture sets (world-space triplanar, UV-less kit) + leaded stained glass */
     stoneSet: 'ashlar', stoneColor: 0xb4c4f6, triScale: 0.40, norStrength: 1.05, roughMin: 0.56, roughMax: 0.97, stoneSat: 0.55, vcGain: 1.74,
     slateColor: 0x8f9bc6, slateScale: 0.85, ivyTint: 0x52654b, envIntensity: 0.85,
     glassSet: 'lancet', glassIntensity: 1.24, glassTint: 0xffffff, glassColor: 0x2a1a0e, glassEmissive: 0xff7a22
@@ -177,7 +169,7 @@
   kit('w_rubble', { stoneSet: 'roughstone', triScale: 0.42, stoneColor: 0xa2b3e7 }, [inst(-11.5, -5.3, 0.6, 1.15), inst(11.3, -26.0, 1.9, 1.05), inst(-4.9, 19.6, 2.4, 0.75)]);
 
   /* =====================================================================
-     MARKET PROPS (Poly Haven CC0, texture-optimized GLBs)
+     MARKET PROPS (texture-optimized GLB props)
      ===================================================================== */
   var M = [];
   function prop(url, extra, instances) {
@@ -314,7 +306,7 @@
     { pos: [0, 4.6, -26.6], color: 0xff9a4a, intensity: 40, dist: 24, decay: 2.0, flicker: 0.3, key: 'gate' }
   ];
 
-  /* warm additive glow sprites (Kenney glow.png) at lanterns — restrained halos, no cones */
+  /* warm additive glow sprites (glow.png) at lanterns — restrained halos, no cones */
   W.glows = [];
   function glow(x, y, z, scale, color, opacity, key) { W.glows.push({ pos: [x, y, z], scale: scale, color: color === undefined ? 0xffa850 : color, opacity: opacity === undefined ? 0.5 : opacity, key: key || '' }); }
   /* street string lanterns */
@@ -362,8 +354,7 @@
         '[불티는 바람을 타고 위로 떠올라 광장의 등불 줄기 사이를 스칩니다.]',
         '[다섯 기록이 이 화덕을 중심으로 원을 그리며 놓여 있습니다.]'
       ],
-      lore: '[세계관 기록] [불씨를 나눠 가진 집은 그해 겨울 눈이 얕게 온다고 믿어, 사람들은 작은 등불에 불을 옮겨 집으로 돌아갑니다.]',
-      meta: 'stone_fire_pit — Poly Haven · CC0 1.0'
+      lore: '[세계관 기록] [불씨를 나눠 가진 집은 그해 겨울 눈이 얕게 온다고 믿어, 사람들은 작은 등불에 불을 옮겨 집으로 돌아갑니다.]'
     },
     {
       id: 'lamp', num: '02', area: '[거리 왼편]', short: '[등공방 노점]',
@@ -376,8 +367,7 @@
         '[놋쇠 등잔은 줄에 매달려 거리 위로 이어지고, 바람이 불면 낮게 흔들립니다.]',
         '[등을 사 간 사람은 한 해 동안 어두운 길에서 길을 잃지 않는다고 합니다.]'
       ],
-      lore: '[세계관 기록] [등공은 해마다 같은 자리에 앉아 첫 손님에게 가장 작은 등잔을 건넵니다. 그 불씨가 온 거리의 등불로 번진다고 합니다.]',
-      meta: 'Lantern_01 · wooden_lantern_01 · vintage_oil_lamp · brass_diya_lantern — Poly Haven · CC0 1.0'
+      lore: '[세계관 기록] [등공은 해마다 같은 자리에 앉아 첫 손님에게 가장 작은 등잔을 건넵니다. 그 불씨가 온 거리의 등불로 번진다고 합니다.]'
     },
     {
       id: 'arch', num: '03', area: '[광장 서쪽]', short: '[달빛 아치]',
@@ -390,8 +380,7 @@
         '[아치를 지나면 등불 몇 기가 놓인 작은 안뜰이 나옵니다.]',
         '[담쟁이 잎은 해마다 겨울에도 마르지 않아 사람들은 이를 축복의 표식이라 부릅니다.]'
       ],
-      lore: '[세계관 기록] [축제의 시작을 알리는 깃발은 언제나 이 아치 아래에서 먼저 펄럭입니다.]',
-      meta: 'w_ruin_arch — Wrenholt Gothic Abbey kit (Carve) · CC0 1.0'
+      lore: '[세계관 기록] [축제의 시작을 알리는 깃발은 언제나 이 아치 아래에서 먼저 펄럭입니다.]'
     },
     {
       id: 'feast', num: '04', area: '[광장 동쪽]', short: '[밤의 만찬 노점]',
@@ -404,8 +393,7 @@
         '[석류와 배는 광장 뒤편 과수원에서 그날 아침에 실어 옵니다.]',
         '[긴 상 끝자리는 늘 비워 두는데, 축제를 찾아온 손님의 자리라고 합니다.]'
       ],
-      lore: '[세계관 기록] [한 잔을 나눈 두 사람은 다음 축제에서 다시 만나 인사하기로 약속한다고 합니다.]',
-      meta: 'dining_table · wine_bottles_01 · jug_01 · wooden_bowl_01 · food_* — Poly Haven · CC0 1.0'
+      lore: '[세계관 기록] [한 잔을 나눈 두 사람은 다음 축제에서 다시 만나 인사하기로 약속한다고 합니다.]'
     },
     {
       id: 'guardian', num: '05', area: '[광장 남서]', short: '[길을 지키는 석상]',
@@ -418,12 +406,11 @@
         '[석상 발치의 등불은 축제가 끝나도 함께 거두지 않습니다.]',
         '[광장을 한 바퀴 돌면 이 석상을 마지막으로 다섯 기록이 모두 모입니다.]'
       ],
-      lore: '[세계관 기록] [사람들은 석상의 등불이 흔들리는 밤이면 다음 날 아침 축제에 새로운 손님이 온다고 이야기합니다.]',
-      meta: 'gothic_statue — Poly Haven · CC0 1.0'
+      lore: '[세계관 기록] [사람들은 석상의 등불이 흔들리는 밤이면 다음 날 아침 축제에 새로운 손님이 온다고 이야기합니다.]'
     }
   ];
 
-  /* ---------- VFX (Kenney Particle Pack CC0 sprites, local vendor/vfx) ---------- */
+  /* ---------- VFX (particle sprites, local vendor/vfx) ---------- */
   W.vfx = {
     base: 'vendor/vfx/',
     files: { glow: 'glow.png', spark: 'spark.png', smoke: 'smoke_atlas.png', flame: 'flame_atlas.png' }

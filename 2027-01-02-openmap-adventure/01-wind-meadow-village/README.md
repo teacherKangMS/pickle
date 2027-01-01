@@ -1,8 +1,11 @@
-# 01 · 초원 바람 마을 (Track B · 오픈맵 탐험 · Round 1 실사 PBR 리메이크)
+# 01 · 초원 바람 마을 (Track B · 오픈맵 탐험 · Round 2 UX 개선)
 
 바람 부는 초원 언덕 위, 옛 석조 관문과 성벽·망루가 선 마을을 걸어 다니며 다섯 개의 기록을 찾는 3D 오픈맵 월드입니다.
 Round 1에서 기존 Quaternius 저폴리 에셋 70종과 이종 스켈레톤 리타게팅(`anim_source.glb`)을 **전부 삭제**하고,
 **100% Poly Haven CC0 실사 PBR 에셋**으로 처음부터 다시 구성했습니다.
+Round 2에서는 드로어·화면의 기술 출처 표기 삭제, 상단 HUD 미니멀화(타이틀 + 기록 카운트만),
+이동·클릭-투-무브 조작감 개선(목표 링·도착 감속·장애물 슬라이딩·기본 속도 +17%),
+광장 화덕 화염·온기·불티 보강, 성벽 뒤 언덕 식생 보강을 적용했습니다.
 런타임 외부 요청 0 · 모든 하늘·지형·건축·자연·소품·주인공·VFX 로컬 번들.
 
 ## 실행
@@ -16,9 +19,9 @@ python3 -m http.server 8080
 
 | 입력 | 동작 |
 | --- | --- |
-| `W A S D` / 방향키 | 카메라 기준 이동 (`Shift` 달리기) |
-| 바닥 클릭 | 그 자리로 걸어가기 |
-| 마우스·터치 드래그 | 궤도 카메라 회전 |
+| `W A S D` / 방향키 | 카메라 기준 이동 (`Shift` 달리기, 즉각 반응) |
+| 바닥 클릭 / 탭 | 그 자리로 걸어가기 (목표 링 표시 · 도착 감속 · 장애물 슬라이딩) |
+| 마우스·터치 드래그 | 궤도 카메라 회전 (미세 흔들림은 클릭으로 인정) |
 | 휠 | 카메라 거리 |
 | 기록물 클릭 / 번호 핀 클릭 / `1`~`5` | 기록 드로어 열기 (배경 유지) |
 | `ESC` / 배경 클릭 / `[닫기]` | 드로어 닫기 |
@@ -34,19 +37,30 @@ python3 -m http.server 8080
 ## 공양식 수정 지점
 
 - 문구: `vendor/village.config.js` 의 `V.records` (전부 `[대괄호]`) + `index.html` 의 `[대괄호]` 텍스트
-- 배치: `V.scatter` (성벽·관문·소품·자연) · `V.pointLights` · `V.glows` · `V.paths` · `V.plaza`
+- 배치: `V.scatter` (성벽·관문·소품·자연) · `V.pointLights` · `V.glows` · `V.paths` · `V.plaza` · `V.fire`
+- 이동: `V.hero` (`walkSpeed` · `runSpeed` · `accel` · `decel` · `runAccel` · `turnRate` · `arriveRadius` · `stopRadius` · `maxFacingErr`)
 - 분위기: `V.post` · `V.sky` · `V.sun` · `V.hemi` · `V.ground` · `index.html` `:root`
 - 주인공: `V.hero` (자체 내장 클립 `idle-a` / `walk` / `jog`, 정면 `+Z`, `height 1.62m`)
 
-## 품질 수치 (내장 `__world.audit()` 실측)
+## Round 2 변경 요약
 
-- `Box3` 콜라이더 `91`개 · 배치 `165`개(그룹) · 경로 관통 `0`건 · 최대 관통깊이 `0`
-- 벽 밀착 슬라이딩 `4.94 m` 이동 · 슬라이딩 관통 `0`
-- `dot(heroForwardWorld, moveDeltaWorld)` 최솟값 `1.0000` (표본 5942, 뒤로 걷기 `0`)
+- 드로어 `[에셋]` 행·`records[].meta`·로더/화면의 출처 문구 삭제 (CC0 크레딧은 이 README와 `vendor/vfx/CREDITS.txt`에만 유지).
+- 상단 HUD: 나침반·서풍 배지 삭제, 타이틀과 `[기록 0 / 5]` 칩만 유지.
+- 조작: WASD/방향키 가속·감속 스무딩과 회전 보간(`maxFacingErr 0.47 rad` → `dot ≥ 0.89`), 기본 이동 +17%, `Shift` 달리기 즉각 가속.
+- 클릭-투-무브: 지형 높이 보정 레이캐스트, 청록 목표 링(링+내부 링+점+글로우), 드래그·클릭 판정 오차 완화(마우스 12px · 터치 18px), 장애물 자동 슬라이딩, 도착 반경 1.85m에서 감속 후 정지.
+- 화덕: `flame_atlas.png` 22장 불꽃 파티클 + 주황 점광 플리커(강도 9.5) + 2겹 글로우 + 불티 18개.
+- 언덕 식생: 성벽 뒤 북쪽 언덕 능선·외곽 구릉에 나무 13그루 · 관목 9 · 암석/절벽 13을 추가하고 잔디 300포기와 꽃 패치를 배치.
+
+## 품질 수치 (내장 `__world.audit()` 실측 · Round 2 기준)
+
+- `Box3` 콜라이더 `126`개 · 배치 `198`개(그룹 · 트라이앵글 `2,468,650`) · 경로 관통 `0`건 · 최대 관통깊이 `0`
+- 벽 밀착 슬라이딩 `5.91 m` 이동 · 슬라이딩 관통 `0`
+- `dot(heroForwardWorld, moveDeltaWorld)` 최솟값 `0.8916` (표본 5621, 뒤로 걷기 `0`)
 - `Idle↔Walk↔Run` 정규화 가중치 합계 `1.00000` (편차 0, `mixer.timeScale = 1`)
-- 카메라 스프링암: `1465`프레임 당김 · 최소 암 길이 `0.42m` · 벽 내부 진입 `0` · 지면 여유 최소 `0.85m`
-- 라우트 26/26 웨이포인트 도달 · 총 이동 `116.7m` · 최고 속도 `4.05 m/s`
-- 콘솔 에러 `0` · 외부 요청 `0` · 폴더 전체 `~32MB` (≤ 35MB)
+- 이동 속도: 걷기 `1.55 m/s` · 달리기 `4.74 m/s` (Round 1 대비 약 +17%, 달리기 0.05초에 최고속 51% 도달)
+- 카메라 스프링암: `1701`프레임 당김 · 최소 암 길이 `0.18m` · 벽 내부 진입 `0` · 지면 여유 최소 `0.85m`
+- 라우트 26/26 웨이포인트 도달 · 총 이동 `160.3m` · 최고 속도 `4.74 m/s`
+- 콘솔 에러 `0` · 외부 요청 `0` · 폴더 전체 `~31MB` (≤ 35MB)
 
 ## 에셋 출처 · 라이선스 (전부 Poly Haven CC0 1.0 — https://polyhaven.com)
 
@@ -59,7 +73,7 @@ python3 -m http.server 8080
 | 광장 소품 | `stone_fire_pit` · `street_lamp_01` · `round_wooden_table_01` · `wooden_picnic_table` · `dining_table` · `wooden_barrels_01` · `wine_barrel_01` · `wooden_crate_01/02` · `wicker_basket_01` · `planter_box_02` · `wooden_bucket_02` · `wooden_ladder` · `ceramic_pot` · `jug_01` · `wooden_bowl_01` · `wooden_stool_01` · `wine_bottles_01` · `food_apple_01` · `food_pears_asian_01` · `food_pomegranate_01` · `croissant` | CC0 1.0 |
 | 초원 자연 | `quiver_tree_02`(감면 18k) · `shrub_02` · `fern_02` · `flower_gazania` · `periwinkle_plant` · `flower_empodium` · `weed_plant_02` · `grass_bermuda_01` · `namaqualand_cliff_01`(감면 26k) · `rock_face_01/02` · `namaqualand_boulder_02/04`(감면) · `rock_moss_set_01` · `rock_07` | CC0 1.0 |
 | 주인공 리깅 여성 캐릭터 (자체 클립 `idle-a` / `walk` / `jog`, 정면 `+Z`) | `anime-gamer-girl` — mintdotgg/free-animated-3d-characters (carrabre) | CC0 1.0 |
-| VFX 스프라이트 | Kenney Particle Pack · Foliage Sprites (`glow` · `spark` · `smoke_a` · `leaf_atlas`) | CC0 1.0 |
+| VFX 스프라이트 | Kenney Particle Pack · Foliage Sprites (`glow` · `spark` · `smoke_a` · `leaf_atlas` · `flame_atlas`) | CC0 1.0 |
 | 엔진 | three.js r159 (`three.min.js` · `GLTFLoader` · `RGBELoader`) | MIT |
 | 폰트 | Pretendard · Instrument Serif · JetBrains Mono | SIL OFL 1.1 |
 

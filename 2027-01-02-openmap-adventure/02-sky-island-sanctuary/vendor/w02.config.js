@@ -150,6 +150,12 @@ window.WORLD_CONFIG = {
     { t: 'skirt', mat: 'rimrock', x: -14, z: 30, r: 3.4, y0: -0.15, y1: 0.2 }
   ],
 
+  /* ---------- GLB 원점 보정 (모델 로컬 XZ 중심이 원점이 아닌 식생: 중심을 노드 원점에 맞춤) ---------- */
+  pivotFix: {
+    'vendor/scene/shrub_03.glb': [0.61, 0.005],
+    'vendor/scene/fern_02.glb': [0.455, 0.44]
+  },
+
   /* ---------- GLB 배치 (모두 Poly Haven CC0 PBR 모델) ---------- */
   props: [
     /* 수호 석상 쌍둥이 (동쪽) */
@@ -181,22 +187,20 @@ window.WORLD_CONFIG = {
     { url: 'vendor/scene/antique_ceramic_vase_01.glb', pos: [-17.25, -0.02, 1.8], scale: 1.6, rotY: 0.5, collider: { hx: 0.22, hz: 0.22, top: 0.7, label: 'vase' } },
     { url: 'vendor/scene/antique_ceramic_vase_01.glb', pos: [-21.6, -0.02, -1.35], scale: 1.6, rotY: 1.4, collider: { hx: 0.22, hz: 0.22, top: 0.7, label: 'vase' } },
 
-    /* ===== 공중 정원 식생 (Poly Haven PBR 식물 GLB) ===== */
-    { url: 'vendor/scene/fern_02.glb', pos: [-17.6, -0.02, -2.5], scale: 1.55, rotY: 0.3 },
-    { url: 'vendor/scene/fern_02.glb', pos: [-21.3, -0.02, 2.3], scale: 1.6, rotY: 2.0 },
+    /* ===== 공중 정원 식생 (Poly Haven PBR 식물 GLB · 섬 가장자리 밖으로 새지 않게 링 반경 안쪽 배치) ===== */
+    { url: 'vendor/scene/fern_02.glb', pos: [-18.0, -0.02, -2.2], scale: 1.5, rotY: 0.3 },
+    { url: 'vendor/scene/fern_02.glb', pos: [-21.3, -0.02, 2.3], scale: 1.55, rotY: 2.0 },
     { url: 'vendor/scene/fern_02.glb', pos: [-21.9, -0.02, -1.7], scale: 1.45, rotY: 0.8 },
-    { url: 'vendor/scene/fern_02.glb', pos: [-17.5, -0.02, 2.6], scale: 1.4, rotY: 2.9 },
-    { url: 'vendor/scene/fern_02.glb', pos: [-19.4, -0.02, 2.8], scale: 1.35, rotY: 1.4 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [-16.9, -0.02, -2.7], scale: 3.0, rotY: 0.2 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [-18.7, -0.02, -3.6], scale: 3.1, rotY: 1.1 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [-20.8, -0.02, -2.8], scale: 3.0, rotY: 2.0 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [-22.8, -0.02, 1.4], scale: 3.0, rotY: 0.7 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [-21.4, -0.02, 3.2], scale: 2.9, rotY: 1.6 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [-18.8, -0.02, 3.6], scale: 3.0, rotY: 2.9 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [-17.2, -0.02, 3.0], scale: 2.9, rotY: 0.5 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [-16.8, -0.02, 1.6], scale: 2.8, rotY: 1.8 },
-    /* 먼 하늘섬 식생 */
-    { url: 'vendor/scene/shrub_03.glb', pos: [4.3, -1.0, -33.0], scale: 4.0, rotY: 1.0 },
+    { url: 'vendor/scene/fern_02.glb', pos: [-17.9, -0.02, 2.1], scale: 1.4, rotY: 2.9 },
+    { url: 'vendor/scene/fern_02.glb', pos: [-19.4, -0.02, 2.7], scale: 1.35, rotY: 1.4 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-17.9, -0.02, 2.4], scale: 1.65, rotY: 0.2 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-17.9, -0.02, -2.4], scale: 1.65, rotY: 1.1 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-18.9, -0.02, 2.75], scale: 1.7, rotY: 2.0 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-21.3, -0.02, 2.3], scale: 1.7, rotY: 0.7 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-21.9, -0.02, 1.0], scale: 1.65, rotY: 1.6 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-22.4, -0.02, 0.0], scale: 1.7, rotY: 2.9 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-21.5, -0.02, -1.9], scale: 1.7, rotY: 0.5 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-19.0, -0.02, -2.7], scale: 1.7, rotY: 1.8 },
 
     /* ===== 새로 들인 Poly Haven 꽃·화분 식생 ===== */
     { url: 'vendor/scene/periwinkle_plant.glb', pos: [-20.6, -0.02, -2.4], scale: 1.5, rotY: 0.4 },
@@ -205,8 +209,8 @@ window.WORLD_CONFIG = {
     { url: 'vendor/scene/flower_gazania.glb', pos: [-18.2, -0.02, 2.2], scale: 1.5, rotY: 2.2 },
     { url: 'vendor/scene/flower_empodium.glb', pos: [-19.5, -0.02, 3.2], scale: 1.5, rotY: 0.6 },
     { url: 'vendor/scene/flower_empodium.glb', pos: [-22.3, -0.02, -1.1], scale: 1.5, rotY: 1.9 },
-    { url: 'vendor/scene/calathea_orbifolia_01.glb', pos: [-22.0, -0.02, 1.6], scale: 1.15, rotY: 0.5 },
-    { url: 'vendor/scene/calathea_orbifolia_01.glb', pos: [-17.4, -0.02, -3.0], scale: 1.1, rotY: 2.3 },
+    { url: 'vendor/scene/calathea_orbifolia_01.glb', pos: [-22.0, -0.02, 1.6], scale: 1.1, rotY: 0.5 },
+    { url: 'vendor/scene/calathea_orbifolia_01.glb', pos: [-18.5, -0.02, -2.5], scale: 1.1, rotY: 2.3 },
     /* 광장·신전 화분 (테라코타 화분 + 흰 화분) */
     { url: 'vendor/scene/potted_plant_02.glb', pos: [-5.6, 0, 6.4], scale: 1.35, rotY: 0.4, collider: { hx: 0.34, hz: 0.34, top: 1.1, baseY: 0, label: 'pot' } },
     { url: 'vendor/scene/potted_plant_02.glb', pos: [5.6, 0, 6.4], scale: 1.35, rotY: 2.1, collider: { hx: 0.34, hz: 0.34, top: 1.1, baseY: 0, label: 'pot' } },
@@ -215,11 +219,11 @@ window.WORLD_CONFIG = {
     { url: 'vendor/scene/potted_plant_04.glb', pos: [8.85, 0, 5.15], scale: 2.8, rotY: 0.5 },
     { url: 'vendor/scene/potted_plant_04.glb', pos: [8.85, 0, -5.15], scale: 2.8, rotY: 1.7 },
     /* 먼 하늘섬 식생 */
-    { url: 'vendor/scene/shrub_03.glb', pos: [26.6, -1.2, -20.2], scale: 5.0, rotY: 1.0 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [27.8, -1.2, -21.9], scale: 4.5, rotY: 0.4 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [-25.4, -3.5, 22.2], scale: 5.5, rotY: 2.2 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [22.2, -5.5, 21.8], scale: 5.5, rotY: 0.6 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [4.3, -1.0, -33.0], scale: 5.0, rotY: 1.0 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [26.6, -1.2, -20.2], scale: 2.6, rotY: 1.0 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [27.6, -1.2, -21.9], scale: 2.4, rotY: 0.4 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-25.4, -3.5, 22.2], scale: 2.6, rotY: 2.2 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [22.2, -5.5, 21.8], scale: 3.0, rotY: 0.6 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [4.3, -1.0, -33.0], scale: 3.0, rotY: 1.0 },
 
     /* ===== 하늘섬 절벽 하부 (Poly Haven cliff/mountain GLB, 100% PBR 텍스처) ===== */
     { url: 'vendor/scene/mountainside.glb', pos: [0, -0.62, -0.3], rotX: 3.14159, rotY: 0, scale: [1.9, 1.05, 1.9] },
@@ -234,18 +238,65 @@ window.WORLD_CONFIG = {
     { url: 'vendor/scene/rock_face_01.glb', pos: [-19.6, -1.0, -0.4], rotX: 2.95, rotY: 1.2, scale: 1.7 },
     { url: 'vendor/scene/rock_face_02.glb', pos: [-21.3, -0.6, 1.7], rotX: 2.9, rotY: 0.6, scale: 1.5 },
     { url: 'vendor/scene/rock_face_01.glb', pos: [-18.0, -0.7, -1.9], rotX: 2.8, rotY: 1.0, scale: 1.35 },
-    /* 먼 하늘섬 절벽 */
-    { url: 'vendor/scene/rock_face_01.glb', pos: [-27.5, -4.4, -31], rotX: 3.0, rotY: 0.6, scale: 2.4 },
-    { url: 'vendor/scene/rock_face_02.glb', pos: [-25.8, -2.2, -29.2], rotX: 2.9, rotY: 0.2, scale: 2.0 },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [27, -3.8, -21], rotX: 3.0, rotY: 2.3, scale: 2.2 },
-    { url: 'vendor/scene/rock_face_02.glb', pos: [23, -7.6, 23], rotX: 2.9, rotY: 1.1, scale: 2.4 },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [24.4, -6.8, 24.6], rotX: 3.0, rotY: 2.8, scale: 1.8 },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [-26, -5.2, 23], rotX: 3.0, rotY: 1.7, scale: 2.0 },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [4, -3.2, -34], rotX: 3.0, rotY: 3.0, scale: 2.3 },
-    /* 남쪽 먼 하늘섬 절벽 · 식생 */
-    { url: 'vendor/scene/rock_face_01.glb', pos: [1, -1.8, 35], rotX: 3.0, rotY: 2.2, scale: 2.1 },
-    { url: 'vendor/scene/rock_face_02.glb', pos: [-14, -2.0, 30], rotX: 2.9, rotY: 0.8, scale: 1.9 },
-    { url: 'vendor/scene/shrub_03.glb', pos: [1.5, 1.2, 34.6], scale: 5.0, rotY: 0.7 },
+    /* ===== 먼 하늘섬 절벽 하부 (원판 아래를 mountainside + rock_face 암반으로 감싸 부유섬 하체 구성) ===== */
+    /* A ruinst (-27.5, -1.2, -31.0) r=5.2 */
+    { url: 'vendor/scene/mountainside.glb', pos: [-27.5, -1.32, -31], rotX: 3.14159, rotY: 0.35, scale: [0.87, 0.49, 0.87] },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-26.93, -1.52, -27.4], rotX: 2.94, rotY: 3.14, scale: 1.12 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-23.87, -1.46, -31.32], rotX: 2.97, rotY: 4.69, scale: 1.26 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-26.14, -1.52, -34.37], rotX: 3, rotY: 5.85, scale: 1.17 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-30.77, -1.46, -32.6], rotX: 3.03, rotY: 7.4, scale: 1.28 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-30.41, -1.52, -28.81], rotX: 3.06, rotY: 8.55, scale: 1.22 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-26.51, -2.25, -30.43], rotX: 2.9, rotY: 4.19, scale: 1.45 },
+    /* B east (27.0, -1.2, -21.0) r=4.0 */
+    { url: 'vendor/scene/mountainside.glb', pos: [27, -1.32, -21], rotX: 3.14159, rotY: 1.13, scale: [0.67, 0.37, 0.67] },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [29.27, -1.52, -19.35], rotX: 2.94, rotY: 3.93, scale: 0.86 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [28.8, -1.46, -23.14], rotX: 2.97, rotY: 5.48, scale: 0.97 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [25.91, -1.52, -23.58], rotX: 3, rotY: 6.63, scale: 0.9 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [24.35, -1.46, -20.09], rotX: 3.03, rotY: 8.19, scale: 0.99 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [26.61, -1.52, -18.23], rotX: 3.06, rotY: 9.34, scale: 0.94 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [27.85, -2.01, -21.23], rotX: 2.9, rotY: 4.97, scale: 1.12 },
+    /* C se (23.0, -5.5, 23.0) r=5.2 */
+    { url: 'vendor/scene/mountainside.glb', pos: [23, -5.62, 23], rotX: 3.14159, rotY: 1.92, scale: [0.87, 0.49, 0.87] },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [26.6, -5.82, 22.43], rotX: 2.94, rotY: 4.71, scale: 1.12 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [22.68, -5.76, 19.37], rotX: 2.97, rotY: 6.27, scale: 1.26 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [19.63, -5.82, 21.64], rotX: 3, rotY: 7.42, scale: 1.17 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [21.4, -5.76, 26.27], rotX: 3.03, rotY: 8.97, scale: 1.28 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [25.19, -5.82, 25.91], rotX: 3.06, rotY: 10.12, scale: 1.22 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [23.57, -6.55, 22.01], rotX: 2.9, rotY: 5.76, scale: 1.45 },
+    /* D sw (-26.0, -3.5, 23.0) r=3.8 */
+    { url: 'vendor/scene/mountainside.glb', pos: [-26, -3.62, 23], rotX: 3.14159, rotY: 2.62, scale: [0.63, 0.35, 0.63] },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-24.25, -3.82, 20.99], rotX: 2.94, rotY: 5.41, scale: 0.82 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-27.88, -3.76, 21.12], rotX: 2.97, rotY: 6.96, scale: 0.92 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-28.53, -3.82, 23.82], rotX: 3, rotY: 8.12, scale: 0.86 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-25.36, -3.76, 25.58], rotX: 3.03, rotY: 9.67, scale: 0.94 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-23.41, -3.82, 23.6], rotX: 3.06, rotY: 10.82, scale: 0.89 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-26.15, -4.27, 22.18], rotX: 2.9, rotY: 6.46, scale: 1.06 },
+    /* E north (4.0, -1.0, -34.0) r=4.6 */
+    { url: 'vendor/scene/mountainside.glb', pos: [4, -1.12, -34], rotX: 3.14159, rotY: 3.49, scale: [0.77, 0.43, 0.77] },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [3.5, -1.32, -37.18], rotX: 2.94, rotY: 6.28, scale: 0.99 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [0.79, -1.26, -33.72], rotX: 2.97, rotY: 7.84, scale: 1.11 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [2.79, -1.32, -31.01], rotX: 3, rotY: 8.99, scale: 1.04 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [6.89, -1.26, -32.59], rotX: 3.03, rotY: 10.54, scale: 1.14 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [6.57, -1.32, -35.94], rotX: 3.06, rotY: 11.69, scale: 1.08 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [3.12, -1.93, -34.51], rotX: 2.9, rotY: 7.33, scale: 1.28 },
+    /* F south (1.0, 1.2, 35.0) r=4.2 */
+    { url: 'vendor/scene/mountainside.glb', pos: [1, 1.08, 35], rotX: 3.14159, rotY: 4.19, scale: [0.7, 0.39, 0.7] },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-1.22, 0.88, 33.07], rotX: 2.94, rotY: 6.98, scale: 0.91 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-1.08, 0.94, 37.08], rotX: 2.97, rotY: 8.53, scale: 1.01 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [1.91, 0.88, 37.8], rotX: 3, rotY: 9.69, scale: 0.95 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [3.85, 0.94, 34.29], rotX: 3.03, rotY: 11.24, scale: 1.04 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [1.66, 0.88, 32.14], rotX: 3.06, rotY: 12.39, scale: 0.99 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [0.09, 0.35, 35.16], rotX: 2.9, rotY: 8.03, scale: 1.17 },
+    /* G ssw (-14.0, 0.2, 30.0) r=3.4 */
+    { url: 'vendor/scene/mountainside.glb', pos: [-14, 0.08, 30], rotX: 3.14159, rotY: 4.97, scale: [0.57, 0.32, 0.57] },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-16.37, -0.12, 30.17], rotX: 2.94, rotY: 7.77, scale: 0.73 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-14, -0.06, 32.38], rotX: 2.97, rotY: 9.32, scale: 0.82 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-11.88, -0.12, 31.08], rotX: 3, rotY: 10.47, scale: 0.77 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-12.77, -0.06, 27.96], rotX: 3.03, rotY: 12.03, scale: 0.84 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-15.26, -0.12, 27.98], rotX: 3.06, rotY: 13.18, scale: 0.8 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-14.43, -0.49, 30.61], rotX: 2.9, rotY: 8.81, scale: 0.95 },
+    /* 남쪽 먼 하늘섬 식생 */
+    { url: 'vendor/scene/shrub_03.glb', pos: [1.5, 1.2, 34.6], scale: 3.2, rotY: 0.7 },
     /* 허공에 떠 있는 작은 바위 */
     { url: 'vendor/scene/rock_face_02.glb', pos: [13, -4.4, -15], rotX: 0.7, rotY: 1.4, scale: 1.5 },
     { url: 'vendor/scene/rock_face_02.glb', pos: [-14.5, -5.2, 11.5], rotX: 2.2, rotY: 0.4, scale: 1.3 }
@@ -256,7 +307,7 @@ window.WORLD_CONFIG = {
     {
       id: 'altar', no: '[01]', kick: '[성물 · 화염]', title: '[꺼지지 않는 제단]', sub: '[ARA SOLIS · 태양 제단]',
       glb: 'vendor/scene/stone_fire_pit.glb', pos: [0, 0.781, -6.85], rotY: 0.25, scale: 1.25, flame: { y: 0.92, s: 1.25 },
-      hit: { y: 1.35, r: 1.35 }, collider: { hx: 0.92, hz: 0.92, top: 1.34, baseY: 0.54, label: 'artifact:altar' },
+      hit: { y: 1.35, r: 1.35 }, collider: { hx: 0.96, hz: 1.28, top: 1.34, baseY: 0.54, label: 'artifact:altar' },
       accent: '#e08a2e',
       lore: '[신전 중앙의 돌화로에는 하늘섬이 떠 있는 한 불이 꺼지지 않는다고 전해집니다. 순례자들은 이 불 앞에서 구름 바다 너머의 항로를 빌었습니다.]',
       facts: [['[위치]', '[신전 중앙 제단 앞]'], ['[재질]', '[화강암 화로 · 청동 제기]'], ['[기록]', '[태양 고도 43° · 정오에 가장 밝음]']]
@@ -313,9 +364,10 @@ window.WORLD_CONFIG = {
   hero: {
     url: 'vendor/models/hero.glb', scale: 1.0, start: [0, 6.4], startYaw: 3.14159,
     clipIdle: 'idle-a', clipWalk: 'walk', clipRun: 'jog',
-    walkSpeed: 1.35, runSpeed: 4.0, clickSpeed: 1.65,
+    walkSpeed: 1.60, runSpeed: 4.5, clickSpeed: 1.95,
     walkNatural: 0.648, runNatural: 3.76,
-    radius: 0.30, turnRate: 10.0, faceGateDot: 0.92
+    radius: 0.30, turnRate: 14.0, faceGateDot: 0.88,
+    accel: 22.0, decel: 30.0, dirSmooth: 28.0
   },
 
   /* ---------- UI 문구 (모두 [대괄호] 공양식) ---------- */
@@ -326,17 +378,15 @@ window.WORLD_CONFIG = {
     zoneTemple: '[제단 성소]',
     zoneBridge: '[구름다리]',
     zoneGarden: '[공중 정원]',
-    found: '[발견 {n} / {total}]',
+    found: '[발견 {n}/{total}]',
     loading: '[하늘섬으로 향하는 중…]',
     loadingSub: '[구름 바다 위 대리석 성역을 펼치는 중]',
-    hint: '[WASD · 방향키] [이동]　[드래그] [시점]　[휠] [확대]　[바닥 클릭] [이동]　[유물 클릭] [열람]',
-    hintMobile: '[바닥 탭] [이동]　[드래그] [시점]　[유물 탭] [열람]',
+    hint: '[WASD · 클릭] 이동　[드래그] 시점',
+    hintMobile: '[탭] 이동　[드래그] 시점',
     drawerClose: '[닫기]',
     drawerPrev: '[이전 유물]',
     drawerNext: '[다음 유물]',
     drawerIndex: '[유물 {i} / {n}]',
-    drawerFoundTag: '[기록 열람]',
-    moveHint: '[그곳으로 이동합니다]',
-    foot: '[CC0 · Poly Haven HDRI · PBR · Kenney VFX]'
+    moveHint: '[그곳으로 이동합니다]'
   }
 };

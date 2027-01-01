@@ -1,14 +1,13 @@
 /* =====================================================================
    village.engine.js — 🌾 초원 바람 마을 · 오픈맵 탐험 엔진 (three.js r159)
-   Round 1 · 실사 PBR 전면 리메이크 (100% Poly Haven CC0)
 
-   - Poly Haven HDRI → PMREMGenerator IBL + 실측 태양 방향 DirectionalLight + 2048 PCFSoftShadowMap
-   - 지형: leafy_grass PBR 높이맵 + grass_path_2 길 데칼 + cobblestone_floor_08 광장
+   - HDRI → PMREMGenerator IBL + 실측 태양 방향 DirectionalLight + 2048 PCFSoftShadowMap
+   - 지형: 높이맵 PBR + 길 데칼 + 광장
    - 건축/자연/소품: 전부 텍스처 PBR GLB (vendor/scene) · Box3 콜라이더 · 슬라이딩 충돌(관통 0)
    - 주인공: 자체 내장 클립(idle-a / walk / jog) 단일 리깅 GLB, 정면 +Z, mixer.timeScale = 1
    - 카메라: 궤도 + 스프링암 Raycaster(0.4 m 앞 당김, y >= terrainH + 0.85)
    - 이동 방향 = 모델 정면 정렬(dot > 0.85, 뒤로 걷기 0), 속도 기반 Idle↔Walk↔Run 가중치 합 1.0
-   - 기록 5곳 Raycaster 클릭 → 슬라이드 드로어(배경 유지) · 미니맵 · 나침반 · 바람 칩
+   - 기록 5곳 Raycaster 클릭 → 슬라이드 드로어(배경 유지) · 미니맵 · 목표 링
    ===================================================================== */
 (function () {
   'use strict';
@@ -165,7 +164,7 @@
   }
 
   /* =====================================================================
-     SKY — Poly Haven HDRI → PMREMGenerator IBL (no rotation: sun measured)
+     SKY — HDRI → PMREMGenerator IBL (no rotation: sun measured)
      ===================================================================== */
   var skyReady = new Promise(function (res) {
     if (!T.RGBELoader) { res(false); return; }
@@ -357,7 +356,7 @@
   })();
 
   /* =====================================================================
-     SCATTER — Poly Haven PBR GLBs, pick-able kit pieces, Box3 colliders
+     SCATTER — PBR GLBs, pick-able kit pieces, Box3 colliders
      ===================================================================== */
   var scatterRoot = new T.Group(); scatterRoot.name = 'scenery'; scene.add(scatterRoot);
   var collisionRoot = new T.Group(); collisionRoot.name = 'colliders'; scene.add(collisionRoot);
@@ -543,7 +542,7 @@
   });
 
   /* =====================================================================
-     VFX — Kenney CC0 sprites (glow · spark · smoke_a · leaf_atlas)
+     VFX — sprite drift fields (glow · spark · smoke · flame_atlas · leaf_atlas)
      ===================================================================== */
   var vfxTex = {};
   var vfxReady = (function () {
@@ -567,17 +566,24 @@
     });
   }
 
-  /* generic sprite-point drift field (smoke plume / motes) */
+  /* generic sprite-point drift field (smoke plume / motes / hearth flames) */
   var driftFields = [];
   function createDriftField(cfg) {
     var count = cfg.count || 40;
     var geo = new T.BufferGeometry();
     var pos = new Float32Array(count * 3), seed = new Float32Array(count * 4), size = new Float32Array(count);
-    var b = cfg.box;
+    var b = cfg.box, vortex = cfg.mode === 'vortex', srcs = cfg.sources || [[0, 0]];
     for (var i = 0; i < count; i++) {
-      pos[i * 3] = lerp(b.x[0], b.x[1], Math.random());
-      pos[i * 3 + 1] = lerp(b.y[0], b.y[1], Math.random());
-      pos[i * 3 + 2] = lerp(b.z[0], b.z[1], Math.random());
+      if (vortex) {
+        var src = srcs[Math.floor(Math.random() * srcs.length)];
+        pos[i * 3] = src[0] + (Math.random() - 0.5) * 0.34;
+        pos[i * 3 + 1] = b.y[0] + Math.random() * (b.y[1] - b.y[0]);
+        pos[i * 3 + 2] = src[1] + (Math.random() - 0.5) * 0.34;
+      } else {
+        pos[i * 3] = lerp(b.x[0], b.x[1], Math.random());
+        pos[i * 3 + 1] = lerp(b.y[0], b.y[1], Math.random());
+        pos[i * 3 + 2] = lerp(b.z[0], b.z[1], Math.random());
+      }
       seed[i * 4] = Math.random(); seed[i * 4 + 1] = Math.random(); seed[i * 4 + 2] = Math.random(); seed[i * 4 + 3] = Math.random();
       size[i] = 0.6 + Math.random() * 0.8;
     }
@@ -585,46 +591,64 @@
     geo.setAttribute('aSeed', new T.BufferAttribute(seed, 4));
     geo.setAttribute('aSize', new T.BufferAttribute(size, 1));
     geo.boundingSphere = new T.Sphere(V3(0, 2, 0), 200);
+    var atlas = cfg.atlas || [1, 0];
     var mat = new T.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 }, uProjScale: { value: 900 }, uSize: { value: cfg.size || 0.1 }, uMaxPx: { value: cfg.maxPx || 180 },
         uSwirl: { value: cfg.swirl === undefined ? 0.25 : cfg.swirl }, uFreq: { value: cfg.freq === undefined ? 1.2 : cfg.freq },
+        uMode: { value: vortex ? 1 : 0 }, uSpin: { value: cfg.spin === undefined ? 1.1 : cfg.spin }, uRise: { value: cfg.rise === undefined ? 1.4 : cfg.rise },
+        uAtlas: { value: new T.Vector2(atlas[0] || 1, atlas[1] || 0) },
         uWind: { value: new T.Vector3().fromArray(cfg.wind || [0, 0, 0]) },
         uBoxMin: { value: new T.Vector3(b.x[0], b.y[0], b.z[0]) }, uBoxSize: { value: new T.Vector3(Math.max(0.01, b.x[1] - b.x[0]), Math.max(0.01, b.y[1] - b.y[0]), Math.max(0.01, b.z[1] - b.z[0])) },
         uTex: { value: vfxTex[cfg.tex] || null }, uColor: { value: new T.Color(cfg.color === undefined ? 0xffffff : cfg.color) },
         uOpacity: { value: cfg.opacity === undefined ? 0.6 : cfg.opacity }, uTwinkle: { value: cfg.twinkle ? 1 : 0 }, uHDR: { value: cfg.hdr || 1.0 }
       },
       vertexShader: [
-        'uniform float uTime, uProjScale, uSize, uMaxPx, uSwirl, uFreq;',
+        'uniform float uTime, uProjScale, uSize, uMaxPx, uSwirl, uFreq, uMode, uSpin, uRise;',
         'uniform vec3 uWind, uBoxMin, uBoxSize;',
         'attribute vec4 aSeed; attribute float aSize;',
-        'varying vec4 vSeed; varying float vFade;',
+        'varying vec4 vSeed; varying float vFade; varying float vMode;',
         'void main(){',
-        '  vec3 p = position; float t = uTime; vec4 sd = aSeed;',
-        '  vec3 q = p + uWind * t * (0.65 + sd.y * 0.7);',
-        '  vec3 f = (q - uBoxMin) / uBoxSize; f = fract(f); q = uBoxMin + f * uBoxSize;',
-        '  float ph = sd.x * 6.28318; float sp = uFreq * (0.55 + sd.y * 0.9);',
-        '  q.x += sin(t * sp + ph + p.z * 0.33) * uSwirl;',
-        '  q.y += sin(t * sp * 0.83 + ph * 1.7 + p.x * 0.27) * uSwirl * 0.6;',
-        '  q.z += cos(t * sp * 0.71 + ph * 0.6 + p.y * 0.23) * uSwirl * 0.7;',
-        '  vFade = smoothstep(0.0, 0.10, f.y) * (1.0 - smoothstep(0.72, 1.0, f.y))',
-        '        * smoothstep(0.0, 0.08, f.x) * (1.0 - smoothstep(0.92, 1.0, f.x))',
-        '        * smoothstep(0.0, 0.08, f.z) * (1.0 - smoothstep(0.92, 1.0, f.z));',
-        '  vec4 mv = modelViewMatrix * vec4(q, 1.0);',
+        '  vec3 p = position; float t = uTime; vec4 sd = aSeed; float fade = 1.0;',
+        '  if (uMode < 0.5) {',
+        '    vec3 q = p + uWind * t * (0.65 + sd.y * 0.7);',
+        '    vec3 f = (q - uBoxMin) / uBoxSize; f = fract(f); q = uBoxMin + f * uBoxSize;',
+        '    float ph = sd.x * 6.28318; float sp = uFreq * (0.55 + sd.y * 0.9);',
+        '    q.x += sin(t * sp + ph + p.z * 0.33) * uSwirl;',
+        '    q.y += sin(t * sp * 0.83 + ph * 1.7 + p.x * 0.27) * uSwirl * 0.6;',
+        '    q.z += cos(t * sp * 0.71 + ph * 0.6 + p.y * 0.23) * uSwirl * 0.7;',
+        '    fade = smoothstep(0.0, 0.10, f.y) * (1.0 - smoothstep(0.72, 1.0, f.y))',
+        '         * smoothstep(0.0, 0.08, f.x) * (1.0 - smoothstep(0.92, 1.0, f.x))',
+        '         * smoothstep(0.0, 0.08, f.z) * (1.0 - smoothstep(0.92, 1.0, f.z));',
+        '    p = q;',
+        '  } else {',
+        '    float ang = sd.y * 6.28318 + t * uSpin * (0.55 + sd.z * 0.9);',
+        '    float h = fract((p.y - uBoxMin.y) / uBoxSize.y + t * uRise * (0.45 + sd.w * 0.9) / uBoxSize.y);',
+        '    float yy = h * uBoxSize.y;',
+        '    float rad = (0.10 + sd.z * 0.80) * uSwirl * (0.45 + 0.65 * h);',
+        '    p.x = position.x + cos(ang) * rad + sin(yy * 5.0 + sd.y * 12.0) * 0.035;',
+        '    p.z = position.z + sin(ang) * rad + cos(yy * 4.2 + sd.z * 9.0) * 0.035;',
+        '    p.y = uBoxMin.y + yy;',
+        '    fade = smoothstep(0.0, 0.07, h) * (1.0 - smoothstep(0.50, 1.0, h));',
+        '  }',
+        '  vec4 mv = modelViewMatrix * vec4(p, 1.0);',
         '  gl_Position = projectionMatrix * mv;',
         '  float dist = max(0.3, -mv.z);',
-        '  vSeed = vec4(sd.x, sd.y, sd.w * 6.28318 + t * (sd.z - 0.5) * 0.9, sd.z);',
+        '  float rot = sd.w * 6.28318 + t * (sd.z - 0.5) * 0.9;',
+        '  if (uMode > 0.5) rot = (sd.w - 0.5) * 0.42 + sin(t * (1.6 + sd.x * 2.2) + sd.y * 6.28318) * 0.24;',
+        '  vSeed = vec4(sd.x, sd.y, rot, sd.z); vFade = fade; vMode = uMode;',
         '  gl_PointSize = clamp(uSize * aSize * uProjScale / dist, 1.0, uMaxPx);',
         '}'
       ].join('\n'),
       fragmentShader: [
-        'uniform sampler2D uTex; uniform vec3 uColor; uniform float uOpacity, uTwinkle, uTime, uHDR;',
-        'varying vec4 vSeed; varying float vFade;',
+        'uniform sampler2D uTex; uniform vec3 uColor; uniform float uOpacity, uTwinkle, uTime, uHDR; uniform vec2 uAtlas;',
+        'varying vec4 vSeed; varying float vFade; varying float vMode;',
         'void main(){',
         '  vec2 uv = gl_PointCoord - 0.5;',
         '  float c = cos(vSeed.z), s = sin(vSeed.z);',
         '  uv = vec2(c * uv.x - s * uv.y, s * uv.x + c * uv.y) + 0.5;',
         '  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;',
+        '  if (uAtlas.x > 1.5) { float fr = floor(mod(vSeed.w * 3.0 + vSeed.x * 2.0 + uTime * uAtlas.y, uAtlas.x)); uv.x = (uv.x + fr) / uAtlas.x; }',
         '  vec4 tx = texture2D(uTex, uv);',
         '  float tw = 1.0;',
         '  if (uTwinkle > 0.5) tw = 0.35 + 0.65 * pow(abs(sin(uTime * (1.4 + vSeed.x * 3.3) + vSeed.y * 23.0)), 2.5);',
@@ -640,7 +664,7 @@
     scene.add(pts); driftFields.push({ pts: pts, mat: mat });
   }
 
-  /* leaf_atlas (2x2 Kenney leaves) — wind-blown leaves across the meadow */
+  /* leaf_atlas (2x2 leaves) — wind-blown leaves across the meadow */
   var leafFields = [];
   function createLeafField(cfg) {
     var count = cfg.count || 40, b = cfg.box;
@@ -705,10 +729,20 @@
 
   function buildVfx() {
     var fx = C.fire.x, fy = C.fire.y, fz = C.fire.z;
-    /* rising smoke wisp from the hearth (restrained: 9 puffs) */
-    createDriftField({ box: { x: [fx - 0.10, fx + 0.10], y: [fy + 0.62, fy + 3.1], z: [fz - 0.10, fz + 0.10] }, count: 6, size: 0.62, swirl: 0.08, freq: 0.5, wind: [0.32, 0.55, 0.07], tex: 'smoke', color: 0xe9e6e0, opacity: 0.115, hdr: 0.95, additive: false, maxPx: 150, renderOrder: 5 });
+    var fh = C.fire.flameH || 0.95;
+    /* hearth flames — 2-frame flame atlas rising out of the stone fire pit */
+    if (vfxTex.flame) {
+      createDriftField({
+        mode: 'vortex', count: 22, sources: [[fx, fz]],
+        box: { x: [fx, fx], y: [fy + 0.04, fy + fh], z: [fz, fz] },
+        tex: 'flame', atlas: [2, 4.6], size: 0.66, opacity: 0.94, color: 0xff983e,
+        additive: true, hdr: 1.8, swirl: 0.34, spin: 0.8, rise: 1.65, maxPx: 170, renderOrder: 9
+      });
+    }
+    /* rising smoke wisp from the hearth (restrained, starts above the flame tip) */
+    createDriftField({ box: { x: [fx - 0.10, fx + 0.10], y: [fy + fh - 0.10, fy + 3.2], z: [fz - 0.10, fz + 0.10] }, count: 6, size: 0.62, swirl: 0.08, freq: 0.5, wind: [0.32, 0.55, 0.07], tex: 'smoke', color: 0xe9e6e0, opacity: 0.09, hdr: 0.95, additive: false, maxPx: 150, renderOrder: 5 });
     /* embers */
-    createDriftField({ box: { x: [fx - 0.10, fx + 0.10], y: [fy + 0.15, fy + 1.9], z: [fz - 0.10, fz + 0.10] }, count: 14, size: 0.045, swirl: 0.16, freq: 1.4, wind: [0.16, 0.5, 0.04], tex: 'spark', color: 0xffa451, opacity: 0.85, hdr: 2.4, additive: true, twinkle: true, maxPx: 26, renderOrder: 9 });
+    createDriftField({ box: { x: [fx - 0.12, fx + 0.12], y: [fy + 0.20, fy + 2.05], z: [fz - 0.12, fz + 0.12] }, count: 18, size: 0.05, swirl: 0.17, freq: 1.5, wind: [0.16, 0.52, 0.04], tex: 'spark', color: 0xffb066, opacity: 0.9, hdr: 2.6, additive: true, twinkle: true, maxPx: 28, renderOrder: 9 });
     /* pollen / seed motes drifting over the plaza & meadow */
     createDriftField({ box: { x: [-22, 22], y: [0.35, 2.6], z: [-22, 22] }, count: 36, size: 0.055, swirl: 0.30, freq: 0.55, wind: [0.32, 0.04, 0.1], tex: 'glow', color: 0xfff2c4, opacity: 0.5, hdr: 1.5, additive: true, twinkle: true, maxPx: 22, renderOrder: 9 });
     /* wind-blown leaves from the west */
@@ -796,7 +830,7 @@
     if (i < 0) { for (var k = 0; k < C.records.length; k++) if (C.records[k].id === idx) i = k; }
     var r = C.records[i]; if (!r) return;
     activeIdx = i; hoverIdx = i;
-    var facts = [['[위치]', r.area], ['[번호]', '[기록 ' + r.num + ' · ' + C.records.length + '곳 중]'], ['[에셋]', r.meta]];
+    var facts = [['[위치]', r.area], ['[번호]', '[기록 ' + r.num + ' · ' + C.records.length + '곳 중]']];
     ui.drawerBody.innerHTML =
       '<p class="d-kick"><i></i>' + r.tag + '</p>' +
       '<h2 class="d-title">' + r.title + '</h2>' +
@@ -837,8 +871,10 @@
 
   function setDest(p) {
     dest = p;
-    if (destMarker) destMarker.visible = !!p;
-    if (p && destMarker) destMarker.position.set(p.x, C.terrainH(p.x, p.z) + 0.09, p.z);
+    if (destMarker) {
+      destMarker.visible = !!p;
+      if (p) destMarker.position.set(p.x, C.terrainH(p.x, p.z) + 0.07, p.z);
+    }
   }
   function inBounds(x, z) { return x * x + z * z <= (C.bounds.radius) * (C.bounds.radius); }
   function clampBounds(x, z) {
@@ -863,12 +899,19 @@
     var o = raycaster.ray.origin, d = raycaster.ray.direction;
     if (d.y > -0.02) return null;
     var t = -o.y / d.y; if (t < 0 || t > 140) return null;
+    /* 눌린 지점의 지형 높이를 4회 반복해 보정 (언덕 위 클릭 오차 제거) */
+    for (var it = 0; it < 4; it++) {
+      var hx0 = o.x + d.x * t, hz0 = o.z + d.z * t;
+      var hy0 = C.terrainH(hx0, hz0);
+      var t2 = (hy0 - o.y) / d.y;
+      if (t2 > 0 && t2 < 140) t = t2; else break;
+    }
     var px = o.x + d.x * t, pz = o.z + d.z * t;
     var cb = clampBounds(px, pz); px = cb.x; pz = cb.z;
     if (!blockedAt(px, pz, 0.42)) return { x: px, z: pz };
-    for (var rr = 0.6; rr <= 2.0; rr += 0.4) {
-      for (var k = 0; k < 10; k++) {
-        var a = k / 10 * Math.PI * 2;
+    for (var rr = 0.6; rr <= 2.4; rr += 0.35) {
+      for (var k = 0; k < 12; k++) {
+        var a = k / 12 * Math.PI * 2;
         var qx = px + Math.cos(a) * rr, qz = pz + Math.sin(a) * rr;
         if (inBounds(qx, qz) && !blockedAt(qx, qz, 0.42)) return { x: qx, z: qz };
       }
@@ -889,7 +932,7 @@
     if (pointer.down && e.pointerId === pointer.id) {
       var dx = e.clientX - pointer.lastX, dy = e.clientY - pointer.lastY;
       pointer.lastX = e.clientX; pointer.lastY = e.clientY;
-      if (!pointer.dragging && Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY) > 6) pointer.dragging = true;
+      if (!pointer.dragging && Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY) > (pointer.type === 'touch' ? 12 : 8)) pointer.dragging = true;
       if (pointer.dragging && W.mode === 'explore') {
         orbit.theta -= dx * 0.0052;
         orbit.phi = clamp(orbit.phi + dy * 0.0036, C.camera.minPhi, C.camera.maxPhi);
@@ -903,7 +946,10 @@
   function endPointer(e) {
     if (!pointer.down || e.pointerId !== pointer.id) return;
     var moved = Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY);
-    var wasDrag = pointer.dragging || moved > 8;
+    /* 클릭 판정 오차 완화: 손가락·마우스 미세 흔들림은 클릭, 뚜렷한 회전만 드래그 */
+    var isTouch = pointer.type === 'touch' || e.pointerType === 'touch';
+    var clickSlop = isTouch ? 18 : 12;
+    var wasDrag = moved > clickSlop;
     pointer.down = false; pointer.dragging = false; pointer.id = -1;
     try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
     if (wasDrag || W.mode !== 'explore') return;
@@ -972,39 +1018,57 @@
 
   var metrics = { active: false, penPlaces: [], camPlaces: [], steps: 0, dotMin: 1, dotCount: 0, backCount: 0, penCount: 0, penMax: 0, weightDevMax: 0, weightMin: 9, weightMax: 0, camInside: 0, camMinClear: 99, camPullFrames: 0, camMinArm: 99, travel: 0, maxSpeed: 0, groundClamp: 0 };
 
+  var destStuckT = 0;
   function simulate(dt, wishX, wishZ, wantRun) {
     var wl = Math.hypot(wishX, wishZ);
     var hasWish = wl > 1e-4;
     if (hasWish) { wishX /= wl; wishZ /= wl; }
     var targetSpeed = hasWish ? (wantRun ? H.runSpeed : H.walkSpeed) : 0;
+    if (hasWish && dest) {
+      /* 클릭 이동: 목표 근처에서 부드럽게 감속해 도착 */
+      var toD0 = Math.hypot(dest.x - heroPos.x, dest.z - heroPos.z);
+      targetSpeed *= 0.10 + 0.90 * C.smoothstep(0.05, H.arriveRadius || 1.85, toD0);
+    }
     if (hasWish) {
       var targetYaw = Math.atan2(wishX, wishZ);
       var diff = angDiff(targetYaw - heroYaw);
       var maxStep = H.turnRate * dt;
-      heroYaw += clamp(diff, -maxStep, maxStep);
-      heroYaw = angDiff(heroYaw);
+      heroYaw = angDiff(heroYaw + clamp(diff, -maxStep, maxStep));
       var alignAfter = Math.cos(angDiff(targetYaw - heroYaw));
-      targetSpeed *= T.MathUtils.smoothstep(alignAfter, 0.30, 0.92);
+      /* 방향 전환 중에도 기세를 유지해 반응을 즉각적으로 */
+      targetSpeed *= 0.22 + 0.78 * T.MathUtils.smoothstep(alignAfter, 0.05, 0.86);
     }
-    var rate = targetSpeed > curSpeed ? H.accel : H.decel;
+    var rate = targetSpeed > curSpeed ? ((wantRun && hasWish) ? (H.runAccel || H.accel * 1.5) : H.accel) : H.decel;
     curSpeed = damp(curSpeed, targetSpeed, rate, dt);
     if (curSpeed < 0.005 && targetSpeed === 0) curSpeed = 0;
 
     var fx = Math.sin(heroYaw), fz = Math.cos(heroYaw);
     var ox = heroPos.x, oz = heroPos.z;
     var step = curSpeed * dt;
-    if (dest && step > 0) {
+    if (dest) {
       var toD = Math.hypot(dest.x - ox, dest.z - oz);
-      if (toD < 0.30) { setDest(null); step = 0; curSpeed = 0; }
+      if (toD < (H.stopRadius || 0.22)) { setDest(null); step = 0; curSpeed = 0; }
       else if (step > toD) step = toD;
     }
     var nx = ox + fx * step, nz = oz + fz * step;
     var rx = ox, rz = oz;
     if (step > 0) {
-      if (!blockedAt(nx, oz)) rx = nx;
-      if (!blockedAt(rx, nz)) rz = nz;
-      if (rx === ox && rz === oz && !blockedAt(nx, nz)) { rx = nx; rz = nz; }
-      if ((rx === ox && rz === oz) && curSpeed > 0.4) curSpeed *= 0.82;
+      if (!blockedAt(nx, nz)) { rx = nx; rz = nz; }
+      else {
+        /* 장애물 앞 자동 슬라이딩: 축 분리 후, 막히면 접선 방향으로 미끄러짐 */
+        var okX = !blockedAt(nx, oz), okZ = !blockedAt(ox, nz);
+        if (okX) rx = nx;
+        if (okZ) rz = nz;
+        if (!okX && !okZ) {
+          var defl = [0.55, -0.55, 1.0, -1.0];
+          for (var di = 0; di < defl.length; di++) {
+            var da = heroYaw + defl[di];
+            var tx = ox + Math.sin(da) * step, tz = oz + Math.cos(da) * step;
+            if (!blockedAt(tx, tz)) { rx = tx; rz = tz; break; }
+          }
+        }
+        if ((rx === ox && rz === oz) && curSpeed > 0.4) curSpeed *= 0.82;
+      }
     }
     var cb = clampBounds(rx, rz); rx = cb.x; rz = cb.z;
     heroPos.x = rx; heroPos.z = rz;
@@ -1012,8 +1076,13 @@
 
     var mdx = rx - ox, mdz = rz - oz, moved = Math.hypot(mdx, mdz);
     if (moved > 1e-5) {
+      /* 이동 방향을 향해 자연스럽게 보간하되 정면 오차를 0.50 rad(cos ≈ 0.878) 이내로 제한 → dot > 0.85 보장 */
       var moveYaw = Math.atan2(mdx, mdz);
-      if (Math.cos(angDiff(moveYaw - heroYaw)) < 0.985) { heroYaw = angDiff(moveYaw); }
+      var errYaw = angDiff(moveYaw - heroYaw);
+      var maxErr = H.maxFacingErr || 0.50;
+      if (errYaw > maxErr) heroYaw = angDiff(moveYaw - maxErr);
+      else if (errYaw < -maxErr) heroYaw = angDiff(moveYaw + maxErr);
+      else heroYaw = angDiff(heroYaw + errYaw * (1 - Math.exp(-(H.turnRate * 1.5) * dt)));
     }
     var realSpeed = dt > 0 ? moved / dt : 0;
     animSpeed = damp(animSpeed, realSpeed, 12, dt);
@@ -1022,9 +1091,10 @@
     heroRoot.position.set(heroPos.x, heroY, heroPos.z);
     heroRoot.rotation.y = heroYaw;
 
-    if (dest && realSpeed < 0.05 && curSpeed < 0.1) {
-      if (blockedAt(heroPos.x + Math.sin(heroYaw) * 0.3, heroPos.z + Math.cos(heroYaw) * 0.3, H.radius)) setDest(null);
-    }
+    if (dest) {
+      if (realSpeed < 0.08 && toD > 0.5) destStuckT += dt; else destStuckT = 0;
+      if (destStuckT > 0.9 && blockedAt(heroPos.x + Math.sin(heroYaw) * 0.35, heroPos.z + Math.cos(heroYaw) * 0.35, H.radius)) { setDest(null); destStuckT = 0; }
+    } else destStuckT = 0;
 
     /* ---- Idle ↔ Walk ↔ Run normalized weights (sum === 1.0) ---- */
     var tI = 0, tW = 0, tR = 0;
@@ -1036,7 +1106,7 @@
     var sum = wI + wW + wR; if (!(sum > 1e-6)) { wI = 1; wW = 0; wR = 0; sum = 1; }
     wI /= sum; wW /= sum; wR = Math.max(0, 1 - wI - wW);
     if (actIdle) actIdle.setEffectiveWeight(wI);
-    if (actWalk) { actWalk.setEffectiveWeight(wW); actWalk.setEffectiveTimeScale(clamp(s / H.walkNatural, 0.55, 2.1)); }
+    if (actWalk) { actWalk.setEffectiveWeight(wW); actWalk.setEffectiveTimeScale(clamp(s / H.walkNatural, 0.55, 2.5)); }
     if (actRun) { actRun.setEffectiveWeight(wR); actRun.setEffectiveTimeScale(clamp(s / H.runNatural, 0.60, 1.45)); }
     if (actIdle) actIdle.setEffectiveTimeScale(1);
     if (mixer) mixer.update(dt);   /* mixer.timeScale stays 1 */
@@ -1153,47 +1223,10 @@
   }
 
   /* =====================================================================
-     UI — pins, compass, minimap, wind chip, intro/loader
+     UI — pins, minimap, intro/loader
      ===================================================================== */
   var mm = { base: null, size: 320, span: 54 };
   var _pv = new T.Vector3(), _camDir = new T.Vector3();
-
-  function drawCompass() {
-    var cv = ui.compass; if (!cv) return;
-    var ctx = cv.getContext('2d');
-    var Wd = cv.width, Hh = cv.height, dpr = Wd / 168;
-    ctx.clearRect(0, 0, Wd, Hh);
-    var yaw = orbit.theta;
-    var vx = -Math.sin(yaw), vz = -Math.cos(yaw);
-    var bearing = Math.atan2(vx, -vz) * 180 / Math.PI;
-    var pxPerDeg = (Wd / dpr) / 105;
-    var labels = [[0, C.copy.compass.n], [90, C.copy.compass.e], [180, C.copy.compass.s], [270, C.copy.compass.w]];
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (var deg = 0; deg < 360; deg += 15) {
-      var diff = ((deg - bearing + 540) % 360) - 180;
-      var x = (Wd / 2) + diff * pxPerDeg * dpr;
-      if (x < 6 || x > Wd - 6) continue;
-      var isCard = deg % 90 === 0, isMid = deg % 45 === 0;
-      ctx.globalAlpha = clamp(1.15 - Math.abs(diff) / 62, 0.10, 1);
-      ctx.strokeStyle = isCard ? 'rgba(28,70,49,0.75)' : 'rgba(28,70,49,0.35)';
-      ctx.lineWidth = (isCard ? 2 : 1) * dpr;
-      var tickH = (isCard ? 15 : isMid ? 10 : 5) * dpr;
-      ctx.beginPath(); ctx.moveTo(x, Hh - 2 * dpr - tickH); ctx.lineTo(x, Hh - 2 * dpr); ctx.stroke();
-      if (isCard) {
-        for (var l = 0; l < labels.length; l++) if (labels[l][0] === deg) {
-          ctx.font = '600 ' + (11 * dpr) + 'px Pretendard, sans-serif';
-          ctx.fillStyle = deg === 0 ? '#c9772a' : '#1c4631';
-          ctx.fillText(labels[l][1], x, 13 * dpr);
-        }
-      }
-    }
-    ctx.globalAlpha = 1;
-    /* center needle */
-    ctx.fillStyle = '#e9a23b';
-    ctx.beginPath(); ctx.moveTo(Wd / 2, Hh - 2 * dpr); ctx.lineTo(Wd / 2 - 5 * dpr, Hh + 1 * dpr); ctx.lineTo(Wd / 2 + 5 * dpr, Hh + 1 * dpr); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#1c4631';
-    ctx.fillRect(Wd / 2 - 1.5 * dpr, Hh - 2 * dpr - 22 * dpr, 3 * dpr, 20 * dpr);
-  }
 
   function buildMinimapBase() {
     var c = doc.createElement('canvas'); c.width = mm.size; c.height = mm.size;
@@ -1278,8 +1311,6 @@
     ctx.fill(); ctx.stroke(); ctx.restore();
   }
 
-  function windSpeed(t) { return 3.1 + 0.5 * Math.sin(t * 0.35) + 0.28 * Math.sin(t * 0.9 + 1.3); }
-
   var pinRay = new T.Raycaster();
   var _pinDir = new T.Vector3();
   function pinOccluded(ax, ay, az) {
@@ -1314,14 +1345,6 @@
       el.classList.toggle('is-seen', !!discovered[r.id]);
       el.style.pointerEvents = vis ? 'auto' : 'none';
     }
-    if (ui.windVal) {
-      var ws = windSpeed(time);
-      ui.windVal.textContent = ws.toFixed(1) + ' m/s';
-      var vane = doc.getElementById('windVane');
-      if (vane) vane.style.transform = 'rotate(' + (18 + Math.sin(time * 0.9) * 14).toFixed(1) + 'deg)';
-    }
-    drawCompass();
-    var mmT = 0;
     drawMinimap();
   }
 
@@ -1376,9 +1399,9 @@
 
     for (var i = 0; i < pointLights.length; i++) {
       var l = pointLights[i], u = l.userData;
-      var fl = 1 + u.flicker * (0.12 * Math.sin(time * 5.3 + u.seed) + 0.07 * Math.sin(time * 11.7 + u.seed * 2.1));
+      var fl = 1 + u.flicker * (0.16 * Math.sin(time * 5.3 + u.seed) + 0.09 * Math.sin(time * 11.7 + u.seed * 2.1) + 0.05 * Math.sin(time * 19.1 + u.seed * 3.3));
       l.intensity = u.base * fl;
-      if (u.key === 'fire') { l.position.x = C.fire.x + Math.sin(time * 7.1) * 0.05; l.position.y = C.fire.y + 0.55 + Math.sin(time * 9.3) * 0.04; l.position.z = C.fire.z + Math.cos(time * 6.3) * 0.04; }
+      if (u.key === 'fire') { l.position.x = C.fire.x + Math.sin(time * 7.1) * 0.05; l.position.y = C.fire.y + 0.62 + Math.sin(time * 9.3) * 0.05; l.position.z = C.fire.z + Math.cos(time * 6.3) * 0.04; }
     }
     for (var g = 0; g < glows.length; g++) {
       var sp = glows[g], ud = sp.userData;
@@ -1403,8 +1426,12 @@
       lfm.uniforms.uProjScale.value = bufSize.y * 0.5 / Math.tan((camera.fov || 46) * Math.PI / 360);
     }
     if (destMarker && destMarker.visible) {
-      destMarker.material.opacity = 0.55 + 0.25 * Math.sin(time * 5.2);
-      destMarker.scale.setScalar(0.85 + 0.12 * Math.sin(time * 5.2));
+      var dm = destMarker.userData;
+      var dp = 0.5 + 0.5 * Math.sin(time * 4.6);
+      if (dm.glow) { dm.glow.material.opacity = 0.22 + 0.14 * dp; dm.glow.scale.setScalar(1.45 + 0.2 * dp); }
+      if (dm.ring) { dm.ring.scale.setScalar(0.94 + 0.08 * dp); dm.ring.material.opacity = 0.78 + 0.2 * dp; }
+      if (dm.ring2) { dm.ring2.scale.setScalar(1.04 - 0.18 * dp); dm.ring2.material.opacity = 0.25 + 0.35 * dp; }
+      if (dm.dot) { dm.dot.scale.setScalar(0.85 + 0.25 * dp); dm.dot.material.opacity = 0.65 + 0.3 * dp; }
     }
     updatePins();
   }
@@ -1412,10 +1439,23 @@
   /* =====================================================================
      BOOT & API
      ===================================================================== */
-  var destMarkerMat = null;
+  function buildDestMarker() {
+    var g = new T.Group();
+    var glowMat = new T.SpriteMaterial({ map: vfxTex.glow || null, color: 0x7fe8d8, transparent: true, opacity: 0.32, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false });
+    var glow = new T.Sprite(glowMat); glow.scale.setScalar(1.55); glow.position.y = 0.16; glow.renderOrder = 4;
+    var ring = new T.Mesh(new T.RingGeometry(0.40, 0.50, 56), new T.MeshBasicMaterial({ color: 0x9ff3e6, transparent: true, opacity: 0.92, depthWrite: false, side: T.DoubleSide, toneMapped: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; ring.renderOrder = 6;
+    var ring2 = new T.Mesh(new T.RingGeometry(0.235, 0.275, 40), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, side: T.DoubleSide, toneMapped: false }));
+    ring2.rotation.x = -Math.PI / 2; ring2.position.y = 0.032; ring2.renderOrder = 6;
+    var dot = new T.Mesh(new T.CircleGeometry(0.085, 24), new T.MeshBasicMaterial({ color: 0xf2fffb, transparent: true, opacity: 0.95, depthWrite: false, side: T.DoubleSide, toneMapped: false }));
+    dot.rotation.x = -Math.PI / 2; dot.position.y = 0.034; dot.renderOrder = 6;
+    g.add(glow); g.add(ring); g.add(ring2); g.add(dot);
+    g.visible = false; g.userData = { ring: ring, ring2: ring2, dot: dot, glow: glow };
+    scene.add(g);
+    return g;
+  }
   function afterReady() {
-    destMarkerMat = new T.SpriteMaterial({ map: vfxTex.glow || null, color: 0x8fe6db, transparent: true, opacity: 0.65, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false });
-    destMarker = new T.Sprite(destMarkerMat); destMarker.scale.setScalar(0.9); destMarker.visible = false; destMarker.renderOrder = 6; scene.add(destMarker);
+    destMarker = buildDestMarker();
     buildGlows(); buildRecords(); buildVfx();
     buildMinimapBase();
 
@@ -1437,8 +1477,8 @@
     ui.intro = qs('#intro'); ui.introBtn = qs('#introBtn');
     ui.drawer = qs('#drawer'); ui.drawerBody = qs('#drawerBody'); ui.drawerClose = qs('#drawerClose');
     ui.loader = qs('#loader'); ui.loaderBar = qs('#loaderBar'); ui.loaderTip = qs('#loaderTip');
-    ui.pins = qs('#pins'); ui.hud = qs('#hud'); ui.discovered = qs('#discovered'); ui.windVal = qs('#windVal');
-    ui.compass = qs('#compass'); ui.minimap = qs('#minimap');
+    ui.pins = qs('#pins'); ui.hud = qs('#hud'); ui.discovered = qs('#discovered');
+    ui.minimap = qs('#minimap');
     if (ui.introBtn) ui.introBtn.addEventListener('click', dismissIntro);
     if (ui.drawerClose) ui.drawerClose.addEventListener('click', closeDrawer);
     if (ui.intro) {

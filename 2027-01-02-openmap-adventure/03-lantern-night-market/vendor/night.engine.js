@@ -1,10 +1,13 @@
 /* =====================================================================
    night.engine.js — Track B · 게임형 오픈맵 탐험 엔진 (three.js r159)
-   야간 등불 축제 거리 · 03-lantern-night-market · v3.0
+   야간 등불 축제 거리 · 03-lantern-night-market · v3.2 (Round 2 UX/이동)
 
    - WASD / 방향키 이동 + 바닥 클릭 이동 + 마우스 드래그 궤도 카메라(Wheel zoom)
-   - 5개 기록물(Raycaster) → 슬라이드 드로어 (배경 비차단)
-   - 모든 배경/소품은 로컬 번들 CC0 GLB · HDRI(PMREM) · PBR 텍스처 · Kenney VFX PNG
+   - Round 2: 클릭 투 무브 목표 링(지면 링 + 퍼짐 펄스), 도착 감속,
+     장애물 옆 측면 슬라이딩 조향, 드래그/클릭 판정 slop 통일(마우스 10px·터치 14px),
+     기본 이동 속도 +17% / 달리기 +16%
+   - 5개 기록물(Raycaster) → 슬라이드 드로어 (배경 비차단 · 에셋 출처 미표시)
+   - 모든 배경/소품은 로컬 번들 GLB · HDRI(PMREM) · PBR 텍스처 · VFX PNG
    - THREE.Box3 콜라이더 + 축 분리 슬라이딩 충돌(관통 0)
    - 카메라 heroFocus→desiredCameraPos 스프링암 Raycaster(0.4m 앞 당김,
      camera.y >= terrainH + 0.85)
@@ -279,8 +282,8 @@
 
   /* =====================================================================
      REAL PBR STONE + LEADED STAINED GLASS (Round-1 real-PBR upgrade)
-     - Wrenholt Abbey kit meshes carry vertex colours only (no UVs) -> the wall
-       material samples Poly Haven CC0 stone sets (diff/nor/ARM/disp) with a
+     - Stone kit meshes carry vertex colours only (no UVs) -> the wall
+       material samples bundled stone PBR sets (diff/nor/ARM/disp) with a
        world-space triplanar projection (planar per dominant axis, 4 taps).
      - Varnish window panes now carry baked per-window UVs -> procedural
        leaded stained glass (map + emissive + roughness) instead of a flat
@@ -441,7 +444,7 @@
   }
 
   /* =====================================================================
-     SCATTER — real CC0 GLBs, restyle, clones, Box3 colliders
+     SCATTER — bundled GLBs, restyle, clones, Box3 colliders
      ===================================================================== */
   var scatterRoot = new THREE.Group(); scatterRoot.name = 'scenery'; scene.add(scatterRoot);
   var collisionRoot = new THREE.Group(); collisionRoot.name = 'colliders'; scene.add(collisionRoot);
@@ -502,7 +505,7 @@
       mm.name = mat.name || '';
       return mm;
     }
-    /* Poly Haven PBR asset: tune in place (source material shared with clones) */
+    /* textured glTF asset: tune in place (source material shared with clones) */
     if (mat.userData && mat.userData.__w03styled) return mat;
     if (mat.userData) mat.userData.__w03styled = true;
     mat.color = new THREE.Color(g.tint === undefined ? 0xffffff : g.tint);
@@ -652,7 +655,7 @@
   }
 
   /* =====================================================================
-     VFX — real Kenney Particle Pack PNGs (GPU drift fields; stateless)
+     VFX — bundled particle PNGs (GPU drift fields; stateless)
      ===================================================================== */
   var driftFields = [];
   function createDriftField(cfg) {
@@ -808,8 +811,8 @@
   var recordProxies = [], recordHalos = [], recordMarkers = [], legendBtns = [];
   var recordRoot = new THREE.Group(); recordRoot.name = 'records'; scene.add(recordRoot);
   var hoverIdx = -1, activeIdx = -1;
-  var drawer = qs('#drawer'), dTag = qs('#dTag'), dTitle = qs('#dTitle'), dDesc = qs('#dDesc'), dPoints = qs('#dPoints'), dLore = qs('#dLore'), dMeta = qs('#dMeta');
-  var tipEl = qs('#tip'), markersEl = qs('#markers'), legendEl = qs('#legendList');
+  var drawer = qs('#drawer'), dTag = qs('#dTag'), dTitle = qs('#dTitle'), dDesc = qs('#dDesc'), dPoints = qs('#dPoints'), dLore = qs('#dLore');
+  var markersEl = qs('#markers'), legendEl = qs('#legendList');
 
   function buildRecords() {
     (C.records || []).forEach(function (r, i) {
@@ -854,13 +857,11 @@
     if (dDesc) dDesc.textContent = r.desc;
     if (dPoints) { dPoints.innerHTML = ''; r.points.forEach(function (p) { var li = doc.createElement('li'); li.textContent = p; dPoints.appendChild(li); }); }
     if (dLore) dLore.textContent = r.lore;
-    if (dMeta) dMeta.textContent = r.meta;
     if (drawer) { drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); }
     root.classList.add('drawer-open');
     recordMarkers.forEach(function (m, k) { m.classList.toggle('is-active', k === i); });
     legendBtns.forEach(function (m, k) { if (k === i) m.setAttribute('aria-current', 'true'); else m.removeAttribute('aria-current'); });
     setDest(null);
-    if (tipEl) tipEl.hidden = true;
   }
   function closeRecord() {
     activeIdx = -1;
@@ -883,15 +884,59 @@
   var keys = { w: 0, a: 0, s: 0, d: 0, run: 0 };
   var orbit = { theta: C.camera.theta, phi: C.camera.phi, dist: C.camera.dist };
   var dest = null; // {x,z}
-  var destMarker = null;
+  var destRing = null; // ground target ring (built in afterReady)
+  var destSteer = 0, destSide = 0, destStuck = 0; // click-to-move obstacle sliding state
+  var DRAG_SLOP_MOUSE = 10, DRAG_SLOP_TOUCH = 14;
   var raycaster = new THREE.Raycaster();
   var pointer = { x: 0, y: 0, down: false, dragging: false, id: -1, startX: 0, startY: 0, lastX: 0, lastY: 0, type: 'mouse' };
   var ndc = new THREE.Vector2();
 
   function setDest(p) {
     dest = p;
-    if (destMarker) destMarker.visible = !!p;
-    if (p && destMarker) destMarker.position.set(p.x, C.terrainH(p.x, p.z) + 0.09, p.z);
+    if (!p) { destSteer = 0; destSide = 0; destStuck = 0; }
+    if (destRing) {
+      destRing.visible = !!p;
+      if (p) {
+        destRing.position.set(p.x, C.terrainH(p.x, p.z) + 0.05, p.z);
+        destRing.userData.t0 = time;
+      }
+    }
+  }
+
+  /* --- reachability flood fill (0.4m grid from the heroine) so a click never targets a spot
+     across a wall or inside an obstacle — used only when a click needs nudging --- */
+  var _reach = null;
+  function buildReach() {
+    var st = 0.4, x0 = C.bounds.xMin, z0 = C.bounds.zMin;
+    var nx = Math.floor((C.bounds.xMax - x0) / st) + 1, nz = Math.floor((C.bounds.zMax - z0) / st) + 1;
+    var free = new Uint8Array(nx * nz), seen = new Uint8Array(nx * nz);
+    for (var j = 0; j < nz; j++) for (var i = 0; i < nx; i++) {
+      free[j * nx + i] = blockedAt(x0 + i * st, z0 + j * st, H.radius + 0.02) ? 0 : 1;
+    }
+    var si = Math.round((heroPos.x - x0) / st), sj = Math.round((heroPos.z - z0) / st), start = -1;
+    for (var rad = 0; rad <= 2 && start < 0; rad++) {
+      for (var dj = -rad; dj <= rad && start < 0; dj++) for (var di = -rad; di <= rad && start < 0; di++) {
+        var ci = si + di, cj = sj + dj;
+        if (ci < 0 || cj < 0 || ci >= nx || cj >= nz) continue;
+        if (free[cj * nx + ci]) start = cj * nx + ci;
+      }
+    }
+    if (start < 0) return null;
+    var q = [start]; seen[start] = 1; var head = 0;
+    while (head < q.length) {
+      var cur = q[head++], qi = cur % nx, qj = (cur - qi) / nx;
+      if (qi > 0 && free[cur - 1] && !seen[cur - 1]) { seen[cur - 1] = 1; q.push(cur - 1); }
+      if (qi < nx - 1 && free[cur + 1] && !seen[cur + 1]) { seen[cur + 1] = 1; q.push(cur + 1); }
+      if (qj > 0 && free[cur - nx] && !seen[cur - nx]) { seen[cur - nx] = 1; q.push(cur - nx); }
+      if (qj < nz - 1 && free[cur + nx] && !seen[cur + nx]) { seen[cur + nx] = 1; q.push(cur + nx); }
+    }
+    return { x0: x0, z0: z0, st: st, nx: nx, nz: nz, seen: seen };
+  }
+  function reachable(px, pz) {
+    if (!_reach) return true;
+    var i = Math.round((px - _reach.x0) / _reach.st), j = Math.round((pz - _reach.z0) / _reach.st);
+    if (i < 0 || j < 0 || i >= _reach.nx || j >= _reach.nz) return false;
+    return !!_reach.seen[j * _reach.nx + i];
   }
 
   function setPointerFromEvent(e) {
@@ -910,20 +955,33 @@
     raycaster.setFromCamera(ndc, camera);
     var o = raycaster.ray.origin, d = raycaster.ray.direction;
     if (d.y > -0.02) return null;
+    /* 2-step ray/terrain intersection — the plaza dais is raised 0.075m */
     var t = -o.y / d.y; if (t < 0 || t > 90) return null;
+    var h0 = C.terrainH(o.x + d.x * t, o.z + d.z * t);
+    t = (o.y - h0) / -d.y; if (t < 0 || t > 90) return null;
     var px = o.x + d.x * t, pz = o.z + d.z * t;
     px = clamp(px, C.bounds.xMin, C.bounds.xMax); pz = clamp(pz, C.bounds.zMin, C.bounds.zMax);
-    if (!blockedAt(px, pz, 0.42)) return { x: px, z: pz };
-    /* nudge out of small obstacles: ring search */
-    for (var rr = 0.6; rr <= 1.8; rr += 0.4) {
-      for (var k = 0; k < 8; k++) {
-        var a = k / 8 * Math.PI * 2;
+    var R = H.radius + 0.08;
+    if (!blockedAt(px, pz, R)) {
+      _reach = buildReach();
+      if (reachable(px, pz)) return { x: px, z: pz };
+    } else _reach = buildReach();
+    /* nudge to the nearest reachable free ground point (bonfire pit, stalls, walls) */
+    for (var rr = 0.3; rr <= 3.4; rr += 0.25) {
+      var n = Math.max(8, Math.round(rr * 12)), best = null, bestD = 1e9;
+      for (var k = 0; k < n; k++) {
+        var a = k / n * Math.PI * 2;
         var qx = clamp(px + Math.cos(a) * rr, C.bounds.xMin, C.bounds.xMax), qz = clamp(pz + Math.sin(a) * rr, C.bounds.zMin, C.bounds.zMax);
-        if (!blockedAt(qx, qz, 0.42)) return { x: qx, z: qz };
+        if (blockedAt(qx, qz, R) || !reachable(qx, qz)) continue;
+        var d = Math.hypot(qx - px, qz - pz);
+        if (d < bestD) { bestD = d; best = { x: qx, z: qz }; }
       }
+      if (best) return best;
     }
     return null;
   }
+
+  function pointerSlop(e) { return (pointer.type === 'touch' || (e && e.pointerType === 'touch')) ? DRAG_SLOP_TOUCH : DRAG_SLOP_MOUSE; }
 
   canvas.addEventListener('pointerdown', function (e) {
     if (e.button === 2) return;
@@ -937,36 +995,29 @@
     if (pointer.down && e.pointerId === pointer.id) {
       var dx = e.clientX - pointer.lastX, dy = e.clientY - pointer.lastY;
       pointer.lastX = e.clientX; pointer.lastY = e.clientY;
-      if (!pointer.dragging && Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY) > 6) pointer.dragging = true;
+      if (!pointer.dragging && Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY) > pointerSlop(e)) pointer.dragging = true;
       if (pointer.dragging) {
         orbit.theta -= dx * 0.0052;
         orbit.phi = clamp(orbit.phi + dy * 0.0036, C.camera.minPhi, C.camera.maxPhi);
-        if (tipEl) tipEl.hidden = true;
       }
     } else if (pointer.type === 'mouse' || e.pointerType === 'mouse') {
       var idx = pickRecord();
       hoverIdx = idx;
-      if (tipEl) {
-        if (idx >= 0 && activeIdx < 0) {
-          tipEl.hidden = false;
-          tipEl.textContent = '[클릭 · 기록 열람] ' + C.records[idx].tag;
-          tipEl.style.left = pointer.x + 'px'; tipEl.style.top = pointer.y + 'px';
-        } else tipEl.hidden = true;
-      }
       canvas.style.cursor = idx >= 0 ? 'pointer' : (pointer.down ? 'grabbing' : 'default');
     }
   });
   function endPointer(e) {
     if (!pointer.down || e.pointerId !== pointer.id) return;
     var moved = Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY);
-    var wasDrag = pointer.dragging || moved > 8;
+    /* one slop value decides both: drag never rotates below it, click never fires above it */
+    var wasDrag = pointer.dragging || moved > pointerSlop(e);
     pointer.down = false; pointer.dragging = false; pointer.id = -1;
     try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
     if (wasDrag) return;
     setPointerFromEvent(e);
     var idx = pickRecord();
     if (idx >= 0) { openRecord(idx); return; }
-    if (activeIdx >= 0) { closeRecord(); }
+    if (activeIdx >= 0) { closeRecord(); return; } /* a click on the backdrop only closes the drawer */
     var g = pickGround();
     if (g) { setDest(g); }
   }
@@ -1025,14 +1076,54 @@
   /* live metrics (audit fills these; reset before audit) */
   var metrics = { active: false, penPlaces: [], camPlaces: [], steps: 0, dotMin: 1, dotCount: 0, backCount: 0, penCount: 0, penMax: 0, clearMin: 99, penSamples: 0, weightDevMax: 0, weightMin: 9, weightMax: 0, camInside: 0, camMinClear: 99, camPullFrames: 0, camMinArm: 99, travel: 0, maxSpeed: 0, blockedFrames: 0 };
 
+  /* one axis-separated sliding step: full move if free, otherwise slide along whichever axis is open */
+  function slideMove(ox, oz, dirX, dirZ, step) {
+    var nx = ox + dirX * step, nz = oz + dirZ * step;
+    var rx = ox, rz = oz;
+    if (!blockedAt(nx, nz)) { rx = nx; rz = nz; }
+    else {
+      if (!blockedAt(nx, oz)) rx = nx;
+      if (!blockedAt(rx, nz)) rz = nz;
+    }
+    return { x: clamp(rx, C.bounds.xMin, C.bounds.xMax), z: clamp(rz, C.bounds.zMin, C.bounds.zMax) };
+  }
   function simulate(dt, wishX, wishZ, wantRun) {
     var wl = Math.hypot(wishX, wishZ);
     var hasWish = wl > 1e-4;
     if (hasWish) { wishX /= wl; wishZ /= wl; }
 
     var targetSpeed = hasWish ? (wantRun ? H.runSpeed : H.walkSpeed) : 0;
+    var ox = heroPos.x, oz = heroPos.z;
+    var baseYaw = hasWish ? Math.atan2(wishX, wishZ) : heroYaw;
+
+    /* click-to-move obstacle steering: while the look-ahead along the direct line is blocked,
+       commit to one side and glide around the obstacle (±30°..±90° offset from the wish line) */
+    if (dest && hasWish) {
+      var probe = Math.max(0.24, Math.abs(curSpeed) * 0.16);
+      var pr = H.radius - 0.03;
+      var directClear = !blockedAt(ox + Math.sin(baseYaw) * probe, oz + Math.cos(baseYaw) * probe, pr);
+      if (directClear) { destSteer = 0; destSide = 0; }
+      else if (destSide === 0) {
+        var a0 = [Math.PI / 6, -Math.PI / 6, Math.PI / 3, -Math.PI / 3, Math.PI / 2, -Math.PI / 2];
+        for (var ai = 0; ai < a0.length; ai++) {
+          if (!blockedAt(ox + Math.sin(baseYaw + a0[ai]) * probe, oz + Math.cos(baseYaw + a0[ai]) * probe, pr)) { destSide = a0[ai] > 0 ? 1 : -1; destSteer = a0[ai]; break; }
+        }
+        if (destSide === 0) destSteer = 0;
+      } else {
+        var a1 = [Math.PI / 6, Math.PI / 3, Math.PI / 2, Math.PI * 2 / 3], found = null;
+        for (var aj = 0; aj < a1.length; aj++) {
+          var oo = a1[aj] * destSide;
+          if (!blockedAt(ox + Math.sin(baseYaw + oo) * probe, oz + Math.cos(baseYaw + oo) * probe, pr)) { found = oo; break; }
+        }
+        if (found === null) { destSide = -destSide; found = -Math.PI / 2 * destSide; }
+        destSteer = found;
+      }
+      if (Math.abs(destSteer) < 0.02) destSteer = 0;
+    } else { destSteer = 0; destSide = 0; }
+    var steer = (dest && hasWish) ? destSteer : 0;
+
     if (hasWish) {
-      var targetYaw = Math.atan2(wishX, wishZ);
+      var targetYaw = angDiff(baseYaw + steer);
       var diff = angDiff(targetYaw - heroYaw);
       var maxStep = H.turnRate * dt;
       heroYaw += clamp(diff, -maxStep, maxStep);
@@ -1040,33 +1131,28 @@
       var alignAfter = Math.cos(angDiff(targetYaw - heroYaw));
       targetSpeed *= THREE.MathUtils.smoothstep(alignAfter, 0.30, 0.92);
     }
+
+    var toD = 1e9;
+    if (dest && hasWish) {
+      toD = Math.hypot(dest.x - ox, dest.z - oz);
+      if (toD < H.arriveDist) { setDest(null); targetSpeed = 0; }
+      else targetSpeed *= clamp(toD / H.arriveEase, 0.10, 1.0); /* ease-in on arrival */
+    }
     var rate = targetSpeed > curSpeed ? H.accel : H.decel;
     curSpeed = damp(curSpeed, targetSpeed, rate, dt);
     if (curSpeed < 0.005 && targetSpeed === 0) curSpeed = 0;
 
-    var fx = Math.sin(heroYaw), fz = Math.cos(heroYaw);
-    var ox = heroPos.x, oz = heroPos.z;
     var step = curSpeed * dt;
-    if (dest && step > 0) {
-      var toD = Math.hypot(dest.x - ox, dest.z - oz);
-      if (toD < 0.30) { setDest(null); step = 0; curSpeed = 0; }
-      else if (step > toD) step = toD;
-    }
-    var nx = ox + fx * step, nz = oz + fz * step;
-    /* axis-separated sliding collision */
-    var rx = ox, rz = oz;
-    if (step > 0) {
-      if (!blockedAt(nx, oz)) rx = nx;
-      if (!blockedAt(rx, nz)) rz = nz;
-      if (rx === ox && rz === oz && !blockedAt(nx, nz)) { rx = nx; rz = nz; }
-      if ((rx === ox && rz === oz) && curSpeed > 0.4) curSpeed *= 0.82;
-    }
-    rx = clamp(rx, C.bounds.xMin, C.bounds.xMax);
-    rz = clamp(rz, C.bounds.zMin, C.bounds.zMax);
+    if (dest && hasWish && step > toD) step = toD;
+    var fx = Math.sin(heroYaw), fz = Math.cos(heroYaw);
+    var res = slideMove(ox, oz, fx, fz, step);
+    var rx = res.x, rz = res.z;
+    var moved = Math.hypot(rx - ox, rz - oz);
+    if (step > 1e-4 && moved < step * 0.15 && curSpeed > 0.4) curSpeed *= 0.85;
     heroPos.x = rx; heroPos.z = rz;
     heroY = C.terrainH(rx, rz);
 
-    var mdx = rx - ox, mdz = rz - oz, moved = Math.hypot(mdx, mdz);
+    var mdx = rx - ox, mdz = rz - oz;
     /* when sliding along a wall the actual motion direction differs from the input:
        the heroine immediately re-aims toward the direction she is truly moving (never backwards) */
     if (moved > 1e-5) {
@@ -1080,11 +1166,12 @@
     heroRoot.position.set(heroPos.x, heroY, heroPos.z);
     heroRoot.rotation.y = heroYaw;
 
-    /* stop click destination when we arrived or got blocked */
-    if (dest && realSpeed < 0.05 && curSpeed < 0.1) {
-      /* keeps trying a moment; cancel if blocked */
-      if (blockedAt(heroPos.x + Math.sin(heroYaw) * 0.3, heroPos.z + Math.cos(heroYaw) * 0.3, H.radius)) setDest(null);
-    }
+    /* cancel click destination if the route stays fully blocked (no progress for ~0.42s) */
+    if (dest) {
+      var intended = curSpeed * dt;
+      if (intended > 1e-4 && moved < intended * 0.18) destStuck += dt; else destStuck = 0;
+      if (destStuck > 0.42) { setDest(null); destStuck = 0; curSpeed = 0; }
+    } else destStuck = 0;
 
     /* ---- Idle ↔ Walk ↔ Run normalized weights (sum === 1.0) ---- */
     var tI = 0, tW = 0, tR = 0;
@@ -1098,8 +1185,8 @@
     wI /= sum; wW /= sum; wR = Math.max(0, 1 - wI - wW);
     /* exact normalization: last weight is the complement so the three always sum to exactly 1.0 */
     if (actIdle) actIdle.setEffectiveWeight(wI);
-    if (actWalk) { actWalk.setEffectiveWeight(wW); actWalk.setEffectiveTimeScale(clamp(s / H.walkNatural, 0.55, 2.1)); }
-    if (actRun) { actRun.setEffectiveWeight(wR); actRun.setEffectiveTimeScale(clamp(s / H.runNatural, 0.60, 1.45)); }
+    if (actWalk) { actWalk.setEffectiveWeight(wW); actWalk.setEffectiveTimeScale(clamp(s / H.walkNatural, 0.55, 2.6)); }
+    if (actRun) { actRun.setEffectiveWeight(wR); actRun.setEffectiveTimeScale(clamp(s / H.runNatural, 0.60, 1.55)); }
     if (actIdle) actIdle.setEffectiveTimeScale(1);
     if (mixer) mixer.update(dt); // mixer.timeScale stays 1 — never frozen / manually rotated
 
@@ -1262,7 +1349,9 @@
       var edge = false;
       if (vis) {
         var sx = (_pv.x * 0.5 + 0.5) * Wv, sy = (-_pv.y * 0.5 + 0.5) * Hv;
-        var mnX = 66, mxX = Wv - 66, mnY = 40, mxY = Hv - 128;
+        /* desktop: number medallion centred on the anchor, expanding to the right on hover
+           mobile: full pill above the anchor (name always visible) */
+        var mnX = narrow ? 66 : 24, mxX = narrow ? Wv - 66 : Wv - 132, mnY = narrow ? 34 : 38, mxY = narrow ? Hv - 132 : Hv - 124;
         var hClamp = false;
         if (sx < mnX) { sx = mnX; hClamp = true; }
         if (sx > mxX) { sx = mxX; hClamp = true; }
@@ -1271,7 +1360,8 @@
           if (sy < mnY) { sy = mnY; edge = true; }
           if (sy > mxY) { sy = mxY; edge = true; }
         }
-        el.style.transform = 'translate3d(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px,0) translate(-50%,-100%)';
+        var anchor = narrow ? 'translate(-50%,-100%)' : 'translate(-14px,-50%)';
+        el.style.transform = 'translate3d(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px,0) ' + anchor;
         el.style.opacity = String(clamp(1.28 - heroDist / 28, 0.5, 1));
       }
       el.classList.toggle('is-hidden', !vis);
@@ -1351,10 +1441,17 @@
       df.mat.uniforms.uTime.value = time;
       df.mat.uniforms.uProjScale.value = bufSize.y * 0.5 / Math.tan((camera.fov || 46) * Math.PI / 360);
     }
-    /* destination marker pulse */
-    if (destMarker && destMarker.visible) {
-      destMarker.material.opacity = 0.55 + 0.25 * Math.sin(time * 5.2);
-      destMarker.scale.setScalar(0.85 + 0.12 * Math.sin(time * 5.2));
+    /* destination ring pulse (subtle teal ground ring + expanding halo) */
+    if (destRing && destRing.visible) {
+      var dru = destRing.userData, age = time - dru.t0;
+      var inS = 1 - Math.exp(-Math.max(0, age) * 16);
+      var pulse = (time * 0.85) % 1;
+      dru.ring.scale.setScalar(0.55 + 0.45 * inS + 0.03 * Math.sin(time * 4.4));
+      dru.core.scale.setScalar(0.55 + 0.45 * inS);
+      dru.pulse.scale.setScalar(0.6 + 0.4 * inS + pulse * 1.25);
+      dru.ring.material.opacity = (0.58 + 0.14 * Math.sin(time * 4.4)) * inS;
+      dru.core.material.opacity = (0.46 + 0.16 * Math.sin(time * 6.2)) * inS;
+      dru.pulse.material.opacity = 0.42 * (1 - pulse) * inS;
     }
     if (contactShadow) { contactShadow.position.set(heroPos.x, heroY + 0.02, heroPos.z); }
     if (moonMesh) {
@@ -1377,12 +1474,23 @@
   /* =====================================================================
      BOOT & API
      ===================================================================== */
-  var destMarkerMat = null, contactShadow = null, moonMesh = null;
+  var contactShadow = null, moonMesh = null;
   function afterReady() {
-    /* destination marker sprite (Kenney glow.png) */
-    destMarkerMat = new THREE.SpriteMaterial({ map: vfxTex.glow || null, color: 0x8fe6db, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-    destMarker = new THREE.Sprite(destMarkerMat); destMarker.scale.setScalar(0.9); destMarker.visible = false; destMarker.renderOrder = 6; scene.add(destMarker);
-    /* soft contact shadow under the heroine (Kenney glow.png alpha, normal blend — grounds her even without shadow maps) */
+    /* destination ring — subtle teal ground ring + inner core + expanding pulse (click-to-move feedback) */
+    destRing = new THREE.Group(); destRing.visible = false;
+    var dRingGeo = new THREE.RingGeometry(0.37, 0.48, 64); dRingGeo.rotateX(-Math.PI / 2);
+    var dRing = new THREE.Mesh(dRingGeo, new THREE.MeshBasicMaterial({ color: 0xa6f2e6, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
+    dRing.renderOrder = 3;
+    var dCoreGeo = new THREE.CircleGeometry(0.085, 24); dCoreGeo.rotateX(-Math.PI / 2);
+    var dCore = new THREE.Mesh(dCoreGeo, new THREE.MeshBasicMaterial({ color: 0xe4fffb, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
+    dCore.position.y = 0.002; dCore.renderOrder = 3;
+    var dPulseGeo = new THREE.RingGeometry(0.36, 0.43, 48); dPulseGeo.rotateX(-Math.PI / 2);
+    var dPulse = new THREE.Mesh(dPulseGeo, new THREE.MeshBasicMaterial({ color: 0x8fe6db, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
+    dPulse.renderOrder = 3;
+    destRing.add(dRing); destRing.add(dCore); destRing.add(dPulse);
+    destRing.userData = { ring: dRing, core: dCore, pulse: dPulse, t0: -10 };
+    scene.add(destRing);
+    /* soft contact shadow under the heroine (glow.png alpha, normal blend — grounds her even without shadow maps) */
     if (vfxTex.glow) {
       var sg = new THREE.PlaneGeometry(1.55, 1.25); sg.rotateX(-Math.PI / 2);
       var sm = new THREE.MeshBasicMaterial({ map: vfxTex.glow, color: 0x000000, transparent: true, opacity: 0.52, depthWrite: false, toneMapped: false });
@@ -1503,6 +1611,13 @@
     var steps = Math.round(seconds * 60), dt = 1 / 60;
     for (var i = 0; i < steps; i++) { simulate(dt, wishX, wishZ, run); updateCamera(dt, false); }
     tick(0.016); renderFrame();
+  };
+  /* advance the full tick pipeline (keys / click destination / ring / camera) deterministically for checks */
+  W03.advance = function (seconds, dt) {
+    dt = dt || 1 / 60;
+    var n = Math.max(1, Math.round(seconds / dt));
+    for (var i = 0; i < n; i++) { time += dt; tick(dt); }
+    renderFrame();
   };
   W03.audit = function () {
     var saved = { x: heroPos.x, z: heroPos.z, yaw: heroYaw, theta: orbit.theta, phi: orbit.phi, dist: orbit.dist };

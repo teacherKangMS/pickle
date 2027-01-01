@@ -5,18 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a18">
 <meta name="color-scheme" content="dark">
-<title>[야간 등불 축제 거리] · [등불 축제 오픈맵 03]</title>
+<title>[야간 등불 축제 거리]</title>
 <!--
-  공양식 03 · 야간 등불 축제 거리 — Track B · 게임형 오픈맵 탐험 (독립 실행형 · v3.1 · Round 1 실사 PBR)
-  ─────────────────────────────────────────────────────────────
+  공양식 03 · 야간 등불 축제 거리 — Track B · 게임형 오픈맵 탐험 (독립 실행형 · v3.2 · Round 2 UX/이동)
+  ─────────────────────────────────────────────
   1) 문구 수정 : vendor/w03.config.js 의 W.records (모든 문구 [대괄호] 공양식) + 이 파일의 [대괄호] 텍스트
   2) 색·분위기 : 아래 :root 변수 + vendor/w03.config.js 의 post / sky / pointLights / glows
   3) 맵 구성   : W.scatter (건물·아치·노점·등불·소품 배치) · W.records (클릭형 기록 5개)
   4) 주인공    : vendor/models/hero.glb (리깅 여성 캐릭터, 정면 +Z 실측) · Idle/Walk/Run 속도 동기화
-  5) 조작      : WASD·방향키 이동 · 바닥 클릭 이동 · 드래그 궤도 카메라 · 휠 확대 · 클릭 기록 열람(Raycaster)
+  5) 조작      : WASD·방향키 이동 · 바닥 클릭 이동(목표 링) · 드래그 궤도 카메라 · 휠 확대 · 클릭 기록 열람(Raycaster)
   6) 외부 요청 0 : three.js r159 · GLTFLoader · RGBELoader · 폰트 · HDRI · 텍스처 · GLB 전부 vendor/ 로컬 번들
-  7) Round 1 실사 PBR : Wrenholt 벽면 = Poly Haven CC0 석조 PBR (트리플래너 diff/nor/ARM/disp),
-     창문 = 절차적 스테인드글라스·납틀 (map/emissive/roughness + 창별 UV 베이크), 달 = 원형 셰이더 디스크/헤일로
+  7) 에셋 출처·라이선스 : README.md · CREDITS.txt 에만 기록 (화면/모달에 노출하지 않음)
 -->
 <style>
 @font-face{font-family:'Pretendard';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Regular.woff') format('woff')}
@@ -47,48 +46,36 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
   background:
     radial-gradient(120% 92% at 55% 46%, rgba(6,10,24,0) 52%, rgba(6,10,24,.46) 100%),
     linear-gradient(to bottom, rgba(6,10,24,.52) 0%, rgba(6,10,24,0) 16%, rgba(6,10,24,0) 76%, rgba(6,10,24,.55) 100%);}
-.hintbar{transition:opacity .35s ease}
-html.drawer-open .hintbar{opacity:0;pointer-events:none}
-.mk.is-edge{opacity:.82;border-style:dashed}
+.mk.is-edge{opacity:.66;border-style:dashed}
 
-/* ---------- top bar ---------- */
-.topbar{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 26px;pointer-events:none}
-.topbar>*{pointer-events:auto}
-.brand{display:flex;align-items:center;gap:12px}
-.brand-mark{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--hair-2);border-radius:9px;font-family:var(--mono);font-size:.68rem;font-weight:600;letter-spacing:.02em;color:var(--amber-hot);background:rgba(12,16,34,.56);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 0 14px rgba(255,170,80,.10)}
-.brand-txt{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2}
-.brand-txt b{font-size:.98rem;font-weight:700;letter-spacing:.01em;color:var(--ink);text-shadow:0 1px 14px rgba(0,0,0,.6)}
-.brand-txt span{font-family:var(--mono);font-size:.58rem;letter-spacing:.2em;color:var(--ink3);margin-top:2px}
-.hintbar{display:flex;align-items:center;gap:14px;padding:9px 16px;border:1px solid var(--hair);border-radius:999px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:.7rem;color:var(--ink2);white-space:nowrap;box-shadow:0 8px 30px rgba(0,0,0,.25)}
-.hintbar span{display:inline-flex;align-items:center;gap:6px}
-.hintbar kbd{font-family:var(--mono);font-size:.6rem;letter-spacing:.04em;color:var(--amber-hot);border:1px solid var(--hair);background:rgba(255,170,80,.08);padding:2px 6px;border-radius:6px}
-.hintbar .m-only{display:none}
+/* ---------- top bar (title only — minimal HUD) ---------- */
+.topbar{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;gap:16px;padding:26px 30px;pointer-events:none}
+.brand{display:flex;align-items:center;pointer-events:auto}
+.brand b{font-size:1.04rem;font-weight:700;letter-spacing:.05em;color:var(--ink);text-shadow:0 1px 18px rgba(0,0,0,.78), 0 0 28px rgba(255,170,80,.10)}
 
 /* ---------- legend (bottom-left) ---------- */
-.legend{position:fixed;left:24px;bottom:24px;z-index:5;width:252px;padding:13px 12px 10px;border:1px solid var(--hair);border-radius:16px;background:var(--glass);backdrop-filter:blur(16px) saturate(120%);-webkit-backdrop-filter:blur(16px) saturate(120%);box-shadow:0 18px 50px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,220,170,.06)}
-.legend-head{margin:0 0 7px 6px;font-family:var(--mono);font-size:.58rem;letter-spacing:.2em;color:var(--amber)}
-.legend ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-.legend li button{display:flex;align-items:baseline;gap:7px;width:100%;text-align:left;padding:7px 7px;border-radius:9px;color:var(--ink2);font-size:.76rem;transition:background .2s, color .2s}
+.legend{position:fixed;left:24px;bottom:24px;z-index:5;width:238px;padding:12px 10px 9px;border:1px solid var(--hair);border-radius:16px;background:var(--glass);backdrop-filter:blur(16px) saturate(120%);-webkit-backdrop-filter:blur(16px) saturate(120%);box-shadow:0 18px 50px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,220,170,.06)}
+.legend-head{margin:0 0 6px 8px;font-family:var(--mono);font-size:.56rem;letter-spacing:.22em;color:var(--amber)}
+.legend ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1px}
+.legend li button{display:flex;align-items:baseline;gap:7px;width:100%;text-align:left;padding:7px 8px;border-radius:9px;color:var(--ink2);font-size:.75rem;transition:background .2s, color .2s}
 .legend li button:hover{background:rgba(255,178,88,.10);color:var(--ink)}
 .legend li button[aria-current="true"]{background:rgba(255,178,88,.17);color:var(--amber-hot)}
-.legend .num{font-family:var(--mono);font-size:.6rem;color:var(--amber);letter-spacing:.02em}
+.legend .num{font-family:var(--mono);font-size:.58rem;color:var(--amber);letter-spacing:.02em}
 .legend .nm{font-weight:500;letter-spacing:.005em}
 .legend .area{margin-left:auto;font-family:var(--mono);font-size:.52rem;color:var(--ink3);letter-spacing:.02em;white-space:nowrap}
 
-/* ---------- floating record markers ---------- */
+/* ---------- floating record markers (compact number medallion → name on hover) ---------- */
 .markers{position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden}
-.mk{position:absolute;left:0;top:0;pointer-events:auto;display:inline-flex;align-items:center;gap:5px;padding:5px 10px 5px 7px;border:1px solid rgba(255,206,150,.42);border-radius:999px;background:rgba(8,12,26,.80);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fdf2e0;font-size:.67rem;font-weight:600;white-space:nowrap;letter-spacing:.005em;box-shadow:0 6px 18px rgba(0,0,0,.38);transition:opacity .25s, border-color .2s, background .2s, box-shadow .2s;will-change:transform}
-.mk .mk-num{font-family:var(--mono);font-size:.56rem;color:var(--amber);letter-spacing:.02em}
+.mk{position:absolute;left:0;top:0;pointer-events:auto;display:inline-flex;align-items:center;height:28px;border:1px solid rgba(255,206,150,.34);border-radius:999px;background:rgba(8,12,26,.68);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fdf2e0;font-size:.65rem;font-weight:600;white-space:nowrap;letter-spacing:.005em;box-shadow:0 4px 16px rgba(0,0,0,.32);transition:opacity .25s, border-color .22s, background .22s, box-shadow .22s;will-change:transform}
+.mk .mk-num{display:grid;place-items:center;min-width:26px;height:26px;padding:0 8px;font-family:var(--mono);font-size:.56rem;color:var(--amber);letter-spacing:.02em}
+.mk .mk-name{max-width:0;opacity:0;overflow:hidden;padding-right:0;transition:max-width .32s cubic-bezier(.22,.8,.24,1), opacity .2s ease, padding-right .32s cubic-bezier(.22,.8,.24,1)}
 .mk:hover,.mk.is-hover,.mk.is-active{border-color:var(--amber);background:rgba(44,29,13,.82);box-shadow:0 0 0 3px rgba(255,180,90,.12), 0 8px 22px rgba(0,0,0,.35);color:var(--amber-hot)}
+.mk:hover .mk-name,.mk.is-hover .mk-name,.mk.is-active .mk-name{max-width:150px;opacity:1;padding-right:12px}
 .mk.is-hidden{opacity:0 !important;pointer-events:none}
 
-/* ---------- hover tip ---------- */
-.tip{position:fixed;left:0;top:0;z-index:6;pointer-events:none;padding:6px 10px;border:1px solid var(--hair-2);border-radius:8px;background:rgba(8,12,26,.86);font-family:var(--mono);font-size:.6rem;letter-spacing:.03em;color:var(--amber-hot);transform:translate(16px,16px);white-space:nowrap;box-shadow:0 8px 22px rgba(0,0,0,.4)}
-
-/* ---------- minimap ---------- */
+/* ---------- minimap (no caption) ---------- */
 .minimap-wrap{position:fixed;right:24px;bottom:24px;z-index:5;text-align:center;pointer-events:none}
 #minimap{display:block;width:148px;height:148px;border-radius:50%;box-shadow:0 14px 40px rgba(0,0,0,.5), 0 0 0 1px rgba(255,196,132,.24);background:rgba(8,12,26,.5)}
-.minimap-cap{margin:7px 0 0;font-family:var(--mono);font-size:.54rem;letter-spacing:.18em;color:var(--ink3)}
 
 /* ---------- slide drawer (background stays alive: no full-screen scrim) ---------- */
 .drawer{position:fixed;top:0;right:0;bottom:0;z-index:7;width:min(408px,92vw);display:flex;flex-direction:column;padding:28px 30px 22px;overflow-y:auto;
@@ -110,9 +97,7 @@ html.drawer-open .hintbar{opacity:0;pointer-events:none}
 .d-points li{position:relative;padding:9px 2px 9px 20px;border-top:1px solid rgba(255,196,132,.13);font-size:.79rem;line-height:1.62;color:#c8c2b6;word-break:keep-all}
 .d-points li:last-child{border-bottom:1px solid rgba(255,196,132,.13)}
 .d-points li::before{content:"◆";position:absolute;left:3px;top:12px;font-size:.46rem;color:var(--amber);opacity:.9}
-.d-lore{margin:0 0 14px;padding:12px 14px;border-left:2px solid var(--amber);border-radius:0 10px 10px 0;background:rgba(255,170,80,.075);font-size:.79rem;line-height:1.72;color:#f4e3c9;word-break:keep-all}
-.d-meta{margin:0 0 16px;padding-top:12px;border-top:1px solid rgba(255,196,132,.13);font-family:var(--mono);font-size:.55rem;letter-spacing:.03em;line-height:1.6;color:var(--ink3)}
-.d-foot{margin:auto 0 0;font-family:var(--mono);font-size:.54rem;letter-spacing:.04em;line-height:1.6;color:var(--ink3)}
+.d-lore{margin:0;padding:12px 14px;border-left:2px solid var(--amber);border-radius:0 10px 10px 0;background:rgba(255,170,80,.075);font-size:.79rem;line-height:1.72;color:#f4e3c9;word-break:keep-all}
 
 /* ---------- boot / no-webgl ---------- */
 .boot{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(90% 80% at 50% 45%, #0c1330 0%, #060a18 72%);transition:opacity .7s ease, visibility .7s ease}
@@ -128,21 +113,14 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 
 /* ---------- mobile ---------- */
 @media (max-width:760px){
-  .topbar{padding:14px 14px}
-  .brand{gap:9px}
-  .brand-mark{width:28px;height:28px;font-size:.58rem;border-radius:8px}
-  .brand-txt b{font-size:.8rem}
-  .brand-txt span{display:none}
-  .hintbar{gap:6px;padding:6px 10px;font-size:.6rem;border-radius:12px;flex-direction:column;align-items:flex-end}
-  .hintbar .d-only{display:none}
-  .hintbar .m-only{display:inline-flex}
-  .hintbar kbd{font-size:.54rem;padding:1px 5px}
+  .topbar{padding:16px 16px}
+  .brand b{font-size:.86rem}
   .legend{display:none}
   .minimap-wrap{right:12px;bottom:14px}
   #minimap{width:104px;height:104px}
-  .minimap-cap{font-size:.48rem;margin-top:5px}
-  .mk{padding:4px 8px 4px 6px;font-size:.58rem;gap:4px}
-  .mk .mk-num{font-size:.5rem}
+  .mk{height:26px;font-size:.58rem}
+  .mk .mk-num{min-width:24px;height:24px;padding:0 7px;font-size:.5rem}
+  .mk .mk-name{max-width:none;opacity:1;padding-right:9px}
   .drawer{top:auto;left:0;right:0;bottom:0;width:100%;max-height:70vh;padding:20px 22px 18px;border-left:0;border-top:1px solid rgba(255,196,132,.26);border-radius:20px 20px 0 0;transform:translateY(106%);box-shadow:0 -24px 60px rgba(0,0,0,.5)}
   .drawer.open{transform:translateY(0)}
   .drawer::before{display:none}
@@ -158,18 +136,7 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 <div class="vignette" aria-hidden="true"></div>
 
 <header class="topbar">
-  <div class="brand">
-    <span class="brand-mark">[03]</span>
-    <span class="brand-txt"><b>[야간 등불 축제 거리]</b><span>[석조 야시장 · 광장]</span></span>
-  </div>
-  <div class="hintbar" aria-label="[조작 안내]">
-    <span class="d-only"><kbd>[W A S D]</kbd> [이동]</span>
-    <span class="d-only"><kbd>[드래그]</kbd> [시점]</span>
-    <span class="d-only"><kbd>[휠]</kbd> [확대]</span>
-    <span class="d-only"><kbd>[클릭]</kbd> [기록 열람]</span>
-    <span class="m-only"><kbd>[드래그]</kbd> [시점]</span>
-    <span class="m-only"><kbd>[탭]</kbd> [이동 · 기록 열람]</span>
-  </div>
+  <h1 class="brand"><b>[야간 등불 축제 거리]</b></h1>
 </header>
 
 <nav class="legend" aria-label="[기록 목록]">
@@ -178,11 +145,9 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 </nav>
 
 <div class="markers" id="markers" aria-hidden="true"></div>
-<div class="tip" id="tip" hidden>[클릭 · 기록 열람]</div>
 
 <aside class="minimap-wrap" aria-label="[축제 지도]">
   <canvas id="minimap" width="296" height="296"></canvas>
-  <p class="minimap-cap">[축제 지도]</p>
 </aside>
 
 <aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-hidden="true" aria-labelledby="dTitle">
@@ -196,8 +161,6 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
   <p class="d-desc" id="dDesc"></p>
   <ul class="d-points" id="dPoints"></ul>
   <p class="d-lore" id="dLore"></p>
-  <p class="d-meta" id="dMeta"></p>
-  <p class="d-foot">[ESC · 닫기] · [배경을 끌어 시점을 돌릴 수 있습니다]</p>
 </aside>
 
 <div class="boot" id="boot" role="status" aria-live="polite">
@@ -210,30 +173,5 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 <script src="vendor/rgbe-loader.js"></script>
 <script src="vendor/w03.config.js"></script>
 <script src="vendor/night.engine.js"></script>
-<!--
-  에셋 출처·라이선스 (Asset Credits & Licenses)
-  ─────────────────────────────────────────────────────────────
-  [하늘·IBL] kloppenheim_02_puresky (1k HDR, night sky) — Poly Haven · CC0 1.0
-  [바닥 PBR] cobblestone_floor_08 · monastery_stone_floor (diffuse / normal / ARM) — Poly Haven · CC0 1.0
-  [석조 벽 PBR] rustic_stone_wall_02 · castle_wall_slates · roof_slates_02 (diffuse / normal / ARM / displacement) — Poly Haven · CC0 1.0
-               (Wrenholt 벽면·첨탑에 월드 트리플래너로 적용, 1024/512 최적화)
-  [스테인드글라스] glass_lancet · glass_rose (map / emissive / roughness) — 자체 제작 절차적 납틀 유리 텍스처
-  [석조 건축 키트] Wrenholt Gothic Abbey kit — Wrenholt Objects (Carve, getcarve.app) · CC0 1.0
-                  (cloister-arcade, wall-lancets, gable, tower, spire, portal, ruin-arch, buttress, rubble)
-  [로마 아치 · 수도교] roman_arch · aqueduct — Poly Haven · CC0 1.0
-  [시장 소품] Lantern_01, wooden_lantern_01, brass_diya_lantern, lantern_chandelier_01, vintage_oil_lamp,
-              wine_barrel_01, wooden_crate_01, wicker_basket_01, round_wooden_table_01, wooden_stool_01,
-              dining_table, wine_bottles_01, jug_01, wooden_bowl_01, ceramic_pot, food_apple_01,
-              food_pomegranate_01, food_pears_asian_01, croissant, hamburger_buns, street_lamp_01,
-              large_iron_gate, gothic_statue, stone_fire_pit — Poly Haven · CC0 1.0
-              (텍스처 512px·ARM 256px 로컬 최적화 재패킹)
-  [주인공] anime-gamer-girl.glb — mintdotgg/free-animated-3d-characters (carrabre) · CC0 1.0
-           (리깅 17본 · 20클립 중 idle-a / walk / jog 사용, 정면 +Z)
-  [VFX] Kenney Particle Pack — glow / spark / flame_atlas / smoke_atlas
-        — Kenney (www.kenney.nl) · CC0 1.0 · vendor/vfx/ 로컬 번들
-  [엔진] three.js r159 · MIT · GLTFLoader / RGBELoader (three.js examples) · MIT
-  [폰트] Pretendard · Instrument Serif · JetBrains Mono · SIL OFL 1.1
-  ─────────────────────────────────────────────────────────────
--->
 </body>
 </html>

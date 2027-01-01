@@ -1,0 +1,24 @@
+에셋 출처·라이선스 (Asset Credits & Licenses) — 03 · 야간 등불 축제 거리
+─────────────────────────────────────────────────────────────────────────
+이 파일과 README.md 에만 기록합니다. 인게임 HUD/드로어/모달에는 표시하지 않습니다.
+
+[하늘·IBL] kloppenheim_02_puresky (1k HDR, night sky) — Poly Haven · CC0 1.0
+[바닥 PBR] cobblestone_floor_08 · monastery_stone_floor (diffuse / normal / ARM) — Poly Haven · CC0 1.0
+[석조 벽 PBR] rustic_stone_wall_02 · castle_wall_slates · roof_slates_02 (diffuse / normal / ARM / displacement) — Poly Haven · CC0 1.0
+             (Wrenholt 벽면·첨탑에 월드 트리플래너로 적용, 1024/512 최적화)
+[스테인드글라스] glass_lancet · glass_rose (map / emissive / roughness) — 자체 제작 절차적 납틀 유리 텍스처
+[석조 건축 키트] Wrenholt Gothic Abbey kit — Wrenholt Objects (Carve, getcarve.app) · CC0 1.0
+                (cloister-arcade, wall-lancets, gable, tower, spire, portal, ruin-arch, buttress, rubble)
+[로마 아치 · 수도교] roman_arch · aqueduct — Poly Haven · CC0 1.0
+[시장 소품] Lantern_01, wooden_lantern_01, brass_diya_lantern, lantern_chandelier_01, vintage_oil_lamp,
+            wine_barrel_01, wooden_crate_01, wicker_basket_01, round_wooden_table_01, wooden_stool_01,
+            dining_table, wine_bottles_01, jug_01, wooden_bowl_01, ceramic_pot, food_apple_01,
+            food_pomegranate_01, food_pears_asian_01, croissant, hamburger_buns, street_lamp_01,
+            large_iron_gate, gothic_statue, stone_fire_pit — Poly Haven · CC0 1.0
+            (텍스처 512px·ARM 256px 로컬 최적화 재패킹)
+[주인공] anime-gamer-girl.glb — mintdotgg/free-animated-3d-characters (carrabre) · CC0 1.0
+         (리깅 17본 · 20클립 중 idle-a / walk / jog 사용, 정면 +Z)
+[VFX] Kenney Particle Pack — glow / spark / flame_atlas / smoke_atlas
+      — Kenney (www.kenney.nl) · CC0 1.0 · vendor/vfx/ 로컬 번들 (vendor/vfx/CREDITS.txt)
+[엔진] three.js r159 · MIT · GLTFLoader / RGBELoader (three.js examples) · MIT
+[폰트] Pretendard · Instrument Serif · JetBrains Mono · SIL OFL 1.1

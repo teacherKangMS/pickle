@@ -7,3 +7,4 @@ Source PNGs were downscaled (and leaves packed into a 2x2 atlas) before bundling
   spark.png        <- Particle Pack star_06
   smoke_a.png      <- Particle Pack smoke_04
 Credit: Kenney (www.kenney.nl) — CC0, credit optional.
+  flame_atlas.png   <- Particle Pack flame_05 / flame_06 (2x1 frame atlas, 256x128, added Round 2 for the plaza hearth)

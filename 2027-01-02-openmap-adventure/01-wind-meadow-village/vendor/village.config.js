@@ -1,20 +1,7 @@
 /* =====================================================================
-   World 01 — 🌾 초원 바람 마을  ·  01-wind-meadow-village  (Round 1 · 실사 PBR 전면 리메이크)
+   World 01 — 🌾 초원 바람 마을  ·  01-wind-meadow-village
    밝은 낮 · 바람 부는 초원 언덕 · 옛 석조 관문과 망루가 선 마을 광장
-   ALL assets 100% Poly Haven CC0 PBR (diff / nor_gl / arm textures embedded, local bundle):
-     - 하늘/IBL : kloofendal_48d_partly_cloudy_puresky (1k HDR, CC0) → vendor/sky/sky_meadow_1k.hdr
-                  PMREMGenerator IBL + 실측 태양 방향(az 34.2°, el 48.1°) DirectionalLight + 2048 PCFSoftShadowMap
-     - 지형 PBR : leafy_grass · grass_path_2 · cobblestone_floor_08 (CC0 1.0) → vendor/tex/
-     - 건축     : modular_fort_01 (석조 성벽·관문·원형 망루 22종 키트, CC0) + large_castle_door + gothic_statue
-     - 소품     : stone_fire_pit · street_lamp_01 · round_wooden_table_01 · wooden_picnic_table · dining_table ·
-                  wooden_barrels_01 · wine_barrel_01 · wooden_crate_01/02 · wicker_basket_01 · planter_box_02 ·
-                  wooden_bucket_02 · wooden_ladder · ceramic_pot · jug_01 · wooden_bowl_01 · wooden_stool_01 ·
-                  wine_bottles_01 · food_apple_01 · food_pears_asian_01 · food_pomegranate_01 · croissant
-     - 자연     : quiver_tree_02 · shrub_02 · fern_02 · flower_gazania · periwinkle_plant · flower_empodium ·
-                  weed_plant_02 · grass_bermuda_01 · namaqualand_cliff_01 · rock_face_01/02 · namaqualand_boulder_02/04 ·
-                  rock_moss_set_01 · rock_07
-     - 주인공   : anime-gamer-girl 리깅 여성 캐릭터 (자체 내장 클립 idle-a / walk / jog, 정면 +Z, CC0)
-     - VFX      : Kenney Particle Pack / Foliage Sprites (CC0) glow · spark · smoke_a · leaf_atlas
+   출처·라이선스는 README.md · vendor/vfx/CREDITS.txt 참고 (화면에는 표기하지 않음).
    문구는 모두 [대괄호] 공양식 — COPY / RECORDS 의 [ ] 안 내용만 바꾸면 됩니다.
    ===================================================================== */
 (function () {
@@ -49,7 +36,7 @@
     lift: [0.004, 0.005, 0.007], gain: [1.015, 1.0, 0.972], vignette: 0.13
   };
 
-  /* ---------- sky: Poly Haven HDRI → PMREM IBL, sun measured from the HDR ---------- */
+  /* ---------- sky: HDRI → PMREM IBL, sun measured from the HDR ---------- */
   V.sky = {
     url: 'vendor/sky/sky_meadow_1k.hdr',
     backgroundIntensity: 0.95,
@@ -110,9 +97,12 @@
     url: 'vendor/models/hero.glb',
     height: 1.62, facingAxis: '+Z',
     clipIdle: 'idle-a', clipWalk: 'walk', clipRun: 'jog',
-    walkSpeed: 1.32, runSpeed: 4.05,
+    /* Round 2: 기본 이동 +17% · 회전·가속 반응성 · 클릭 이동 도착 감속 */
+    walkSpeed: 1.55, runSpeed: 4.74,
     walkNatural: 0.648, runNatural: 3.76,
-    turnRate: 10.5, radius: 0.34, accel: 16, decel: 20
+    turnRate: 12.5, radius: 0.34,
+    accel: 24, decel: 26, runAccel: 34,
+    arriveRadius: 1.85, stopRadius: 0.22, maxFacingErr: 0.47
   };
   V.spawn = { x: 0.2, z: 23.5, yaw: PI };
   V.camera = {
@@ -123,8 +113,8 @@
   };
 
   /* =====================================================================
-     SCATTER — Poly Haven PBR GLB (vendor/scene). 모든 인스턴스 Box3 콜라이더.
-     pick: 다중 키트 GLB 안에서 이름으로 조각을 골라 씀 (modular_fort_01 등)
+     SCATTER — PBR GLB (vendor/scene). 모든 인스턴스 Box3 콜라이더.
+     pick: 다중 키트 GLB 안에서 이름으로 조각을 골라 씀
      ===================================================================== */
   var S = [];
   function add(o) { S.push(o); return o; }
@@ -191,15 +181,18 @@
   scatter('planter_box_02', [I(-6.85, 6.4, PI / 2, 0.9)], { cast: true });
 
   /* ---- 6. 자연: 고목 · 바위 · 절벽 ---- */
-  scatter('quiver_tree_02', [I(-18.6, -16.2, 0.4, 3.1), I(20.4, -9.6, 1.7, 2.7), I(-22.2, 13.4, 2.6, 2.4), I(17.2, 20.6, 0.9, 2.2), I(-10.2, -21.4, 3.4, 2.9), I(9.8, -22.2, 1.1, 2.5), I(30.4, 11.8, 0.3, 2.3), I(-31.5, -6.2, 1.9, 2.6)], { cast: true, trunk: 0.26 });
-  scatter('namaqualand_cliff_01', [I(25.5, -21.0, 0.5, 1.15), I(-26.5, -13.5, -0.8, 1.0), I(-13.0, 27.0, 2.3, 0.85)], { cast: true });
-  scatter('rock_face_01', [I(-15.5, 24.5, 2.2, 1.15), I(31.0, -9.0, -1.1, 1.0)], { cast: true });
-  scatter('rock_face_02', [I(26.5, 6.5, 0.6, 1.25), I(-30.0, 16.5, 2.7, 1.1)], { cast: true });
-  scatter('namaqualand_boulder_02', [I(14.4, -18.4, 0.5, 1.15), I(-16.2, 18.2, 2.1, 1.0), I(22.6, 11.4, 1.2, 0.95)], { cast: true });
-  scatter('namaqualand_boulder_04', [I(-6.2, 30.2, 0.8, 0.95), I(5.2, 37.5, 2.0, 0.8), I(-20.5, 6.5, 1.1, 0.75)], { cast: true });
-  scatter('rock_moss_set_01', [I(-13.6, 6.0, 0, 0.85)], { pick: 'rock_moss_set_01_rock02', cast: true });
-  scatter('rock_moss_set_01', [I(13.9, -5.5, 1.2, 0.8)], { pick: 'rock_moss_set_01_rock05', cast: true });
-  scatter('rock_moss_set_01', [I(-4.8, 20.6, 2.4, 0.7)], { pick: 'rock_moss_set_01_rock04', cast: true });
+  scatter('quiver_tree_02', [I(-18.6, -16.2, 0.4, 3.1), I(20.4, -9.6, 1.7, 2.7), I(-22.2, 13.4, 2.6, 2.4), I(17.2, 20.6, 0.9, 2.2), I(-10.2, -21.4, 3.4, 2.9), I(9.8, -22.2, 1.1, 2.5), I(30.4, 11.8, 0.3, 2.3), I(-31.5, -6.2, 1.9, 2.6),
+    /* Round 2: 성벽 뒤 북쪽 언덕 능선 · 서/동 들언덕 식생 보강 (길·통행로에서 5 m 이상 이격) */
+    I(5.6, -21.8, 0.8, 2.6), I(-6.2, -23.2, 2.1, 2.4), I(11.8, -25.5, 0.3, 2.5), I(-11.8, -24.5, 1.4, 2.5), I(-15.2, -28.5, 2.8, 2.3), I(15.4, -29.0, 0.5, 2.6), I(-34.0, 10.5, 0.7, 2.4), I(33.5, 3.0, 2.3, 2.4),
+    I(-2.1, -20.6, 1.2, 2.3), I(-45.0, -44.0, 0.6, 3.2), I(-54.0, -31.0, 1.7, 3.0), I(15.0, -55.0, 0.4, 3.0), I(25.0, -44.0, 1.5, 2.9)], { cast: true, trunk: 0.26 });
+  scatter('namaqualand_cliff_01', [I(25.5, -21.0, 0.5, 1.15), I(-26.5, -13.5, -0.8, 1.0), I(-13.0, 27.0, 2.3, 0.85), I(13.5, -22.0, 0.9, 0.95), I(-50.0, -47.0, 0.8, 1.2)], { cast: true });
+  scatter('rock_face_01', [I(-15.5, 24.5, 2.2, 1.15), I(31.0, -9.0, -1.1, 1.0), I(16.2, -15.6, 2.0, 0.9)], { cast: true });
+  scatter('rock_face_02', [I(26.5, 6.5, 0.6, 1.25), I(-30.0, 16.5, 2.7, 1.1), I(-15.0, -15.8, -0.9, 0.95)], { cast: true });
+  scatter('namaqualand_boulder_02', [I(14.4, -18.4, 0.5, 1.15), I(-16.2, 18.2, 2.1, 1.0), I(22.6, 11.4, 1.2, 0.95), I(4.6, -19.8, 0.9, 1.05), I(-5.2, -21.6, 2.4, 0.95), I(-33.0, 1.5, 1.4, 0.9)], { cast: true });
+  scatter('namaqualand_boulder_04', [I(-6.2, 30.2, 0.8, 0.95), I(5.2, 37.5, 2.0, 0.8), I(-20.5, 6.5, 1.1, 0.75), I(-9.6, -20.2, 0.4, 0.85), I(2.9, -26.2, 1.3, 0.8), I(35.0, 8.8, 0.6, 0.85)], { cast: true });
+  scatter('rock_moss_set_01', [I(-13.6, 6.0, 0, 0.85), I(-3.8, -16.8, 1.9, 0.9)], { pick: 'rock_moss_set_01_rock02', cast: true });
+  scatter('rock_moss_set_01', [I(13.9, -5.5, 1.2, 0.8), I(7.6, -25.4, 0.3, 0.85)], { pick: 'rock_moss_set_01_rock05', cast: true });
+  scatter('rock_moss_set_01', [I(-4.8, 20.6, 2.4, 0.7), I(3.4, -15.6, 0.9, 0.9)], { pick: 'rock_moss_set_01_rock04', cast: true });
   scatter('rock_07', [I(11.5, 15.5, 0.4, 2.2), I(-12.4, -16.8, 1.2, 2.0), I(18.5, 3.0, 2.2, 1.8)], { cast: true, noCol: true });
 
   /* =====================================================================
@@ -235,11 +228,11 @@
     }
 
     /* --- 잔디 포기 (grass_bermuda_01, 21 변종) --- */
-    var gNodes = ['medium_a', 'medium_b', 'medium_c', 'medium_d', 'medium_e', 'medium_f', 'small_a', 'small_b', 'small_c', 'small_d', 'small_e', 'small_f', 'single_a', 'single_b', 'seedling_a', 'seedling_b', 'seedling_c', 'seedling_d', 'flattened_a', 'dead_a', 'dead_b'];
+    var gNodes = ['medium_a', 'medium_b', 'medium_c', 'medium_d', 'medium_e', 'medium_f', 'small_a', 'small_b', 'small_c', 'small_d', 'small_e', 'small_f', 'single_a', 'single_b', 'seedling_a', 'seedling_b', 'seedling_c', 'seedling_d', 'flattened_a'];
     var gInst = {};
     gNodes.forEach(function (n) { gInst[n] = []; });
     var count = 0, guard = 0;
-    while (count < 1250 && guard < 16000) {
+    while (count < 1250 && guard < 17000) {
       guard++;
       var x = R(-44, 44), z = R(-44, 44);
       if (!okMeadow(x, z, 0.4)) continue;
@@ -247,6 +240,17 @@
       var nm = gNodes[Math.floor(rnd() * gNodes.length)];
       gInst[nm].push(I(+x.toFixed(2), +z.toFixed(2), R(0, PI * 2), R(4.6, 7.2)));
       count++;
+    }
+    /* Round 2: 성벽 뒤 북쪽 언덕 능선 잔디 밀도 보강 */
+    var hillCount = 0, hillGuard = 0;
+    while (hillCount < 300 && hillGuard < 8000) {
+      hillGuard++;
+      var hx = R(-19, 19), hz = R(-36, -13);
+      if (!okMeadow(hx, hz, 0.5)) continue;
+      if (Math.hypot(hx, hz) < 14) continue;
+      var hnm = gNodes[Math.floor(rnd() * gNodes.length)];
+      gInst[hnm].push(I(+hx.toFixed(2), +hz.toFixed(2), R(0, PI * 2), R(4.8, 7.4)));
+      hillCount++;
     }
     gNodes.forEach(function (n) {
       if (!gInst[n].length) return;
@@ -272,13 +276,13 @@
       names.forEach(function (n) { if (lists[n].length) scatter(url, lists[n], { pick: prefix + n, noCol: true, noCast: true, double: true, instanced: true }); });
     }
     patchFlowers('flower_gazania', 'flower_gazania_', ['a_LOD0', 'b_LOD0', 'c_LOD0', 'd_LOD0', 'e_LOD0', 'f_LOD0', 'g_LOD0', 'h_LOD0'],
-      [[-29, 8, 6.5], [-25, 3, 4.5], [-32, 12, 5], [-21, 10, 4], [14, 20, 4.5], [22, 14, 4.5], [-14, 18, 4.5], [18, -15, 4.5], [0, 33, 4.5], [34, -3, 4.5], [-16.5, 9.5, 3.6], [15.5, 12.0, 3.4], [8.5, 19.5, 3.4], [-9.0, 26.0, 3.4], [17.5, -12.5, 3.4], [-15.5, -12.5, 3.4]], 5, 1.05, 0.5);
+      [[-29, 8, 6.5], [-25, 3, 4.5], [-32, 12, 5], [-21, 10, 4], [14, 20, 4.5], [22, 14, 4.5], [-14, 18, 4.5], [18, -15, 4.5], [0, 33, 4.5], [34, -3, 4.5], [-16.5, 9.5, 3.6], [15.5, 12.0, 3.4], [8.5, 19.5, 3.4], [-9.0, 26.0, 3.4], [17.5, -12.5, 3.4], [-15.5, -12.5, 3.4], [7.2, -18.5, 4.0], [-7.8, -19.2, 4.0], [9.5, -24.5, 3.6], [-10.0, -23.5, 3.6]], 5, 1.05, 0.5);
     patchFlowers('periwinkle_plant', 'periwinkle_plant_', ['01_LOD0', '02_LOD0', '03_LOD0', '04_LOD0', '05_LOD0', '06_LOD0'],
-      [[-28, 6, 5], [-24, 11, 4], [-31, 9, 4.5], [16, 18, 3.5], [20, -13, 3.5], [8, 26, 3.5], [-15, 12, 3.2], [14.5, 16.0, 3.2]], 3, 1.3, 0.4);
+      [[-28, 6, 5], [-24, 11, 4], [-31, 9, 4.5], [16, 18, 3.5], [20, -13, 3.5], [8, 26, 3.5], [-15, 12, 3.2], [14.5, 16.0, 3.2], [5.8, -14.8, 3.0], [-6.2, -15.5, 3.0], [4.8, -20.6, 3.0]], 3, 1.3, 0.4);
     patchFlowers('flower_empodium', 'flower_empodium_', ['a_LOD0', 'b_LOD0', 'c_LOD0', 'd_LOD0', 'e_LOD0'],
-      [[-29, 8, 7], [-22, 5, 5], [15, 22, 5], [26, 8, 5], [-18, -18, 5], [0, 36, 5], [24, -12, 5], [-30, -8, 5], [34, 4, 5]], 5, 2.6, 0.4);
+      [[-29, 8, 7], [-22, 5, 5], [15, 22, 5], [26, 8, 5], [-18, -18, 5], [0, 36, 5], [24, -12, 5], [-30, -8, 5], [34, 4, 5], [7.5, -21.5, 4.5], [-8.5, -22.0, 4.5], [12.0, -27.5, 4.0]], 5, 2.6, 0.4);
     patchFlowers('weed_plant_02', 'weed_plant_02_', ['a_LOD0', 'b_LOD0', 'c_LOD0', 'd_LOD0', 'e_LOD0'],
-      [[-27, 9, 8], [-20, 12, 6], [15, 18, 6], [24, 12, 6], [-15, -16, 6], [4, 34, 6], [20, -14, 6], [-32, 2, 6]], 3, 2.8, 0.35);
+      [[-27, 9, 8], [-20, 12, 6], [15, 18, 6], [24, 12, 6], [-15, -16, 6], [4, 34, 6], [20, -14, 6], [-32, 2, 6], [6.5, -17.0, 5.0], [-7.2, -18.4, 5.0], [10.5, -26.0, 5.0]], 3, 2.8, 0.35);
 
     /* --- 양치식물 (fern_02 4 변종) --- */
     var fNames = ['a', 'b', 'c', 'd'], fL = { a: [], b: [], c: [], d: [] };
@@ -292,7 +296,9 @@
 
     /* --- 관목 (shrub_02 4 변종, ~2 m) --- */
     var sNames = ['shrub_02_a', 'shrub_02_b', 'shrub_02_c', 'shrub_02_d'], sL = { a: [], b: [], c: [], d: [] };
-    var shrubSpots = [[-15.5, 8.2, 0.95], [-17.2, 1.8, 1.05], [15.8, 6.4, 0.95], [16.4, -7.4, 1.0], [-15.8, -9.6, 1.0], [8.4, 18.5, 0.9], [-7.8, 19.2, 0.95], [4.4, -24.5, 0.9], [-6.5, -25.5, 0.95], [22.5, 3.5, 0.9], [-23.2, 1.5, 0.95], [13.2, 27.0, 0.85], [-20.5, -22.0, 0.95], [26.0, -16.0, 0.9], [-33.0, 4.5, 0.9], [33.5, 8.0, 0.9]];
+    var shrubSpots = [[-15.5, 8.2, 0.95], [-17.2, 1.8, 1.05], [15.8, 6.4, 0.95], [16.4, -7.4, 1.0], [-15.8, -9.6, 1.0], [8.4, 18.5, 0.9], [-7.8, 19.2, 0.95], [4.4, -24.5, 0.9], [-6.5, -25.5, 0.95], [22.5, 3.5, 0.9], [-23.2, 1.5, 0.95], [13.2, 27.0, 0.85], [-20.5, -22.0, 0.95], [26.0, -16.0, 0.9], [-33.0, 4.5, 0.9], [33.5, 8.0, 0.9],
+      /* Round 2: 북쪽 언덕 능선 관목 */
+      [4.9, -13.8, 0.95], [-5.4, -13.5, 0.9], [3.6, -18.2, 0.95], [-3.8, -19.4, 0.95], [6.6, -22.4, 1.0], [-6.4, -23.8, 0.95], [9.8, -20.2, 0.95], [-10.2, -27.0, 0.9], [1.9, -16.9, 0.85]];
     shrubSpots.forEach(function (sp, i) { sL[sNames[i % 4].slice(-1)].push(I(sp[0], sp[1], R(0, PI * 2), sp[2])); });
     sNames.forEach(function (n) { var k = n.slice(-1); scatter('shrub_02', sL[k], { pick: n, cast: true, trunk: 0.28 }); });
 
@@ -314,8 +320,7 @@
         '[관문 위 흉벽 사이로 초원의 바람이 지나가며 풀 냄새를 실어 옵니다.]',
         '[해 질 무렵 길을 나서는 사람은 반드시 이 문 아래에서 잠시 뒤를 돌아봅니다.]'
       ],
-      lore: '[세계관 기록] [관문의 문지기는 낯선 길손에게도 먼저 물 한 잔을 건넨 뒤에야 길을 묻습니다.]',
-      meta: 'modular_fort_01 · large_castle_door — Poly Haven · CC0 1.0'
+      lore: '[세계관 기록] [관문의 문지기는 낯선 길손에게도 먼저 물 한 잔을 건넨 뒤에야 길을 묻습니다.]'
     },
     {
       id: 'tower', num: '02', area: '[북쪽 언덕]', short: '[바람 언덕의 망루]',
@@ -328,8 +333,7 @@
         '[꼭대기 흉벽 너머로 마을 광장과 서쪽 꽃언덕이 한눈에 내려다보입니다.]',
         '[바람이 거세게 부는 날이면 탑 안에서 낮은 울림이 들린다고 합니다.]'
       ],
-      lore: '[세계관 기록] [옛날 마을 사람들은 이 망루의 깃발로 내일의 바람을 읽었다고 전해집니다.]',
-      meta: 'modular_fort_01 tower_round — Poly Haven · CC0 1.0'
+      lore: '[세계관 기록] [옛날 마을 사람들은 이 망루의 깃발로 내일의 바람을 읽었다고 전해집니다.]'
     },
     {
       id: 'fire', num: '03', area: '[광장 중심]', short: '[광장의 화덕]',
@@ -342,8 +346,7 @@
         '[장작 연기가 바람을 타고 성벽 너머 초원으로 길게 뻗어 나갑니다.]',
         '[다섯 기록이 모두 이 화덕을 중심으로 둥글게 놓여 있습니다.]'
       ],
-      lore: '[세계관 기록] [불씨를 나눠 가진 집은 그해 겨울 춥지 않다는 말이 전해집니다.]',
-      meta: 'stone_fire_pit — Poly Haven · CC0 1.0'
+      lore: '[세계관 기록] [불씨를 나눠 가진 집은 그해 겨울 춥지 않다는 말이 전해집니다.]'
     },
     {
       id: 'market', num: '04', area: '[서편 노점]', short: '[들장 노점]',
@@ -356,8 +359,7 @@
         '[값을 정할 때마다 나무저울 대신 손에 올려 무게를 어림잡는 것이 이 고장의 풍습입니다.]',
         '[해가 기울면 노점은 마차에 실려 다음 장이 서는 이웃 마을로 향합니다.]'
       ],
-      lore: '[세계관 기록] [장이 서는 날 가장 먼저 열리는 것은 늘 이 서편 노점의 사과 바구니였습니다.]',
-      meta: 'round_wooden_table_01 · wicker_basket_01 · food_apple_01 · food_pears_asian_01 — Poly Haven · CC0 1.0'
+      lore: '[세계관 기록] [장이 서는 날 가장 먼저 열리는 것은 늘 이 서편 노점의 사과 바구니였습니다.]'
     },
     {
       id: 'statue', num: '05', area: '[광장 북서쪽]', short: '[길을 지키는 석상]',
@@ -370,29 +372,28 @@
         '[표면은 비바람에 매끈하게 닳아 낮 햇빛을 그대로 되비춥니다.]',
         '[광장을 한 바퀴 돌면 이 석상을 마지막으로 다섯 기록이 모두 모입니다.]'
       ],
-      lore: '[세계관 기록] [석상의 등불이 바람에 꺼지지 않는 날이면 마을에 반가운 손님이 온다고 합니다.]',
-      meta: 'gothic_statue — Poly Haven · CC0 1.0'
+      lore: '[세계관 기록] [석상의 등불이 바람에 꺼지지 않는 날이면 마을에 반가운 손님이 온다고 합니다.]'
     }
   ];
 
   /* =====================================================================
-     LIGHTS + VFX (Kenney CC0 sprites) — 절제 배치
+     LIGHTS + VFX — 절제 배치 (Round 2: 모닥불 화염·온기·불티 보강)
      ===================================================================== */
   V.pointLights = [
-    { pos: [0.3, 1.0, -0.5], color: 0xff9a4a, intensity: 5, dist: 8, decay: 2.0, flicker: 0.7, key: 'fire' }
+    { pos: [0.3, 0.95, -0.5], color: 0xff9440, intensity: 9.5, dist: 11, decay: 2.0, flicker: 0.85, key: 'fire' }
   ];
   V.glows = [
-    { pos: [0.3, 0.34, -0.5], scale: 1.25, color: 0xff8a3c, opacity: 0.13, key: 'fire' }
+    { pos: [0.3, 0.62, -0.5], scale: 2.35, color: 0xff8a3c, opacity: 0.20, key: 'fire' },
+    { pos: [0.3, 0.44, -0.5], scale: 1.05, color: 0xffc878, opacity: 0.34, key: 'fire' }
   ];
-  V.fire = { x: 0.3, y: 0.30, z: -0.5 };
+  V.fire = { x: 0.3, y: 0.30, z: -0.5, flameH: 0.95 };
   V.vfx = {
     base: 'vendor/vfx/',
-    files: { glow: 'glow.png', spark: 'spark.png', smoke: 'smoke_a.png', leaf: 'leaf_atlas.png' }
+    files: { glow: 'glow.png', spark: 'spark.png', smoke: 'smoke_a.png', leaf: 'leaf_atlas.png', flame: 'flame_atlas.png' }
   };
 
   /* ---------- 문구 (전부 [대괄호] 공양식) ---------- */
   V.copy = {
-    compass: { n: '[북]', e: '[동]', s: '[남]', w: '[서]' },
     drawer: { hint: '[지도를 보며 다른 기록도 찾아보세요.]' },
     loading: {
       msg: '[초원과 마을을 불러오는 중…]',

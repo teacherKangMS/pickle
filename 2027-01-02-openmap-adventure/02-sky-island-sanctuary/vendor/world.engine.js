@@ -293,6 +293,19 @@
   function instantiate(gltf, def) {
     var obj = gltf.scene.clone(true);
     applyTransform(obj, def);
+    var pf = def.pivotFix || (C.pivotFix && C.pivotFix[def.url]);
+    if (pf) {
+      // 모델 로컬 XZ 중심이 원점이 아닌 식생: 중심을 노드 원점에 맞춘 뒤 회전·스케일 적용
+      var holder = new THREE.Group();
+      holder.position.copy(obj.position);
+      holder.rotation.copy(obj.rotation);
+      holder.scale.copy(obj.scale);
+      obj.position.set(-pf[0], 0, -pf[1]);
+      obj.rotation.set(0, 0, 0);
+      obj.scale.set(1, 1, 1);
+      holder.add(obj);
+      obj = holder;
+    }
     if (def.only && def.only.length) {
       obj.traverse(function (o) { if (o.isMesh) o.visible = def.only.indexOf(o.name) >= 0; });
     }
@@ -843,12 +856,25 @@
     contactShadow = m; scene.add(m);
   })();
 
-  /* move-target marker */
-  var moveMarker = null;
+  /* move-target marker — 클릭 지점 목표 링 (이중 링 + 중심점, 팝·펄스) */
+  var moveMarker = null, markerPop = 0;
   (function initMarker() {
-    var m = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.36, 32), new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-    m.rotation.x = -Math.PI / 2; m.position.y = 0.03; m.renderOrder = 3;
-    moveMarker = m; scene.add(m);
+    var grp = new THREE.Group();
+    var ringMat = new THREE.MeshBasicMaterial({ color: 0x3fc4ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    var coreMat = new THREE.MeshBasicMaterial({ color: 0xffc964, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    var parts = [
+      [new THREE.RingGeometry(0.56, 0.72, 56), ringMat],
+      [new THREE.RingGeometry(0.32, 0.39, 40), ringMat],
+      [new THREE.CircleGeometry(0.10, 24), coreMat]
+    ];
+    parts.forEach(function (p) {
+      var m = new THREE.Mesh(p[0], p[1]);
+      m.rotation.x = -Math.PI / 2; m.renderOrder = 4;
+      grp.add(m);
+    });
+    grp.visible = false;
+    scene.add(grp);
+    moveMarker = { group: grp, ringMat: ringMat, coreMat: coreMat };
   })();
 
   /* =====================================================================
@@ -1082,7 +1108,7 @@
   canvas.addEventListener('pointermove', function (ev) {
     if (pointer.down) {
       var dx = ev.clientX - pointer.x, dy = ev.clientY - pointer.y;
-      if (!pointer.drag && Math.abs(ev.clientX - pointer.sx) + Math.abs(ev.clientY - pointer.sy) > 5) pointer.drag = true;
+      if (!pointer.drag && Math.abs(ev.clientX - pointer.sx) + Math.abs(ev.clientY - pointer.sy) > 8) pointer.drag = true;
       if (pointer.drag) {
         cam.yaw -= dx * 0.0052;
         cam.pitch = clamp(cam.pitch + dy * 0.0042, C.camera.minPitch, C.camera.maxPitch);
@@ -1098,32 +1124,84 @@
     pointer.down = false;
     var moved = Math.abs(ev.clientX - pointer.sx) + Math.abs(ev.clientY - pointer.sy);
     var dt = performance.now() - pointer.t;
-    if (!pointer.drag && moved <= 6 && dt < 650) handleClick(ev);
+    if (!pointer.drag && moved <= 8 && dt < 600) handleClick(ev);
     pointer.drag = false;
   }
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', function () { pointer.down = false; pointer.drag = false; });
+  window.addEventListener('blur', function () { pointer.down = false; pointer.drag = false; });
   canvas.addEventListener('wheel', function (ev) {
     ev.preventDefault();
     cam.dist = clamp(cam.dist + ev.deltaY * 0.0032, C.camera.minDist, C.camera.maxDist);
   }, { passive: false });
+
+  function setMoveTarget(tx, tz) {
+    var cl = clampWalk(tx, tz);
+    if (Math.abs(cl[0] - tx) + Math.abs(cl[1] - tz) > 2.4) return false;
+    tx = cl[0]; tz = cl[1];
+    if (heroHits(tx, tz, H.radius)) {
+      // 장애물 내부 지점을 클릭하면 히어로 쪽으로 목표를 당겨 도달 가능한 지점으로 보정
+      var bx = hero.pos.x - tx, bz = hero.pos.z - tz, bd = Math.sqrt(bx * bx + bz * bz) || 1;
+      bx /= bd; bz /= bd;
+      var ok = false;
+      for (var s = 0.12; s <= bd + 0.01; s += 0.12) {
+        var qx = tx + bx * s, qz = tz + bz * s;
+        if (!heroHits(qx, qz, H.radius)) { tx = qx; tz = qz; ok = true; break; }
+      }
+      if (!ok) return false;
+      cl = clampWalk(tx, tz); tx = cl[0]; tz = cl[1];
+    }
+    if (Math.abs(tx - hero.pos.x) + Math.abs(tz - hero.pos.z) < 0.2) return false;
+    hero.target = { x: tx, z: tz };
+    hero.stallT = 0;
+    if (moveMarker) {
+      moveMarker.group.position.set(tx, terrainH(tx, tz) + 0.04, tz);
+      moveMarker.group.visible = true;
+      markerPop = 0;
+    }
+    return true;
+  }
 
   function handleClick(ev) {
     var id = pickArtifact(ev);
     if (id) { openArtifact(id); return; }
     var pt = pickGround(ev);
     if (!pt) return;
-    var cl = clampWalk(pt.x, pt.z);
-    if (Math.abs(cl[0] - pt.x) + Math.abs(cl[1] - pt.z) > 2.2) return;
-    hero.target = { x: cl[0], z: cl[1] };
-    moveMarker.position.set(cl[0], terrainH(cl[0], cl[1]) + 0.035, cl[1]);
+    setMoveTarget(pt.x, pt.z);
   }
 
   /* =====================================================================
      HERO UPDATE — movement, facing gate, collision, speed-based animation
      ===================================================================== */
   var _fwd = new THREE.Vector3(), _right = new THREE.Vector3();
-  var stats = { lastDot: 1, minDotMoving: 1, dotSamples: 0, weightErrMax: 0, footErrMax: 0, blocked: 0, clamps: 0, penetration: 0, speedSamples: 0, maxSpeed: 0 };
+  var dirSm = { x: 0, z: 0 };
+  var stats = { lastDot: 1, minDotMoving: 1, dotSamples: 0, weightErrMax: 0, footErrMax: 0, blocked: 0, slid: 0, clamps: 0, penetration: 0, speedSamples: 0, maxSpeed: 0 };
+
+  /* AABB(push-out) 슬라이딩 해석: 막힌 축만 밀어내고 나머지 축 운동은 유지 */
+  function resolveBody(ox, oz, mx, mz, r) {
+    var info = { blocked: 0, slid: 0, clamped: 0 };
+    var nx = ox + mx, nz = oz + mz, tx = nx, tz = nz;
+    for (var iter = 0; iter < 4; iter++) {
+      var c = heroHits(nx, nz, r);
+      if (!c) break;
+      info.blocked++;
+      var dL = nx - (c.minx - r), dR = (c.maxx + r) - nx;
+      var dB = nz - (c.minz - r), dF = (c.maxz + r) - nz;
+      var px = dL < dR ? dL : dR, pz = dB < dF ? dB : dF;
+      if (px <= pz) nx = dL < dR ? c.minx - r : c.maxx + r;
+      else nz = dB < dF ? c.minz - r : c.maxz + r;
+    }
+    if (info.blocked && (Math.abs(nx - ox) + Math.abs(nz - oz)) > 1e-4) info.slid = 1;
+    var cl = clampWalk(nx, nz);
+    if (cl[0] !== nx || cl[1] !== nz) { info.clamped = 1; nx = cl[0]; nz = cl[1]; }
+    if (heroHits(nx, nz, r - 0.002)) {
+      info.blocked++;
+      nx = ox; nz = oz;
+      if (!heroHits(ox + mx, oz, r - 0.002)) { nx = ox + mx; nz = oz; }
+      else if (!heroHits(ox, oz + mz, r - 0.002)) { nx = ox; nz = oz + mz; }
+    }
+    return [nx, nz, info];
+  }
 
   function updateHero(dt, kin) {
     kin = kin || keys;
@@ -1141,34 +1219,46 @@
       if (td < 0.16) { hero.target = null; } else { dx = tx / td; dz = tz / td; useClick = true; }
     }
     var hasDir = (dx !== 0 || dz !== 0);
-    var targetSpeed = 0, dirX = 0, dirZ = 0;
+    var dirX = 0, dirZ = 0;
+    if (hasDir) { var dl = Math.sqrt(dx * dx + dz * dz); dirX = dx / dl; dirZ = dz / dl; }
+    // 입력 방향 스무딩 — 방향 전환은 부드럽게, 반응은 즉각적으로
+    var kDir = 1 - Math.exp(-(H.dirSmooth || 28) * dt);
+    dirSm.x += ((hasDir ? dirX : 0) - dirSm.x) * kDir;
+    dirSm.z += ((hasDir ? dirZ : 0) - dirSm.z) * kDir;
+    if (!hasDir && (dirSm.x * dirSm.x + dirSm.z * dirSm.z) < 1e-6) { dirSm.x = 0; dirSm.z = 0; }
+    var dlSm = Math.sqrt(dirSm.x * dirSm.x + dirSm.z * dirSm.z);
+    var mvX = dirX, mvZ = dirZ;
+    if (dlSm > 1e-3) { mvX = dirSm.x / dlSm; mvZ = dirSm.z / dlSm; }
+
+    var targetSpeed = 0;
     if (hasDir) {
-      var dl = Math.sqrt(dx * dx + dz * dz); dirX = dx / dl; dirZ = dz / dl;
-      var desiredYaw = Math.atan2(dirX, dirZ);
+      var desiredYaw = Math.atan2(mvX, mvZ);
       var delta = wrapAngle(desiredYaw - hero.yaw);
-      var maxTurn = H.turnRate * dt;
+      var maxTurn = (H.turnRate || 14) * dt;
       hero.yaw = wrapAngle(hero.yaw + clamp(delta, -maxTurn, maxTurn));
       _fwd.set(Math.sin(hero.yaw), 0, Math.cos(hero.yaw));
-      var gate = _fwd.x * dirX + _fwd.z * dirZ;
+      var gate = _fwd.x * mvX + _fwd.z * mvZ;
       if (gate >= H.faceGateDot) targetSpeed = useClick ? H.clickSpeed : (kin.run ? H.runSpeed : H.walkSpeed);
-      else targetSpeed = 0;
     }
-    var acc = targetSpeed > hero.speed ? (H.accel || 16) : (H.decel || 20);
+    var acc = targetSpeed > hero.speed ? (H.accel || 22) : (H.decel || 30);
     hero.speed += clamp(targetSpeed - hero.speed, -acc * dt, acc * dt);
     if (!hasDir && hero.speed < 0.02) hero.speed = 0;
 
     var ox = hero.pos.x, oz = hero.pos.z;
     var stepLen = hero.speed * dt;
-    var nx = ox + dirX * stepLen, nz = oz + dirZ * stepLen;
-    var radius = H.radius;
-    if (hasDir && stepLen > 0) {
-      if (heroHits(nx, oz, radius)) { nx = ox; stats.blocked++; }
-      if (heroHits(nx, nz, radius)) { nz = oz; stats.blocked++; }
+    var nx = ox, nz = oz;
+    if (stepLen > 0 && dlSm > 1e-3) {
+      var res = resolveBody(ox, oz, mvX * stepLen, mvZ * stepLen, H.radius);
+      nx = res[0]; nz = res[1];
+      stats.blocked += res[2].blocked; stats.slid += res[2].slid; stats.clamps += res[2].clamped;
+      if (useClick) {
+        // 장애물 앞에서 완전히 멈추면 잠시 뒤 목표 해제(링 소멸)
+        if (Math.abs(nx - ox) + Math.abs(nz - oz) < 1e-4) {
+          hero.stallT = (hero.stallT || 0) + dt;
+          if (hero.stallT > 0.28) { hero.target = null; useClick = false; }
+        } else hero.stallT = 0;
+      }
     }
-    var cl = clampWalk(nx, nz);
-    if (cl[0] !== nx || cl[1] !== nz) stats.clamps++;
-    nx = cl[0]; nz = cl[1];
-    if (hasDir && heroHits(nx, nz, radius - 0.002)) { nx = ox; nz = oz; }
     hero.pos.x = nx; hero.pos.z = nz;
     hero.pos.y = terrainH(nx, nz);
 
@@ -1202,7 +1292,7 @@
     var acts = hero.actions;
     if (acts.idle) {
       acts.idle.setEffectiveWeight(wIdle); acts.idle.setEffectiveTimeScale(1);
-      if (acts.walk) { acts.walk.setEffectiveWeight(wWalk); acts.walk.setEffectiveTimeScale(clamp(sp / H.walkNatural, 0.55, 2.1)); }
+      if (acts.walk) { acts.walk.setEffectiveWeight(wWalk); acts.walk.setEffectiveTimeScale(clamp(sp / H.walkNatural, 0.55, 2.5)); }
       if (acts.run) { acts.run.setEffectiveWeight(wRun); acts.run.setEffectiveTimeScale(clamp(sp / H.runNatural, 0.60, 1.6)); }
     }
     if (hero.mixer) hero.mixer.update(dt);   // mixer.timeScale stays 1
@@ -1288,7 +1378,7 @@
     if (!a || !ui.drawer) return;
     currentArtifact = id;
     foundSet[id] = true;
-    qs('.dr-no', ui.drawer).textContent = a.no + '　' + fmt(TX.drawerFoundTag, {});
+    qs('.dr-no', ui.drawer).textContent = a.no;
     qs('.dr-kick', ui.drawer).textContent = a.kick;
     qs('.dr-title', ui.drawer).textContent = a.title;
     qs('.dr-sub', ui.drawer).textContent = a.sub;
@@ -1339,7 +1429,6 @@
     }
     var hint = qs('#hint');
     if (hint) hint.textContent = (window.matchMedia && window.matchMedia('(max-width:640px)').matches) ? TX.hintMobile : TX.hint;
-    var foot = qs('#foot'); if (foot) foot.textContent = TX.foot;
   }
 
   /* =====================================================================
@@ -1378,12 +1467,15 @@
       ref.beacon.scale.setScalar(sc);
     }
     if (moveMarker) {
-      var mo = moveMarker.material.opacity;
-      var mt = hero.target ? 0.85 : 0;
-      moveMarker.material.opacity = mo + (mt - mo) * Math.min(1, dt * 8);
-      moveMarker.rotation.z += dt * 1.2;
-      var ms = hero.target ? (1 + 0.08 * Math.sin(simTime * 6)) : 1;
-      moveMarker.scale.setScalar(ms);
+      if (hero.target) markerPop = Math.min(1, markerPop + dt * 5.5);
+      else markerPop = Math.max(0, markerPop - dt * 4.5);
+      var pop = 1 + (1 - markerPop) * (1 - markerPop) * 0.9;
+      var pulse = 0.82 + 0.18 * Math.sin(simTime * 5.4);
+      moveMarker.ringMat.opacity = markerPop * 0.92;
+      moveMarker.coreMat.opacity = markerPop * pulse;
+      moveMarker.group.scale.setScalar(pop);
+      moveMarker.group.rotation.y += dt * 1.4;
+      moveMarker.group.visible = markerPop > 0.01;
     }
     if (ui.zone && ((simTime * 10) | 0) % 3 === 0) updateZone();
   }
@@ -1450,6 +1542,7 @@
     setHero: function (x, z, yaw) {
       var cw = clampWalk(x, z); x = cw[0]; z = cw[1];
       hero.pos.x = x; hero.pos.z = z; hero.pos.y = terrainH(x, z); hero.speed = 0; hero.speedSm = 0; hero.target = null;
+      dirSm.x = 0; dirSm.z = 0; hero.stallT = 0;
       if (yaw !== undefined) hero.yaw = yaw;
       if (hero.root) { hero.root.position.set(hero.pos.x, hero.pos.y, hero.pos.z); hero.root.rotation.y = hero.yaw; }
       updateCamera(0.016); renderFrame(); updateZone();
@@ -1467,7 +1560,7 @@
     sim: function (kin, seconds, opts) {
       opts = opts || {};
       var dt = 1 / 60, n = Math.round(seconds / dt);
-      stats.minDotMoving = 1; stats.lastDot = 1; stats.dotSamples = 0; stats.weightErrMax = 0; stats.footErrMax = 0; stats.blocked = 0; stats.clamps = 0; stats.maxSpeed = 0; stats.speedSamples = 0;
+      stats.minDotMoving = 1; stats.lastDot = 1; stats.dotSamples = 0; stats.weightErrMax = 0; stats.footErrMax = 0; stats.blocked = 0; stats.slid = 0; stats.clamps = 0; stats.maxSpeed = 0; stats.speedSamples = 0;
       var start = hero.pos.clone();
       var pen = 0, movingFrames = 0, idleFrames = 0, minIdleW = 1, dots = [], wsumErr = 0;
       for (var i = 0; i < n; i++) {
@@ -1482,7 +1575,7 @@
       return {
         start: [+start.x.toFixed(2), +start.z.toFixed(2)], end: [+end.x.toFixed(2), +end.z.toFixed(2)],
         dist: +start.distanceTo(end).toFixed(2), movingFrames: movingFrames, idleFrames: idleFrames,
-        minDot: +stats.minDotMoving.toFixed(4), dotSamples: stats.dotSamples, blocked: stats.blocked, clamps: stats.clamps,
+        minDot: +stats.minDotMoving.toFixed(4), dotSamples: stats.dotSamples, blocked: stats.blocked, slid: stats.slid, clamps: stats.clamps,
         penetration: pen, weightSumErrMax: wsumErr, footErrMax: +stats.footErrMax.toFixed(5), maxSpeed: +stats.maxSpeed.toFixed(2),
         minIdleWeight: +minIdleW.toFixed(3)
       };
@@ -1495,14 +1588,12 @@
         if (!inWalkable(x, z)) continue;
         if (heroHits(x, z, r)) continue;
         for (var d = 0; d < dirs.length; d++) {
-          var nx = x + dirs[d][0] * step, nz = z + dirs[d][1] * step;
-          var hx = heroHits(nx, z, r), hz = heroHits(nx, nz, r), slid = 0;
-          if (hx) { nx = x; blockedMoves++; slid++; }
-          if (hz) { nz = z; blockedMoves++; slid++; }
-          if (slid === 1) slideMoves++;
-          var cl = clampWalk(nx, nz); if (cl[0] !== nx || cl[1] !== nz) clamps++;
-          nx = cl[0]; nz = cl[1]; tested++;
-          if (heroHits(nx, nz, r - 0.002)) { nx = x; nz = z; }   // same safety revert as updateHero
+          var res = resolveBody(x, z, dirs[d][0] * step, dirs[d][1] * step, r);
+          tested++;
+          if (res[2].blocked) blockedMoves++;
+          if (res[2].slid) slideMoves++;
+          if (res[2].clamped) clamps++;
+          var nx = res[0], nz = res[1];
           if (heroHits(nx, nz, r - 0.001)) { pen++; if (penSamples.length < 6) { var pc = heroHits(nx, nz, r - 0.001); penSamples.push([+x.toFixed(2), +z.toFixed(2), d, +nx.toFixed(2), +nz.toFixed(2), pc.label]); } }
         }
       }
@@ -1554,6 +1645,8 @@
       return { before: before, after: after, pulled: +(before.got - after.got).toFixed(3) };
     },
     openArtifact: openArtifact, closeDrawer: closeDrawer,
+    moveTo: setMoveTarget,
+    markerState: function () { return { target: hero.target ? [+hero.target.x.toFixed(2), +hero.target.z.toFixed(2)] : null, pop: +markerPop.toFixed(2), visible: !!(moveMarker && moveMarker.group.visible), pos: moveMarker ? moveMarker.group.position.toArray().map(function (v) { return +v.toFixed(2); }) : null }; },
     clickArtifactAt: function (id) {
       var ref = artifactRefs[id]; if (!ref || !ref.hit) return null;
       var v = ref.hit.position.clone().project(camera);

@@ -6,27 +6,13 @@
 <meta name="theme-color" content="#cfe9fb">
 <title>[초원 바람 마을] · 오픈맵 01</title>
 <!--
-  🌾 [초원 바람 마을] — Day 2 · Track B · 오픈맵 탐험 (01-wind-meadow-village) · Round 1 실사 PBR 리메이크
+  🌾 [초원 바람 마을] — 오픈맵 탐험 (01-wind-meadow-village)
   ─────────────────────────────────────────────────────────────
   1) 문구 수정 : vendor/village.config.js 의 V.copy · V.records [대괄호] 안 내용만 바꾸면 됩니다.
   2) 색·분위기 : 이 파일 <style> 의 :root 변수 · village.config.js 의 V.post / V.sky / V.sun
   3) 조작     : WASD/방향키 · Shift 달리기 · 바닥 클릭 이동 · 드래그 궤도 카메라 · 휠 거리
                 · 관문/망루/화덕/노점/석상 클릭(Raycaster) 또는 1~5 키 → 슬라이드 드로어
-  4) 에셋 (전부 로컬 번들 · 런타임 외부 요청 0 · 100% Poly Haven CC0 PBR)
-     - 하늘/IBL : Poly Haven HDRI kloofendal_48d_partly_cloudy_puresky (CC0 1.0) → vendor/sky/sky_meadow_1k.hdr
-                  PMREMGenerator IBL + 실측 태양 방향(az 34.2° · el 48.1°) DirectionalLight + 2048 PCFSoftShadowMap
-     - 지형 PBR : Poly Haven leafy_grass · grass_path_2 · cobblestone_floor_08 (CC0 1.0) → vendor/tex/ (diff·nor 512 / arm 256)
-     - 건축·소품 : Poly Haven modular_fort_01 · large_castle_door · stone_fire_pit · gothic_statue ·
-                  street_lamp_01 · wine_barrel_01 · wooden_barrels_01 · wooden_crate_01/02 · wicker_basket_01 ·
-                  round_wooden_table_01 · wooden_picnic_table · dining_table · planter_box_02 · wooden_bucket_02 ·
-                  wooden_ladder · ceramic_pot · jug_01 · wooden_bowl_01 · wooden_stool_01 · wine_bottles_01 ·
-                  food_apple_01 · food_pears_asian_01 · food_pomegranate_01 · croissant (CC0 1.0) → vendor/scene/
-     - 자연    : quiver_tree_02 · shrub_02 · fern_02 · flower_gazania · periwinkle_plant · flower_empodium ·
-                  weed_plant_02 · grass_bermuda_01 · namaqualand_cliff_01 · rock_face_01/02 · namaqualand_boulder_02/04 ·
-                  rock_moss_set_01 · rock_07 (CC0 1.0) → vendor/scene/
-     - 주인공   : anime-gamer-girl 자체 내장 리깅 클립(idle-a / walk / jog, 정면 +Z, CC0 1.0) → vendor/models/hero.glb
-     - VFX      : Kenney Particle Pack · Foliage Sprites (CC0 1.0) → vendor/vfx/ (glow · spark · smoke_a · leaf_atlas)
-     - 엔진     : three.js r159 (MIT) · GLTFLoader · RGBELoader (MIT) · Pretendard/Instrument Serif/JetBrains Mono (SIL OFL)
+  4) 출처·라이선스 : README.md · vendor/vfx/CREDITS.txt 참고 (화면에는 표기하지 않습니다)
 -->
 <style>
 @font-face{font-family:'Pretendard';font-weight:300;font-display:swap;src:url('vendor/fonts/Pretendard-Light.woff') format('woff')}
@@ -78,14 +64,10 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
 .brand-sub{font-size:10.5px;color:var(--ink-2);font-weight:500}
 
 .top-right{position:absolute;right:20px;top:20px;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
-.compass-wrap{border-radius:16px;padding:6px 10px 4px;position:relative;overflow:hidden}
-#compass{display:block;width:168px;height:36px}
-.chips{display:flex;gap:8px}
-.chip{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:9px 15px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
 .chip .lab{font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.12em;color:var(--ink-2)}
-.chip .val{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--ink);font-weight:400}
-#windVane{width:14px;height:14px;transform-origin:50% 50%;display:inline-block;color:var(--gold)}
-.chip.prog b{color:#b0691c;font-weight:700}
+.chip.prog b{font-family:'JetBrains Mono',monospace;color:#b0691c;font-weight:700;font-size:12.5px;letter-spacing:.02em}
+.chip.prog i{width:7px;height:7px;border-radius:50%;background:var(--gold);display:inline-block;box-shadow:0 0 0 3px rgba(233,162,59,.22)}
 
 .hints{position:absolute;left:20px;bottom:20px;display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:16px;
   transition:opacity .5s, transform .5s}
@@ -195,12 +177,9 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
   .brand-sub{display:none}
   .brand-tag{font-size:8.5px}
   .top-right{right:12px;top:12px;gap:7px}
-  .compass-wrap{padding:4px 8px 3px;border-radius:13px}
-  #compass{width:132px;height:30px}
-  .chips{gap:6px}
-  .chip{padding:6px 10px;font-size:11px;border-radius:999px}
+  .chip{padding:7px 11px;font-size:11px;border-radius:999px}
   .chip .lab{font-size:8.5px}
-  .chip .val{font-size:10px}
+  .chip.prog b{font-size:11px}
   .hints{display:none}
   .hints-mobile{display:inline-flex}
   .map-card{right:12px;bottom:12px;padding:8px 9px 10px;border-radius:18px;gap:5px}
@@ -252,21 +231,13 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
   <header class="brand glass">
     <span class="brand-mark">01</span>
     <span class="brand-txt">
-      <span class="brand-tag" id="brandTag">[공양식 01]</span>
       <strong class="brand-title" id="brandTitle">[초원 바람 마을]</strong>
       <span class="brand-sub" id="brandSub">[오픈맵 01 · 바람 부는 초원 언덕]</span>
     </span>
   </header>
 
   <div class="top-right">
-    <div class="compass-wrap glass"><canvas id="compass" width="336" height="72" aria-label="[방향]"></canvas></div>
-    <div class="chips">
-      <span class="chip glass">
-        <svg id="windVane" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 8h9M8 4l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="lab">[서풍]</span><span class="val" id="windVal">3.1 m/s</span>
-      </span>
-      <span class="chip prog glass"><span class="lab">[기록]</span><b id="discovered">0 / 5</b></span>
-    </div>
+    <span class="chip prog glass"><i></i><span class="lab">[기록]</span><b id="discovered">0 / 5</b></span>
   </div>
 
   <div class="hints glass" id="hints">
@@ -305,12 +276,12 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
     <div class="intro-actions">
       <button id="introBtn" type="button">[탐험 시작하기]</button>
     </div>
-    <p class="intro-foot">[기록 0 / 5 · 바람 서풍 · 맑은 낮]</p>
+    <p class="intro-foot">[기록 0 / 5 · 맑은 낮]</p>
   </div>
 </div>
 
 <div id="loader">
-  <p class="loader-kick">[ROUND 1 · POLY HAVEN PBR · OPEN MAP]</p>
+  <p class="loader-kick">[오픈맵 탐험 · 01]</p>
   <h1 class="loader-title">[초원 바람 마을]</h1>
   <div class="loader-bar"><i id="loaderBar"></i></div>
   <p id="loaderTip">[초원과 마을을 불러오는 중…]</p>
