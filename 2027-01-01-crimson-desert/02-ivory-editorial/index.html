@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="ko" data-wide data-theme="ivory">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F2EBDD">
+<meta name="color-scheme" content="light">
+<title>공양식 02 · 아이보리 에디토리얼</title>
+<!--
+  공양식 02 · 아이보리 에디토리얼 — 스크롤 인터랙티브 3D 월드 (독립 실행형) · Sunlit Crimson Plateau & Travertine Ruins 리메이크
+  ─────────────────────────────────────────────────────────────
+  배경 전체가 실제 CC0 에셋: Poly Haven equirect HDRI(evening_road_01_puresky) 하늘·IBL,
+  cracked_red_ground PBR 지형, Poly Haven Namaqualand 절벽/바위/쿼버트리, Grab3D·Carve 석조 유적.
+  ─────────────────────────────────────────────────────────────
+  1) 문구 수정 : <main id="scenes"> 안의 [대괄호] 부분만 바꾸면 됩니다. (목차·전시물 설명 포함)
+  2) 색·분위기 : <style> 의 :root 변수 + vendor/w02.config.js 의 팔레트·조명 값
+  3) 장면 구성 : 8화면 (00 표지 → 01 질문 → 02 근거 → 03 전환 → 04 사례 A → 05 사례 B → 06 사례 C → 07 결론)
+  4) 주인공   : vendor/models/hero.glb (리깅 휴머노이드 · 아이보리 도자기) + vendor/models/mask.glb (청동 라밤 해골)
+                대리석 회랑을 따라 달리기 → 연못 도약 → 활공 → 착지 안무가 CatmullRom Z축 트랙 위에서 재생됩니다.
+  5) 전시물   : 기둥 사이 좌대 위 3D 유물 4점을 클릭하면 상세 패널이 열립니다. (Raycaster)
+  6) 외부 요청 0 : three.js · GLTFLoader · 폰트 · GLB 모두 vendor/ 로컬 파일만 사용
+-->
+<style>
+@font-face{font-family:'Pretendard';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Regular.woff') format('woff')}
+@font-face{font-family:'Pretendard';font-weight:500;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Medium.woff') format('woff')}
+@font-face{font-family:'Pretendard';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-SemiBold.woff') format('woff')}
+@font-face{font-family:'Pretendard';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Bold.woff') format('woff')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Regular.woff') format('woff')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Italic.woff') format('woff')}
+@font-face{font-family:'JetBrains Mono';font-weight:400 700;font-style:normal;font-display:swap;src:url('vendor/fonts/JetBrainsMono.woff') format('woff')}
+
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#F2EBDD; --paper:#FBF7EF; --paper-2:#F6F0E4;
+  --ink:#211B15; --ink2:#5B5045; --ink3:#91857A;
+  --bronze:#9C6737; --bronze-hi:#C49055; --terra:#B4552E;
+  --hair:rgba(126,92,54,.22); --hair-2:rgba(126,92,54,.4);
+  --sans:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+  --serif:'Instrument Serif',Georgia,'Times New Roman',serif;
+  --mono:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;
+  --pad-l:clamp(22px,7vw,108px); --pad-r:clamp(22px,5vw,84px);
+}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+html{scroll-behavior:auto}
+body{overflow-x:hidden}
+::selection{background:var(--bronze-hi);color:#fff}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+/* ---------- 3D stage ---------- */
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;touch-action:pan-y}
+.wash{position:fixed;inset:0;z-index:1;pointer-events:none;
+  background:
+    radial-gradient(118% 92% at 50% 44%, rgba(239,230,212,0) 44%, rgba(196,172,136,.42) 100%),
+    linear-gradient(to bottom, rgba(247,240,226,.7) 0%, rgba(247,240,226,0) 13%, rgba(247,240,226,0) 80%, rgba(214,193,160,.78) 100%);}
+.grain{position:fixed;inset:-40%;z-index:1;pointer-events:none;opacity:.05;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='.55'/></svg>");
+  animation:grain 1.4s steps(3) infinite}
+@keyframes grain{0%{transform:translate3d(0,0,0)}33%{transform:translate3d(-1.5%,1%,0)}66%{transform:translate3d(1%,-1.5%,0)}100%{transform:translate3d(0,0,0)}}
+
+/* ---------- progress + topbar ---------- */
+.progress{position:fixed;left:0;top:0;height:3px;width:100%;z-index:6;background:rgba(126,92,54,.12)}
+.progress i{display:block;height:100%;width:0%;background:linear-gradient(90deg, var(--bronze-hi), var(--terra))}
+.topbar{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px var(--pad-r) 18px var(--pad-l);pointer-events:none}
+.topbar>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:12px;padding:0}
+.brand-mark{font-family:var(--serif);font-size:1.5rem;line-height:1;color:var(--bronze);letter-spacing:-.02em}
+.brand-txt{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2}
+.brand-txt b{font-size:.84rem;font-weight:700;letter-spacing:.01em}
+.brand-txt span{display:block;margin-top:3px;font-family:var(--serif);font-style:italic;font-size:.8rem;line-height:1.05;color:var(--bronze);letter-spacing:.02em}
+.top-right{display:flex;align-items:center;gap:18px}
+.chapter{display:flex;align-items:baseline;gap:9px;font-size:.78rem;color:var(--ink2)}
+.chapter b{font-family:var(--serif);font-size:1.2rem;font-weight:400;color:var(--bronze);letter-spacing:0}
+.chapter i{display:block;width:26px;height:1px;background:var(--hair-2);transform:translateY(-4px)}
+.toc-btn{display:flex;align-items:center;gap:8px;padding:9px 16px;border:1px solid var(--hair-2);border-radius:2px;background:rgba(251,247,239,.6);font-size:.76rem;letter-spacing:.06em;color:var(--ink2);transition:background .25s, color .25s, border-color .25s}
+.toc-btn:hover{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.toc-btn svg{width:13px;height:13px}
+
+/* ---------- right index rail ---------- */
+.index-rail{position:fixed;right:clamp(14px,2.4vw,34px);top:50%;transform:translateY(-50%);z-index:5}
+.index-rail ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:11px;align-items:flex-end}
+.index-rail button{display:flex;align-items:center;gap:10px;padding:2px 0;color:var(--ink3);opacity:.62;transition:opacity .3s, color .3s}
+.index-rail button:hover{opacity:1}
+.index-rail .ir-lab{font-size:.66rem;letter-spacing:.1em;opacity:0;transform:translateX(6px);transition:opacity .3s, transform .3s}
+.index-rail .ir-num{font-family:var(--serif);font-size:.95rem;line-height:1;width:22px;text-align:right}
+.index-rail .ir-tick{display:block;width:12px;height:1px;background:currentColor}
+.index-rail button[aria-current="true"]{opacity:1;color:var(--bronze)}
+.index-rail button[aria-current="true"] .ir-lab{opacity:1;transform:none}
+.index-rail button[aria-current="true"] .ir-tick{width:26px;background:var(--terra)}
+
+/* ---------- scenes ---------- */
+main#scenes{position:relative;z-index:2;pointer-events:none}
+.scene{position:relative;min-height:100vh;min-height:100svh;display:flex;align-items:center;padding:112px var(--pad-r) 96px var(--pad-l);pointer-events:none}
+.scene--right{justify-content:flex-end}
+.scene--center{justify-content:center;text-align:center}
+.copy{pointer-events:auto;max-width:min(470px,100%);padding:32px 34px 30px;border-radius:3px;
+  background:linear-gradient(176deg, rgba(253,250,244,.975), rgba(247,240,228,.955));
+  border:1px solid var(--hair);border-top:2px solid var(--bronze-hi);
+  box-shadow:0 26px 60px -22px rgba(90,62,30,.35), 0 1px 0 rgba(255,255,255,.7) inset;
+  opacity:0;transform:translateY(22px);transition:opacity .75s cubic-bezier(.2,.7,.2,1), transform .75s cubic-bezier(.2,.7,.2,1)}
+.scene.is-active .copy{opacity:1;transform:none}
+.copy--bare{padding:0;border:0;background:none;box-shadow:none;max-width:min(660px,100%)}
+.kick{display:flex;align-items:center;gap:12px;margin:0 0 18px;font-size:.7rem;font-weight:600;letter-spacing:.2em;color:var(--bronze);text-transform:uppercase}
+.kick b{font-family:var(--serif);font-size:1.05rem;font-weight:400;letter-spacing:.02em;color:var(--terra)}
+.kick i{display:block;width:30px;height:1px;background:var(--hair-2)}
+.lede{margin:0 0 14px;font-family:var(--serif);font-weight:400;font-size:clamp(1.9rem,3.1vw,2.7rem);letter-spacing:-.012em;line-height:1.12;color:var(--ink)}
+.stat{margin:0 0 12px;font-size:clamp(1.05rem,1.6vw,1.24rem);font-weight:600;letter-spacing:-.02em;color:var(--ink);line-height:1.45}
+.stat .ar{color:var(--bronze);font-weight:400;margin:0 .25em;font-family:var(--serif)}
+.stat.num{font-family:var(--serif);font-weight:400;font-size:clamp(1.7rem,2.9vw,2.3rem);letter-spacing:-.01em;color:var(--terra);line-height:1.15}
+.stat.num .ar{color:var(--ink3)}
+.sub{margin:0;font-size:.94rem;line-height:1.8;color:var(--ink2);word-break:keep-all}
+.chip{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:6px 13px;border:1px solid var(--hair-2);border-radius:2px;font-size:.7rem;letter-spacing:.05em;color:var(--bronze);background:rgba(255,250,240,.6)}
+.chip::before{content:"";width:5px;height:5px;background:var(--terra);border-radius:50%}
+.mini-note{display:flex;align-items:center;gap:9px;margin-top:20px;padding-top:14px;border-top:1px solid var(--hair);font-family:var(--serif);font-style:italic;font-size:.92rem;color:var(--ink3)}
+
+/* cover */
+.scene--cover{align-items:flex-end;padding-bottom:clamp(92px,14vh,150px)}
+.cover-pill{display:inline-flex;align-items:center;gap:10px;margin:0 0 22px;font-size:.68rem;font-weight:600;letter-spacing:.24em;color:var(--bronze);text-transform:uppercase}
+.cover-pill i{width:30px;height:1px;background:var(--bronze)}
+.cover-title{margin:0;font-family:var(--serif);font-weight:400;font-size:clamp(3.4rem,8.2vw,7rem);letter-spacing:-.02em;line-height:.96;color:var(--ink)}
+.cover-title em{font-style:italic;color:var(--terra)}
+.cover-sub{margin:22px 0 0;font-size:clamp(1rem,1.45vw,1.18rem);font-weight:500;color:var(--ink2);letter-spacing:-.01em;line-height:1.65;word-break:keep-all}
+.cover-by{display:flex;align-items:center;gap:12px;margin:26px 0 0;font-family:var(--serif);font-style:italic;font-size:1rem;color:var(--ink3)}
+.cover-by::before{content:"";width:36px;height:1px;background:var(--hair-2)}
+.cue{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px;font-size:.6rem;font-weight:600;letter-spacing:.34em;color:var(--bronze);pointer-events:none}
+.cue i{display:block;width:1px;height:34px;background:linear-gradient(to bottom, rgba(156,103,55,.9), rgba(156,103,55,0));position:relative;overflow:hidden}
+.cue i::after{content:"";position:absolute;left:0;top:-100%;width:100%;height:100%;background:var(--terra);animation:drop 2.3s cubic-bezier(.6,.05,.3,1) infinite}
+@keyframes drop{0%{top:-100%}60%{top:100%}100%{top:100%}}
+
+/* finale */
+.scene--end .copy{max-width:min(600px,100%);text-align:center;padding:42px 42px 36px}
+.cta{display:inline-flex;align-items:center;gap:10px;margin:24px auto 0;padding:13px 24px;border-radius:2px;background:var(--ink);color:var(--paper);font-weight:600;font-size:.88rem;letter-spacing:.01em;text-decoration:none;transition:transform .25s, background .25s}
+.cta:hover{transform:translateY(-2px);background:var(--terra)}
+.fine{margin:16px 0 0;font-family:var(--serif);font-style:italic;font-size:.92rem;color:var(--ink3)}
+
+/* ---------- hotspots ---------- */
+#hotspots{position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+.hotspot{position:absolute;left:0;top:0;display:flex;align-items:center;gap:9px;padding:7px 14px 7px 11px;border-radius:2px;border:1px solid var(--hair-2);background:rgba(252,248,240,.88);color:var(--ink2);font-size:.74rem;letter-spacing:.01em;white-space:nowrap;opacity:0;pointer-events:none;box-shadow:0 8px 22px -12px rgba(80,55,25,.5);transition:opacity .35s, color .25s, background .25s, border-color .25s;will-change:transform}
+.hotspot i{width:6px;height:6px;border-radius:50%;background:var(--terra);box-shadow:0 0 0 0 rgba(180,85,46,.6);animation:ping 2.6s ease-out infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(180,85,46,.55)}70%{box-shadow:0 0 0 9px rgba(180,85,46,0)}100%{box-shadow:0 0 0 0 rgba(180,85,46,0)}}
+.hotspot.on{opacity:.92;pointer-events:auto}
+.hotspot.hot{pointer-events:auto;opacity:1;background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.hotspot.hot i{background:var(--bronze-hi)}
+
+/* ---------- index drawer ---------- */
+.scrim{position:fixed;inset:0;z-index:7;background:rgba(40,28,14,.36);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+.drawer{position:fixed;top:0;right:0;bottom:0;z-index:8;width:min(400px,90vw);display:flex;flex-direction:column;padding:28px 20px 22px 28px;
+  background:linear-gradient(184deg, #FCF8F0, #F3EADB);border-left:1px solid var(--hair);box-shadow:-36px 0 80px -30px rgba(70,48,20,.45);
+  transform:translateX(104%);transition:transform .5s cubic-bezier(.2,.8,.2,1);visibility:hidden}
+.drawer.open{transform:none;visibility:visible}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.drawer-title{margin:0;font-family:var(--serif);font-style:italic;font-size:1.05rem;color:var(--bronze)}
+.drawer-close{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--hair-2);border-radius:2px;transition:background .25s, color .25s}
+.drawer-close:hover{background:var(--ink);color:var(--paper)}
+.drawer-close svg{width:13px;height:13px}
+.drawer-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;overflow:auto}
+.drawer-list li{border-bottom:1px solid var(--hair)}
+.drawer-list button{width:100%;display:flex;align-items:baseline;gap:14px;padding:13px 6px;text-align:left;transition:background .2s;border-radius:2px}
+.drawer-list button:hover{background:rgba(156,103,55,.08)}
+.dnum{font-family:var(--serif);font-size:1.05rem;color:var(--bronze);width:26px;flex:none}
+.drawer-list button[aria-current="true"] .dname{color:var(--terra)}
+.dbody{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.dname{font-size:.94rem;font-weight:600;color:var(--ink)}
+.dsub{font-size:.72rem;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dgo{color:var(--bronze);font-family:var(--serif);font-size:1rem}
+.drawer-foot{margin:16px 0 0;padding-top:14px;border-top:1px solid var(--hair);font-size:.6rem;line-height:1.7;letter-spacing:.02em;color:var(--ink3)}
+
+/* ---------- detail panel ---------- */
+.detail{position:fixed;right:clamp(14px,2.6vw,38px);bottom:clamp(14px,3vh,34px);z-index:6;width:min(420px,calc(100vw - 28px));max-height:min(74vh,560px);overflow:auto;
+  padding:26px 26px 20px;border-radius:3px;border:1px solid var(--hair);border-top:2px solid var(--terra);
+  background:linear-gradient(176deg, rgba(254,251,245,.985), rgba(247,240,228,.97));
+  box-shadow:0 34px 80px -26px rgba(80,55,25,.55);
+  opacity:0;transform:translateY(20px);pointer-events:none;visibility:hidden;
+  transition:opacity .45s cubic-bezier(.2,.8,.2,1), transform .45s cubic-bezier(.2,.8,.2,1), visibility .45s}
+.detail.open{opacity:1;transform:none;pointer-events:auto;visibility:visible}
+.d-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:10px}
+.d-tag{margin:0;font-size:.66rem;font-weight:600;letter-spacing:.2em;color:var(--bronze);text-transform:uppercase}
+.d-close{flex:none;width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--hair-2);border-radius:2px;transition:background .25s, color .25s}
+.d-close:hover{background:var(--ink);color:var(--paper)}
+.d-close svg{width:12px;height:12px}
+.d-title{margin:0 0 10px;font-family:var(--serif);font-weight:400;font-size:1.75rem;line-height:1.15;letter-spacing:-.01em}
+.d-desc{margin:0 0 16px;font-size:.9rem;line-height:1.78;color:var(--ink2);word-break:keep-all}
+.d-points{list-style:none;margin:0 0 16px;padding:0;display:flex;flex-direction:column;gap:9px}
+.d-points li{position:relative;padding-left:18px;font-size:.86rem;line-height:1.62;color:var(--ink);word-break:keep-all}
+.d-points li::before{content:"";position:absolute;left:2px;top:.6em;width:6px;height:6px;background:var(--bronze-hi);border-radius:50%}
+.d-meta{margin:0;padding-top:12px;border-top:1px solid var(--hair);font-size:.62rem;letter-spacing:.04em;color:var(--ink3)}
+
+/* ---------- boot / fallback ---------- */
+.boot{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:9;padding:9px 16px;border:1px solid var(--hair-2);border-radius:2px;background:rgba(252,248,240,.86);font-size:.7rem;letter-spacing:.08em;color:var(--ink2);transition:opacity .6s, visibility .6s}
+.boot.gone{opacity:0;visibility:hidden}
+.nogl{display:none;position:fixed;inset:0;z-index:20;align-items:center;justify-content:center;background:#F2EBDD;padding:30px;text-align:center}
+.no3d .nogl{display:flex}
+.no3d .nogl p{max-width:420px;font-family:var(--serif);font-size:1.15rem;line-height:1.6;color:var(--ink2)}
+.no3d #stage,.no3d #hotspots{display:none}
+
+@media (max-width:980px){
+  .index-rail{display:none}
+  .scene{padding:92px 16px 56px;align-items:flex-end}
+  .copy{padding:24px 22px;max-width:100%}
+  .scene--right{justify-content:flex-start}
+  .chapter i,.chapter span{display:none}
+  .detail{left:10px;right:10px;bottom:10px;width:auto;max-height:66vh}
+  .drawer{width:min(340px,92vw)}
+  .scene--cover{padding-bottom:112px}
+  .cue{bottom:16px}
+  .topbar{padding:14px 16px}
+}
+@media (prefers-reduced-motion:reduce){
+  .grain{animation:none}
+  .cue i::after{animation:none}
+  .hotspot i{animation:none}
+  .copy,.detail,.drawer{transition-duration:.01s}
+}
+</style>
+</head>
+<body>
+<canvas id="stage" aria-hidden="true"></canvas>
+<div class="wash" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
+
+<header class="topbar">
+  <button class="brand" id="brandBtn" type="button" aria-label="처음으로">
+    <span class="brand-mark">02</span>
+    <span class="brand-txt"><b>공양식 02</b><span>Ivory Editorial</span></span>
+  </button>
+  <div class="top-right">
+    <div class="chapter"><b id="chapNum">00</b><i></i><span id="chapName">표지</span></div>
+    <button class="toc-btn" id="tocBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="tocPanel">
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <span>목차</span>
+    </button>
+  </div>
+</header>
+
+<nav class="index-rail" id="rail" aria-label="장면 색인">
+  <ol>
+    <li><button type="button" data-go="0" aria-current="true"><span class="ir-lab">표지</span><span class="ir-tick"></span><span class="ir-num">00</span></button></li>
+    <li><button type="button" data-go="1"><span class="ir-lab">질문</span><span class="ir-tick"></span><span class="ir-num">01</span></button></li>
+    <li><button type="button" data-go="2"><span class="ir-lab">근거</span><span class="ir-tick"></span><span class="ir-num">02</span></button></li>
+    <li><button type="button" data-go="3"><span class="ir-lab">전환</span><span class="ir-tick"></span><span class="ir-num">03</span></button></li>
+    <li><button type="button" data-go="4"><span class="ir-lab">사례 A</span><span class="ir-tick"></span><span class="ir-num">04</span></button></li>
+    <li><button type="button" data-go="5"><span class="ir-lab">사례 B</span><span class="ir-tick"></span><span class="ir-num">05</span></button></li>
+    <li><button type="button" data-go="6"><span class="ir-lab">사례 C</span><span class="ir-tick"></span><span class="ir-num">06</span></button></li>
+    <li><button type="button" data-go="7"><span class="ir-lab">결론</span><span class="ir-tick"></span><span class="ir-num">07</span></button></li>
+  </ol>
+</nav>
+
+<div id="hotspots" aria-label="3D 전시물"></div>
+
+<main id="scenes">
+<!-- ┌──────────────────────────────────────────────────────────────┐
+     │  ✏️  문구 수정 구역 — 대괄호 [ ] 안의 내용만 바꾸면 됩니다        │
+     │  00 표지 → 01 질문 → 02 근거 → 03 전환 → 04 사례 A               │
+     │  → 05 사례 B → 06 사례 C → 07 결론 (8화면)                       │
+     └──────────────────────────────────────────────────────────────┘ -->
+
+  <section class="scene scene--cover" id="s00" data-name="표지" aria-label="표지">
+    <div class="copy copy--bare">
+      <p class="cover-pill"><i></i>[카테고리 · 2027]</p>
+      <h1 class="cover-title">[핵심 <em>제목</em>]</h1>
+      <p class="cover-sub">[한 줄 부제 — 이 세계가 무엇을 향해 달리는지]</p>
+      <p class="cover-by">[강사명 · 소속]</p>
+    </div>
+    <div class="cue" aria-hidden="true"><span>SCROLL</span><i></i></div>
+  </section>
+
+  <section class="scene scene--right" id="s01" data-name="질문" aria-label="핵심 질문">
+    <div class="copy">
+      <p class="kick"><b>01</b><i></i><span>Question</span></p>
+      <h2 class="lede">[핵심 질문]</h2>
+      <p class="stat">[한 문장으로 던지는 질문]</p>
+      <p class="sub">[왜 지금 이 질문을 던져야 하는지 — 청중의 머릿속에 남길 한두 문장]</p>
+      <p class="mini-note">라밤이 대리석 회랑을 돌아 달리기 시작합니다.</p>
+    </div>
+  </section>
+
+  <section class="scene" id="s02" data-name="근거" aria-label="데이터와 근거">
+    <div class="copy">
+      <p class="kick"><b>02</b><i></i><span>Evidence</span></p>
+      <h2 class="lede">[지표 이름]</h2>
+      <p class="stat num"><span>00%</span><span class="ar">→</span><span>00%</span></p>
+      <p class="sub">[숫자가 말하는 것 — 무엇이 얼마나 움직였고, 그래서 무엇이 달라졌는지]</p>
+      <p class="chip">[기준 · 출처 · 기간]</p>
+    </div>
+  </section>
+
+  <section class="scene scene--right" id="s03" data-name="전환" aria-label="전환 포인트">
+    <div class="copy">
+      <p class="kick"><b>03</b><i></i><span>Turning point</span></p>
+      <h2 class="lede">[전환 포인트]</h2>
+      <p class="stat">[전] <span class="ar">→</span> [후]</p>
+      <p class="sub">[이 순간 무엇이 뒤집혔는지 — 한 문장으로 압축]</p>
+      <p class="mini-note">회랑 한가운데, 빛나는 반사 연못 위로 도약합니다.</p>
+    </div>
+  </section>
+
+  <section class="scene" id="s04" data-name="사례 A" aria-label="사례 A">
+    <div class="copy">
+      <p class="kick"><b>04</b><i></i><span>Case A</span></p>
+      <h2 class="lede">[사례 A — 제목]</h2>
+      <p class="stat">[핵심 수치 또는 한 줄 결과]</p>
+      <p class="sub">[무슨 일이 있었고, 왜 이 사례가 결정적인지]</p>
+      <p class="chip">[출처 · 현장 · 날짜]</p>
+    </div>
+  </section>
+
+  <section class="scene scene--right" id="s05" data-name="사례 B" aria-label="사례 B">
+    <div class="copy">
+      <p class="kick"><b>05</b><i></i><span>Case B</span></p>
+      <h2 class="lede">[사례 B — 제목]</h2>
+      <p class="stat">[핵심 수치 또는 한 줄 결과]</p>
+      <p class="sub">[무슨 일이 있었고, 사례 A와 무엇이 대비되는지]</p>
+      <p class="chip">[출처 · 현장 · 날짜]</p>
+    </div>
+  </section>
+
+  <section class="scene" id="s06" data-name="사례 C" aria-label="사례 C">
+    <div class="copy">
+      <p class="kick"><b>06</b><i></i><span>Case C</span></p>
+      <h2 class="lede">[사례 C — 제목]</h2>
+      <p class="stat">[핵심 수치 또는 한 줄 결과]</p>
+      <p class="sub">[무슨 일이 있었고, 앞의 두 사례와 어떻게 이어지는지]</p>
+      <p class="chip">[출처 · 현장 · 날짜]</p>
+    </div>
+  </section>
+
+  <section class="scene scene--center scene--end" id="s07" data-name="결론" aria-label="결론과 마무리">
+    <div class="copy">
+      <p class="kick" style="justify-content:center"><b>07</b><i></i><span>Conclusion</span></p>
+      <h2 class="lede">[결론]</h2>
+      <p class="stat">[한 줄 메시지]</p>
+      <p class="sub">[마무리 — 청중이 오늘 가져갈 단 하나의 문장]</p>
+      <a class="cta" href="prompt:이 공양식으로 발표 자료를 완성해줘">[다음 단계 →]</a>
+      <p class="fine">[강사명 · 소속 · 문의 · 링크]</p>
+    </div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<aside class="drawer" id="tocPanel" role="dialog" aria-modal="true" aria-label="장면 목차" aria-hidden="true">
+  <div class="drawer-head">
+    <p class="drawer-title">장면 색인 · Eight scenes</p>
+    <button class="drawer-close" id="tocClose" type="button" aria-label="목차 닫기">
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <ol class="drawer-list">
+    <li><button type="button" data-go="0" aria-current="true"><span class="dnum">00</span><span class="dbody"><span class="dname">표지</span><span class="dsub">[카테고리 · 2027]</span></span><span class="dgo">→</span></button></li>
+    <li><button type="button" data-go="1"><span class="dnum">01</span><span class="dbody"><span class="dname">질문</span><span class="dsub">[핵심 질문]</span></span><span class="dgo">→</span></button></li>
+    <li><button type="button" data-go="2"><span class="dnum">02</span><span class="dbody"><span class="dname">근거</span><span class="dsub">00% → 00%</span></span><span class="dgo">→</span></button></li>
+    <li><button type="button" data-go="3"><span class="dnum">03</span><span class="dbody"><span class="dname">전환</span><span class="dsub">[전] → [후]</span></span><span class="dgo">→</span></button></li>
+    <li><button type="button" data-go="4"><span class="dnum">04</span><span class="dbody"><span class="dname">사례 A</span><span class="dsub">[사례 A — 제목]</span></span><span class="dgo">→</span></button></li>
+    <li><button type="button" data-go="5"><span class="dnum">05</span><span class="dbody"><span class="dname">사례 B</span><span class="dsub">[사례 B — 제목]</span></span><span class="dgo">→</span></button></li>
+    <li><button type="button" data-go="6"><span class="dnum">06</span><span class="dbody"><span class="dname">사례 C</span><span class="dsub">[사례 C — 제목]</span></span><span class="dgo">→</span></button></li>
+    <li><button type="button" data-go="7"><span class="dnum">07</span><span class="dbody"><span class="dname">결론</span><span class="dsub">[한 줄 메시지]</span></span><span class="dgo">→</span></button></li>
+  </ol>
+  <p class="drawer-foot">3D 환경 에셋 · Poly Haven (CC0) · Carve Wrenholt Gothic Abbey (CC0) · Grab3D Cozy Ancient Ruins (CC0) · Khronos glTF Sample Assets (CC0/CC BY 4.0) · 주인공 Xbot (CC0) + Ram Skull (CC0, Mint) · three.js r159 (MIT) — 상세 출처는 index.html 하단 주석 참조</p>
+</aside>
+
+<aside class="detail" id="detail" role="dialog" aria-modal="false" aria-label="전시물 상세" aria-hidden="true">
+  <div class="d-top">
+    <p class="d-tag"></p>
+    <button class="d-close" id="detailClose" type="button" aria-label="닫기">
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <h3 class="d-title"></h3>
+  <p class="d-desc"></p>
+  <ul class="d-points"></ul>
+  <p class="d-meta"></p>
+</aside>
+
+<div class="boot" id="boot" role="status" aria-live="polite">3D 세계를 여는 중…</div>
+<div class="nogl"><p>이 브라우저에서는 WebGL 3D를 표시할 수 없습니다. 최신 Chrome·Safari·Edge에서 열어 주세요.</p></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/gltf-loader.js"></script>
+<script src="vendor/w02.config.js"></script>
+<script src="vendor/world.engine.js"></script>
+<script>
+(function(){
+  var brand=document.getElementById('brandBtn');
+  if(brand) brand.addEventListener('click',function(){ window.scrollTo({top:0,behavior:'smooth'}); });
+})();
+</script>
+<!--
+  에셋 출처·라이선스 (Asset Credits & Licenses)
+  ─────────────────────────────────────────────────────────────
+  [하늘·IBL] evening_road_01_puresky — Poly Haven · CC0 1.0
+  [지형 PBR] cracked_red_ground (diffuse / normal / ARM) — Poly Haven · CC0 1.0
+  [절벽·바위·사막 나무] namaqualand_cliff_01, namaqualand_cliff_02,
+                  namaqualand_boulder_03, namaqualand_boulder_04, namaqualand_boulder_05,
+                  namaqualand_boulder_06, quiver_tree_01, quiver_tree_02, dead_quiver_trunk
+                  — Poly Haven (Namaqualand 컬렉션) · CC0 1.0
+  [고대 석조 유적] Grab3D Cozy Ancient Ruins 키트 — roman-arch, aqueduct-segment,
+                  corinthian-column, broken-column-stump, greek-column-set, ruin-stairs
+                  — Grab3D · CC0 1.0
+                  Carve Wrenholt Gothic Abbey 키트 — wrenholt-cloister-arcade, wrenholt-ruin-arch
+                  — Carve (getcarve.app) · CC0 1.0
+  [전시물] marble_bust_01, antique_ceramic_vase_01, horse_statue_01, ornate_mirror_01
+           — Poly Haven · CC0 1.0
+  [주인공] Xbot (three.js examples) · CC0 / MIT  +  Ram Skull with Horns (Mint) · CC0
+  [엔진] three.js r159 · MIT  ·  GLTFLoader (three.js examples) · MIT
+  ─────────────────────────────────────────────────────────────
+  붉은사막(Crimson Desert, Pearl Abyss) 아트 디렉션에서 영감을 받은
+  'Sunlit Crimson Plateau & Travertine Ruins' — 황혼의 붉은 고원, 사막 바위 절벽,
+  고대 트래버틴 회랑·아치 유적, 아이보리/테라코타/청동 색감.
+-->
+</body>
+</html>
