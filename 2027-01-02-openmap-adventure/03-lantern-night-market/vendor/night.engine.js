@@ -170,12 +170,13 @@
         var img = tex.image, W = img.width, H = img.height, old = img.data;
         var sx = C.sky.shiftX || 0, sy = C.sky.shiftY || 0; // rows/cols shift in the source equirect
         if ((sx || sy) && old && old.length === W * H * 4) {
-          /* half-float helpers: the raw night HDRI has a very wide moon halo (values up to 452).
-             A gentle HDR highlight roll-off above 0.55 keeps the moon disc white while the sky
-             stays deep navy and the stars stay visible around it. */
+          /* half-float helpers: the raw night HDRI has a very wide moon halo (values up to 42240 in the
+             single moon texel). A smooth saturating roll-off above 0.34 compresses the whole moon bloom
+             (peak texel + 30 px halo) to a uniform soft ceiling (CAP 0.66) so the HDRI can never render
+             a blocky bright square; the crisp round moon disc is drawn by the procedural moon shader. */
           var h2f = function (h) { var sg = (h & 0x8000) ? -1 : 1, e = (h >> 10) & 0x1f, f = h & 0x3ff; if (e === 0) return sg * 6.103515625e-5 * (f / 1024); if (e === 31) return f ? NaN : sg * Infinity; return sg * Math.pow(2, e - 15) * (1 + f / 1024); };
           var f2h = function (v) { if (v < 0) return f2h(-v) | 0x8000; if (v > 65504) return 0x7bff; if (v < 6.103515625e-5) return Math.round(v * 16777216); var e = Math.floor(Math.log2(v)); if (e < -14) return Math.round(v * 16777216); var m = v / Math.pow(2, e) - 1; return ((e + 15) << 10) | Math.round(m * 1024); };
-          var TH = 0.45, KN = 0.03, GR = 0.72, GG = 0.80, GB = 1.12;
+          var TH = 0.34, CAP = 0.66, KS = 0.75, GR = 0.72, GG = 0.80, GB = 1.12;
           var nu = new Uint16Array(W * H * 4);
           for (var y = 0; y < H; y++) {
             var ys = y - sy; // feature moves down when sy>0
@@ -186,7 +187,7 @@
               xs = ((xs % W) + W) % W;
               var s = srcRow + xs * 4, d = dstRow + x * 4;
               var r = h2f(old[s]), g = h2f(old[s + 1]), b = h2f(old[s + 2]), mx = Math.max(r, g, b);
-              if (mx > TH) { var sc = (TH + (mx - TH) * KN) / mx; r *= sc; g *= sc; b *= sc; }
+              if (mx > TH) { var sc = (TH + (CAP - TH) * (1 - Math.exp(-(mx - TH) / KS))) / mx; r *= sc; g *= sc; b *= sc; }
               else if (mx < 0.30) { r *= 0.62; g *= 0.62; b *= 0.62; } /* darken the horizon haze so the night stays deep indigo */
               /* night grade: push the sky toward deep indigo (cool gain), keep stars/moon hot */
               nu[d] = f2h(r * GR); nu[d + 1] = f2h(g * GG); nu[d + 2] = f2h(b * GB); nu[d + 3] = old[s + 3];
@@ -229,6 +230,7 @@
     geo.rotateX(-Math.PI / 2);
     geo.translate(G.center[0], 0, G.center[1]);
     var mat = new THREE.MeshStandardMaterial({ color: G.tint || 0xffffff, roughness: G.roughness, metalness: G.metalness || 0, envMapIntensity: G.envIntensity });
+    if (G.wet) enhanceWetFloor(mat, G.wet);
     var mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.name = 'cobble-street'; scene.add(mesh);
 
     /* plaza dais disc (radial geo, vertex height = terrainH) */
@@ -248,6 +250,7 @@
     for (var u = 0; u < pp.count; u++) { puv[u * 2] = pp.getX(u) / P.tile; puv[u * 2 + 1] = pp.getZ(u) / P.tile; }
     pgeo.setAttribute('uv', new THREE.BufferAttribute(puv, 2));
     var pmat = new THREE.MeshStandardMaterial({ color: P.tint || 0xffffff, roughness: P.roughness, metalness: P.metalness || 0, envMapIntensity: P.envIntensity });
+    if (P.wet) enhanceWetFloor(pmat, P.wet);
     var pmesh = new THREE.Mesh(pgeo, pmat); pmesh.receiveShadow = true; pmesh.name = 'plaza-disc'; scene.add(pmesh);
 
     var tl = new THREE.TextureLoader();
@@ -273,6 +276,169 @@
       pmat.needsUpdate = true;
     });
   })();
+
+  /* =====================================================================
+     REAL PBR STONE + LEADED STAINED GLASS (Round-1 real-PBR upgrade)
+     - Wrenholt Abbey kit meshes carry vertex colours only (no UVs) -> the wall
+       material samples Poly Haven CC0 stone sets (diff/nor/ARM/disp) with a
+       world-space triplanar projection (planar per dominant axis, 4 taps).
+     - Varnish window panes now carry baked per-window UVs -> procedural
+       leaded stained glass (map + emissive + roughness) instead of a flat
+       orange emissive fill.
+     ===================================================================== */
+  var stoneTex = {}, glassTex = {}, glassMats = [];
+  var stoneTexReady = (function () {
+    var tl = new THREE.TextureLoader();
+    var base = 'vendor/textures/';
+    function load(url, srgb) {
+      return new Promise(function (res) {
+        tl.load(url, function (t) {
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.anisotropy = MAX_ANISO;
+          t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+          t.needsUpdate = true;
+          res(t);
+        }, undefined, function () { console.warn('[w03] texture missing', url); res(null); });
+      });
+    }
+    var jobs = [];
+    ['ashlar', 'roughstone', 'slate'].forEach(function (k) {
+      jobs.push(Promise.all([
+        load(base + k + '_diff.jpg', true), load(base + k + '_nor.jpg', false),
+        load(base + k + '_arm.jpg', false), load(base + k + '_disp.jpg', false)
+      ]).then(function (t) { stoneTex[k] = { map: t[0], nor: t[1], arm: t[2], disp: t[3] }; }));
+    });
+    jobs.push(Promise.all([
+      load(base + 'glass_lancet_map.jpg', true), load(base + 'glass_lancet_emit.jpg', true), load(base + 'glass_lancet_rough.jpg', false),
+      load(base + 'glass_rose_map.jpg', true), load(base + 'glass_rose_emit.jpg', true), load(base + 'glass_rose_rough.jpg', false)
+    ]).then(function (t) {
+      glassTex.lancet = { map: t[0], emit: t[1], rough: t[2] };
+      glassTex.rose = { map: t[3], emit: t[4], rough: t[5] };
+    }));
+    return Promise.all(jobs).then(function () { return true; });
+  })();
+
+  function makeGlassMaterial(g) {
+    var gt = glassTex[g.glassSet === 'rose' ? 'rose' : 'lancet'];
+    if (!gt || !gt.map) {
+      return new THREE.MeshStandardMaterial({ color: g.glassColor, emissive: g.glassEmissive, emissiveIntensity: g.glassIntensity, roughness: 0.35, metalness: 0.0, envMapIntensity: 0.5 });
+    }
+    var base = g.glassIntensity === undefined ? 1.30 : g.glassIntensity;
+    var seed = glassMats.length * 1.91;
+    var mm = new THREE.MeshStandardMaterial({
+      map: gt.map, emissiveMap: gt.emit, emissive: new THREE.Color(0xffffff), emissiveIntensity: base,
+      roughness: 1.0, roughnessMap: gt.rough, metalness: 0.0, envMapIntensity: 0.85,
+      color: new THREE.Color(g.glassTint === undefined ? 0xffffff : g.glassTint)
+    });
+    mm.name = 'glass';
+    glassMats.push({ m: mm, base: base, seed: seed });
+    return mm;
+  }
+
+  function makeStoneMaterial(g, set, opt) {
+    opt = opt || {};
+    var color = opt.color !== undefined ? opt.color : (g.stoneColor === undefined ? 0xffffff : g.stoneColor);
+    var envI = opt.envIntensity !== undefined ? opt.envIntensity : (g.envIntensity === undefined ? 0.5 : g.envIntensity);
+    var mm = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 1.0, metalness: 0.0, vertexColors: false, envMapIntensity: envI });
+    if (!set || !set.map) { mm.roughness = 0.86; mm.vertexColors = true; return mm; }
+    var sc = opt.triScale !== undefined ? opt.triScale : (g.triScale === undefined ? 0.40 : g.triScale);
+    var ns = opt.norStrength !== undefined ? opt.norStrength : (g.norStrength === undefined ? 1.0 : g.norStrength);
+    var rmin = opt.roughMin !== undefined ? opt.roughMin : (g.roughMin === undefined ? 0.58 : g.roughMin);
+    var rmax = opt.roughMax !== undefined ? opt.roughMax : (g.roughMax === undefined ? 0.97 : g.roughMax);
+    var sat = opt.sat !== undefined ? opt.sat : (g.stoneSat === undefined ? 0.62 : g.stoneSat);
+    var vc = opt.vcGain !== undefined ? opt.vcGain : (g.vcGain === undefined ? 1.55 : g.vcGain);
+    var u = {
+      uTriMap: { value: set.map }, uTriNor: { value: set.nor }, uTriArm: { value: set.arm }, uTriDisp: { value: set.disp },
+      uTriScale: { value: sc }, uTriNorStrength: { value: ns }, uTriRoughMin: { value: rmin }, uTriRoughMax: { value: rmax },
+      uTriSat: { value: sat }, uTriVcGain: { value: vc }
+    };
+    mm.onBeforeCompile = function (shader) {
+      for (var k in u) shader.uniforms[k] = u[k];
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTriP;\nvarying vec3 vTriN;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvTriP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\nvTriN = normalize( mat3( modelMatrix ) * objectNormal );');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', [
+          '#include <common>',
+          'varying vec3 vTriP; varying vec3 vTriN;',
+          'uniform sampler2D uTriMap, uTriNor, uTriArm, uTriDisp;',
+          'uniform float uTriScale, uTriNorStrength, uTriRoughMin, uTriRoughMax, uTriSat, uTriVcGain;'
+        ].join('\n'))
+        .replace('#include <map_fragment>', [
+          'vec3 w03triP = vTriP * uTriScale;',
+          'vec3 w03triN = normalize( vTriN );',
+          'vec3 w03an = abs( w03triN );',
+          'float w03proj = 0.0;',
+          'vec3 w03alb; vec3 w03arm; vec3 w03tn; float w03disp;',
+          'if ( w03an.y > w03an.x && w03an.y > w03an.z ) {',
+          '  w03alb = texture2D( uTriMap, w03triP.xz ).rgb; w03arm = texture2D( uTriArm, w03triP.xz ).rgb; w03tn = texture2D( uTriNor, w03triP.xz ).xyz * 2.0 - 1.0; w03disp = texture2D( uTriDisp, w03triP.xz ).r; w03proj = 1.0;',
+          '} else if ( w03an.x > w03an.z ) {',
+          '  w03alb = texture2D( uTriMap, w03triP.zy ).rgb; w03arm = texture2D( uTriArm, w03triP.zy ).rgb; w03tn = texture2D( uTriNor, w03triP.zy ).xyz * 2.0 - 1.0; w03disp = texture2D( uTriDisp, w03triP.zy ).r; w03proj = 2.0;',
+          '} else {',
+          '  w03alb = texture2D( uTriMap, w03triP.xy ).rgb; w03arm = texture2D( uTriArm, w03triP.xy ).rgb; w03tn = texture2D( uTriNor, w03triP.xy ).xyz * 2.0 - 1.0; w03disp = texture2D( uTriDisp, w03triP.xy ).r; w03proj = 3.0;',
+          '}',
+          'float w03lum = dot( w03alb, vec3( 0.2126, 0.7152, 0.0722 ) );',
+          'w03alb = mix( vec3( w03lum ), w03alb, uTriSat );',
+          'diffuseColor.rgb *= w03alb * mix( 0.80, 1.0, w03disp ) * mix( 0.72, 1.0, w03arm.r );'
+        ].join('\n'))
+        .replace('#include <color_fragment>', [
+          '#ifdef USE_COLOR',
+          '  float w03vL = dot( vColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );',
+          '  diffuseColor.rgb *= mix( vec3( w03vL ), vColor.rgb, 0.16 ) * uTriVcGain;',
+          '#endif'
+        ].join('\n'))
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( uTriRoughMin, uTriRoughMax, w03arm.g );')
+        .replace('#include <normal_fragment_maps>', [
+          '#include <normal_fragment_maps>',
+          '{',
+          '  vec3 w03wn;',
+          '  if ( w03proj > 2.5 ) { w03wn = vec3( w03tn.x, w03tn.y, w03tn.z * sign( w03triN.z ) ); }',
+          '  else if ( w03proj > 1.5 ) { w03wn = vec3( w03tn.z * sign( w03triN.x ), w03tn.y, w03tn.x ); }',
+          '  else { w03wn = vec3( w03tn.x, w03tn.z * sign( w03triN.y ), w03tn.y ); }',
+          '  w03wn = normalize( w03wn );',
+          '  normal = normalize( normal + ( viewMatrix * vec4( ( w03wn - w03triN ) * uTriNorStrength, 0.0 ) ).xyz );',
+          '}'
+        ].join('\n'));
+    };
+    mm.customProgramCacheKey = function () { return 'w03tri'; };
+    mm.vertexColors = true;
+    return mm;
+  }
+
+  /* wet-street contrast: low-frequency puddle field modulates roughness + albedo */
+  function enhanceWetFloor(mat, opts) {
+    var u = {
+      uWetPow: { value: opts.pow }, uWetMul: { value: opts.mul }, uWetPuddle: { value: opts.puddle }, uWetScale: { value: opts.scale || 0.09 }
+    };
+    mat.onBeforeCompile = function (shader) {
+      for (var k in u) shader.uniforms[k] = u[k];
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWetP;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvWetP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', [
+          '#include <common>',
+          'varying vec3 vWetP;',
+          'uniform float uWetPow, uWetMul, uWetPuddle, uWetScale;',
+          'float w03h21( vec2 p ){ return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }',
+          'float w03n2( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( w03h21( i ), w03h21( i + vec2( 1.0, 0.0 ) ), f.x ), mix( w03h21( i + vec2( 0.0, 1.0 ) ), w03h21( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }',
+          'float w03pud( vec2 p ){ return smoothstep( 0.42, 0.72, w03n2( p ) * 0.68 + w03n2( p * 2.7 + 11.0 ) * 0.32 ); }'
+        ].join('\n'))
+        .replace('#include <map_fragment>', [
+          '#include <map_fragment>',
+          'float w03wet = w03pud( vWetP.xz * uWetScale ) * uWetPuddle;',
+          'diffuseColor.rgb *= mix( 1.0, 0.62, w03wet );'
+        ].join('\n'))
+        .replace('#include <roughnessmap_fragment>', [
+          '#include <roughnessmap_fragment>',
+          'roughnessFactor = clamp( pow( roughnessFactor, uWetPow ) * uWetMul, 0.035, 1.0 );',
+          'roughnessFactor *= mix( 1.0, 0.34, w03wet );'
+        ].join('\n'));
+    };
+    mat.customProgramCacheKey = function () { return 'w03wet'; };
+    mat.needsUpdate = true;
+    return mat;
+  }
 
   /* =====================================================================
      SCATTER — real CC0 GLBs, restyle, clones, Box3 colliders
@@ -319,13 +485,19 @@
     if (g.kind === 'stone') {
       var mm;
       if (/Pane|Varnish/i.test(nm)) {
-        mm = new THREE.MeshStandardMaterial({ color: g.glassColor, emissive: g.glassEmissive, emissiveIntensity: g.glassIntensity, roughness: 0.35, metalness: 0.0, vertexColors: !!mat.vertexColors, envMapIntensity: 0.5 });
+        mm = makeGlassMaterial(g);
       } else if (/Slate/i.test(nm)) {
-        mm = new THREE.MeshStandardMaterial({ color: g.slateTint, roughness: 0.62, metalness: 0.1, vertexColors: !!mat.vertexColors, envMapIntensity: 0.6 });
+        mm = makeStoneMaterial(g, stoneTex.slate, {
+          triScale: g.slateScale === undefined ? 0.85 : g.slateScale,
+          color: g.slateColor === undefined ? 0x7b86b4 : g.slateColor,
+          norStrength: 0.8, roughMin: 0.52, roughMax: 0.95, envIntensity: 0.6, sat: 0.85, vcGain: 1.25
+        });
       } else if (/Ivy/i.test(nm)) {
-        mm = new THREE.MeshStandardMaterial({ color: g.ivyTint, roughness: 0.9, metalness: 0.0, vertexColors: !!mat.vertexColors, envMapIntensity: 0.45 });
+        mm = new THREE.MeshStandardMaterial({ color: g.ivyTint, roughness: 0.88, metalness: 0.0, vertexColors: !!mat.vertexColors, envMapIntensity: 0.42 });
+      } else if (/^(Door|door)/.test(mesh.name || '')) {
+        mm = new THREE.MeshStandardMaterial({ color: 0x6a5440, roughness: 0.84, metalness: 0.0, vertexColors: !!mat.vertexColors, envMapIntensity: 0.35 });
       } else {
-        mm = new THREE.MeshStandardMaterial({ color: g.stoneTint, roughness: g.roughness, metalness: g.metalness, vertexColors: !!mat.vertexColors, envMapIntensity: g.envIntensity });
+        mm = makeStoneMaterial(g, stoneTex[g.stoneSet || 'ashlar']);
       }
       mm.name = mat.name || '';
       return mm;
@@ -394,14 +566,14 @@
     });
   }
 
-  var scatterReady = (function () {
+  var scatterReady = stoneTexReady.then(function () {
     var list = C.scatter || [];
     var cache = {};
     return Promise.all(list.map(function (g) {
       var p = cache[g.url] || (cache[g.url] = loadGLTF(g.url));
       return p.then(function (gltf) { placeGroup(g, gltf.scene); });
-    })).then(function () { return true; });
-  })();
+    }));
+  }).then(function () { return true; });
 
   /* ---------- bunting ropes for lantern strings + chandelier suspension cables ---------- */
   (function buildRopes() {
@@ -428,8 +600,8 @@
   /* =====================================================================
      LIGHTS + GLOW SPRITES
      ===================================================================== */
-  var hemi = new THREE.HemisphereLight(0x2e437d, 0x1d140e, 0.52); scene.add(hemi);
-  var moonLight = new THREE.DirectionalLight(0xa9c2ff, 1.12); scene.add(moonLight); scene.add(moonLight.target);
+  var hemi = new THREE.HemisphereLight(0x35529e, 0x18130f, 0.62); scene.add(hemi);
+  var moonLight = new THREE.DirectionalLight(0xb0c7ff, 1.26); scene.add(moonLight); scene.add(moonLight.target);
   var moonDir = V3(C.sky.moonDir[0], C.sky.moonDir[1], C.sky.moonDir[2]).normalize();
   moonLight.target.position.set(0, 1, -8);
   if (!IS_SOFTWARE) {
@@ -440,12 +612,14 @@
     moonLight.shadow.bias = -0.0007; moonLight.shadow.normalBias = 0.03; moonLight.shadow.radius = 2.2;
   }
   /* warm bounce fill from the lantern street toward the camera side */
-  var warmFill = new THREE.DirectionalLight(0xff9b5e, 0.34); warmFill.position.set(4, 6, 18); warmFill.target.position.set(0, 1, -4); scene.add(warmFill); scene.add(warmFill.target);
+  var warmFill = new THREE.DirectionalLight(0xffae74, 0.27); warmFill.position.set(4, 6, 18); warmFill.target.position.set(0, 1, -4); scene.add(warmFill); scene.add(warmFill.target);
 
   var pointLights = [];
   (C.pointLights || []).forEach(function (pl) {
     var l = new THREE.PointLight(pl.color, pl.intensity, pl.dist, pl.decay);
-    l.position.set(pl.pos[0], pl.pos[1], pl.pos[2]); l.userData = { base: pl.intensity, flicker: pl.flicker || 0, seed: pointLights.length * 1.73, key: pl.key };
+    l.position.set(pl.pos[0], pl.pos[1], pl.pos[2]);
+    var c0 = new THREE.Color(pl.color), ch = c0.clone().lerp(new THREE.Color(0xffd9a0), 0.55);
+    l.userData = { base: pl.intensity, flicker: pl.flicker || 0, seed: pointLights.length * 1.73, key: pl.key, col: c0, hot: ch };
     scene.add(l); pointLights.push(l);
   });
 
@@ -1140,11 +1314,14 @@
     simulate(dt, wx, wz, !!keys.run);
     updateCamera(dt, false);
 
-    /* lights flicker */
+    /* cinematic lantern / bonfire flicker: layered noise + slow gust swell + warm colour drift */
     for (var i = 0; i < pointLights.length; i++) {
-      var l = pointLights[i], u = l.userData;
-      var fl = 1 + u.flicker * (0.10 * Math.sin(time * 5.3 + u.seed) + 0.06 * Math.sin(time * 11.7 + u.seed * 2.1) + 0.035 * Math.sin(time * 23.1 + u.seed * 0.7));
-      l.intensity = u.base * fl;
+      var l = pointLights[i], u = l.userData, sh = u.seed;
+      var fa = Math.sin(time * 5.1 + sh) * 0.55 + Math.sin(time * 9.3 + sh * 2.3) * 0.28 + Math.sin(time * 17.9 + sh * 0.7) * 0.17;
+      var gust = Math.max(0, Math.sin(time * 0.73 + sh * 1.4));
+      var fk = u.flicker * (0.085 * fa + 0.07 * gust * Math.sin(time * 2.9 + sh * 0.9) + 0.018 * gust);
+      l.intensity = u.base * (1 + fk);
+      l.color.copy(u.col).lerp(u.hot, clamp(fk * 2.4, 0, 1));
       if (u.key === 'fire') { l.position.x = C.bonfire.x + Math.sin(time * 7.1) * 0.07; l.position.y = 1.55 + Math.sin(time * 9.3) * 0.06; l.position.z = C.bonfire.z + Math.cos(time * 6.3) * 0.06; }
     }
     /* moon light follows the hero for crisp GPU shadows */
@@ -1180,9 +1357,16 @@
       destMarker.scale.setScalar(0.85 + 0.12 * Math.sin(time * 5.2));
     }
     if (contactShadow) { contactShadow.position.set(heroPos.x, heroY + 0.02, heroPos.z); }
-    if (moonHalo) { moonHalo.position.set(camera.position.x + moonDir.x * 150, camera.position.y + moonDir.y * 150, camera.position.z + moonDir.z * 150); }
-    if (moonDisc) { moonDisc.position.copy(moonHalo.position); }
-    if (moonCore) { moonCore.position.copy(moonHalo.position); }
+    if (moonMesh) {
+      moonMesh.position.set(camera.position.x + moonDir.x * 150, camera.position.y + moonDir.y * 150, camera.position.z + moonDir.z * 150);
+      moonMesh.quaternion.copy(camera.quaternion);
+      moonMesh.material.uniforms.uTime.value = time;
+    }
+    /* stained-glass candle glow breathing (per material group) */
+    for (var gm = 0; gm < glassMats.length; gm++) {
+      var gmm = glassMats[gm];
+      gmm.m.emissiveIntensity = gmm.base * (0.94 + 0.045 * Math.sin(time * 1.9 + gmm.seed) + 0.025 * Math.sin(time * 4.7 + gmm.seed * 1.7));
+    }
     /* overlay */
     updateMarkers();
     mmTimer -= dt;
@@ -1193,7 +1377,7 @@
   /* =====================================================================
      BOOT & API
      ===================================================================== */
-  var destMarkerMat = null, contactShadow = null, moonHalo = null, moonDisc = null, moonCore = null;
+  var destMarkerMat = null, contactShadow = null, moonMesh = null;
   function afterReady() {
     /* destination marker sprite (Kenney glow.png) */
     destMarkerMat = new THREE.SpriteMaterial({ map: vfxTex.glow || null, color: 0x8fe6db, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
@@ -1204,15 +1388,46 @@
       var sm = new THREE.MeshBasicMaterial({ map: vfxTex.glow, color: 0x000000, transparent: true, opacity: 0.52, depthWrite: false, toneMapped: false });
       contactShadow = new THREE.Mesh(sg, sm); contactShadow.renderOrder = 2; contactShadow.frustumCulled = false; scene.add(contactShadow);
     }
-    /* stylized round moon + soft halo placed at infinity along moonDir (the 1k HDRI disc is only a few pixels wide) */
-    if (vfxTex.glow) {
-      var mh = new THREE.SpriteMaterial({ map: vfxTex.glow, color: 0xbfd2ff, transparent: true, opacity: 0.46, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false });
-      moonHalo = new THREE.Sprite(mh); moonHalo.scale.setScalar(30); moonHalo.renderOrder = 1; scene.add(moonHalo);
-      var md = new THREE.SpriteMaterial({ map: vfxTex.glow, color: 0xf4f7ff, transparent: true, opacity: 1.0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false });
-      moonDisc = new THREE.Sprite(md); moonDisc.scale.setScalar(8.2); moonDisc.renderOrder = 2; scene.add(moonDisc);
-      var mc = new THREE.SpriteMaterial({ map: vfxTex.glow, color: 0xffffff, transparent: true, opacity: 1.0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false });
-      moonCore = new THREE.Sprite(mc); moonCore.scale.setScalar(6.9); moonCore.renderOrder = 3; scene.add(moonCore);
-    }
+    /* crisp round moon + analytic circular halo at infinity along moonDir.
+       The quad fades to exactly zero before its edge (smoothstep on radius) so nothing
+       can bleed into a square; the disc itself is a limb-darkened sphere with maria noise. */
+    (function buildMoon() {
+      var mMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uDiscCol: { value: new THREE.Vector3(1.85, 1.95, 2.25) },
+          uHaloCol: { value: new THREE.Vector3(0.30, 0.42, 0.78) },
+          uDiscR: { value: 0.195 }, uTime: { value: 0 }
+        },
+        vertexShader: ['varying vec2 vUv;', 'void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }'].join('\n'),
+        fragmentShader: [
+          'uniform vec3 uDiscCol; uniform vec3 uHaloCol; uniform float uDiscR; uniform float uTime;',
+          'varying vec2 vUv;',
+          'float h21( vec2 p ){ return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }',
+          'float vn( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h21( i ), h21( i + vec2( 1.0, 0.0 ) ), f.x ), mix( h21( i + vec2( 0.0, 1.0 ) ), h21( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }',
+          'float fb( vec2 p ){ float a = 0.5, s = 0.0; for ( int i = 0; i < 4; i++ ) { s += a * vn( p ); p = p * 2.03 + 7.1; a *= 0.5; } return s; }',
+          'void main(){',
+          '  vec2 p = vUv * 2.0 - 1.0;',
+          '  float r = length( p );',
+          '  float edge = smoothstep( 1.0, 0.80, r );',
+          '  float disc = smoothstep( uDiscR + 0.0035, uDiscR - 0.0035, r );',
+          '  float rn = clamp( r / uDiscR, 0.0, 1.0 );',
+          '  float z = sqrt( max( 0.0, 1.0 - rn * rn ) );',
+          '  float maria = fb( p / uDiscR * 2.7 + 2.3 );',
+          '  float alb = 0.58 + 0.42 * smoothstep( 0.36, 0.66, maria ) * ( 0.86 + 0.14 * vn( p * 46.0 ) );',
+          '  float shade = 0.60 + 0.40 * pow( z, 0.62 );',
+          '  vec3 dc = uDiscCol * shade * alb;',
+          '  float d = max( r - uDiscR, 0.0 );',
+          '  float halo = ( exp( - d * 30.0 ) * 0.50 + exp( - d * 5.6 ) * 0.115 ) * edge;',
+          '  vec3 col = dc * disc + uHaloCol * halo;',
+          '  gl_FragColor = vec4( col, 1.0 );',
+          '}'
+        ].join('\n'),
+        transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, toneMapped: false
+      });
+      moonMesh = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), mMat);
+      moonMesh.renderOrder = 1; moonMesh.frustumCulled = false; moonMesh.name = 'moon';
+      scene.add(moonMesh);
+    })();
     buildGlows(); buildRecords(); buildVfx();
 
     updateCamera(0.016, true);
@@ -1220,7 +1435,7 @@
     tick(0.016);
     renderFrame();
 
-    W03.ready = true; W03.frames = 0; W03.world = { colliders: colliders.length, scatter: scatterPlaced, glows: glows.length, fields: driftFields.length, pointLights: pointLights.length };
+    W03.ready = true; W03.frames = 0; W03.world = { colliders: colliders.length, scatter: scatterPlaced, glows: glows.length, fields: driftFields.length, pointLights: pointLights.length, glassMats: glassMats.length, stoneSets: Object.keys(stoneTex).length };
     root.classList.add('is-ready');
     var boot = qs('#boot'); if (boot) { boot.classList.add('is-done'); setTimeout(function () { boot.style.display = 'none'; }, 900); }
     lastNow = 0;

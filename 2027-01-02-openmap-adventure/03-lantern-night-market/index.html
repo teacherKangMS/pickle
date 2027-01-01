@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <title>[야간 등불 축제 거리] · [등불 축제 오픈맵 03]</title>
 <!--
-  공양식 03 · 야간 등불 축제 거리 — Track B · 게임형 오픈맵 탐험 (독립 실행형 · v3.0)
+  공양식 03 · 야간 등불 축제 거리 — Track B · 게임형 오픈맵 탐험 (독립 실행형 · v3.1 · Round 1 실사 PBR)
   ─────────────────────────────────────────────────────────────
   1) 문구 수정 : vendor/w03.config.js 의 W.records (모든 문구 [대괄호] 공양식) + 이 파일의 [대괄호] 텍스트
   2) 색·분위기 : 아래 :root 변수 + vendor/w03.config.js 의 post / sky / pointLights / glows
@@ -15,6 +15,8 @@
   4) 주인공    : vendor/models/hero.glb (리깅 여성 캐릭터, 정면 +Z 실측) · Idle/Walk/Run 속도 동기화
   5) 조작      : WASD·방향키 이동 · 바닥 클릭 이동 · 드래그 궤도 카메라 · 휠 확대 · 클릭 기록 열람(Raycaster)
   6) 외부 요청 0 : three.js r159 · GLTFLoader · RGBELoader · 폰트 · HDRI · 텍스처 · GLB 전부 vendor/ 로컬 번들
+  7) Round 1 실사 PBR : Wrenholt 벽면 = Poly Haven CC0 석조 PBR (트리플래너 diff/nor/ARM/disp),
+     창문 = 절차적 스테인드글라스·납틀 (map/emissive/roughness + 창별 UV 베이크), 달 = 원형 셰이더 디스크/헤일로
 -->
 <style>
 @font-face{font-family:'Pretendard';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Regular.woff') format('woff')}
@@ -213,6 +215,9 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
   ─────────────────────────────────────────────────────────────
   [하늘·IBL] kloppenheim_02_puresky (1k HDR, night sky) — Poly Haven · CC0 1.0
   [바닥 PBR] cobblestone_floor_08 · monastery_stone_floor (diffuse / normal / ARM) — Poly Haven · CC0 1.0
+  [석조 벽 PBR] rustic_stone_wall_02 · castle_wall_slates · roof_slates_02 (diffuse / normal / ARM / displacement) — Poly Haven · CC0 1.0
+               (Wrenholt 벽면·첨탑에 월드 트리플래너로 적용, 1024/512 최적화)
+  [스테인드글라스] glass_lancet · glass_rose (map / emissive / roughness) — 자체 제작 절차적 납틀 유리 텍스처
   [석조 건축 키트] Wrenholt Gothic Abbey kit — Wrenholt Objects (Carve, getcarve.app) · CC0 1.0
                   (cloister-arcade, wall-lancets, gable, tower, spire, portal, ruin-arch, buttress, rubble)
   [로마 아치 · 수도교] roman_arch · aqueduct — Poly Haven · CC0 1.0

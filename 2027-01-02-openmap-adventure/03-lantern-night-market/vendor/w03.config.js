@@ -23,23 +23,23 @@
 
   W.id = 'w03';
   W.title = '[야간 등불 축제 거리]';
-  W.exposure = 1.03;
+  W.exposure = 1.02;
   W.fov = 46;
   W.near = 0.08;
   W.far = 260;
   W.dprMax = 1.75;
-  W.fog = { color: 0x070b1b, density: 0.0135 };
+  W.fog = { color: 0x070b1b, density: 0.0145 };
 
   /* ---------- post pass (ACES + film grade + IGN dither) ---------- */
   W.post = {
-    dither: 1.45, contrast: 1.06, saturation: 1.12,
-    lift: [0.002, 0.003, 0.010], gain: [1.03, 1.00, 0.975], vignette: 0.30
+    dither: 1.45, contrast: 1.08, saturation: 1.10,
+    lift: [0.002, 0.003, 0.010], gain: [1.02, 1.00, 0.985], vignette: 0.30
   };
 
   /* ---------- sky: real night HDRI -> PMREMGenerator IBL ---------- */
   W.sky = {
     url: 'vendor/sky/sky_night_1k.hdr',
-    backgroundIntensity: 0.74,
+    backgroundIntensity: 0.70,
     /* The 1024x512 RGBE was measured: moon at u=0.598, v=0.402 (elev 17.6 deg, az 35.2 deg).
        The engine rotates the half-float equirect rows/cols (r159 has no backgroundRotation):
        shiftX +356 px moves the moon to u=0.25 (az -90 deg, straight behind the north gate);
@@ -60,11 +60,14 @@
   W.ground = {
     size: [150, 150], center: [0, -8], repeat: [37, 37],
     map: 'vendor/textures/cobble_diff.jpg', normalMap: 'vendor/textures/cobble_nor.jpg', roughnessMap: 'vendor/textures/cobble_arm.jpg',
-    tint: 0x8a94b8, roughness: 0.80, metalness: 0.0, normalScale: 1.25, envIntensity: 0.62
+    tint: 0x8a94b8, roughness: 0.86, metalness: 0.0, normalScale: 1.32, envIntensity: 0.95,
+    /* wet-stone contrast: roughness gamma-curve + slow puddle mask (wetter stones go mirror-slick) */
+    wet: { pow: 1.85, mul: 0.92, puddle: 0.85, scale: 0.085 }
   };
   W.plazaFloor = {
     map: 'vendor/textures/plaza_diff.jpg', normalMap: 'vendor/textures/plaza_nor.jpg', roughnessMap: 'vendor/textures/plaza_arm.jpg',
-    tile: 4.4, tint: 0xb3a99c, roughness: 0.78, metalness: 0.0, normalScale: 1.15, envIntensity: 0.8
+    tile: 4.4, tint: 0xb3a99c, roughness: 0.86, metalness: 0.0, normalScale: 1.2, envIntensity: 1.0,
+    wet: { pow: 1.6, mul: 0.95, puddle: 0.5, scale: 0.11 }
   };
 
   /* ---------- heroine ---------- */
@@ -100,8 +103,10 @@
   /* ---- stone kit shared material recipe ---- */
   var KIT = {
     kind: 'stone',
-    stoneTint: 0x8b95b4, glassColor: 0x2a1a0e, glassEmissive: 0xff7a22, glassIntensity: 0.46,
-    slateTint: 0x4a5375, ivyTint: 0x5d6b48, roughness: 0.82, metalness: 0.05, envIntensity: 0.55
+    /* Round-1 real-PBR: Poly Haven CC0 stone (triplanar, UV-less Wrenholt kit) + leaded stained glass */
+    stoneSet: 'ashlar', stoneColor: 0xb4c4f6, triScale: 0.40, norStrength: 1.05, roughMin: 0.56, roughMax: 0.97, stoneSat: 0.55, vcGain: 1.74,
+    slateColor: 0x8f9bc6, slateScale: 0.85, ivyTint: 0x52654b, envIntensity: 0.85,
+    glassSet: 'lancet', glassIntensity: 1.24, glassTint: 0xffffff, glassColor: 0x2a1a0e, glassEmissive: 0xff7a22
   };
   function kit(url, extra, instances) {
     var o = {}; for (var k in KIT) o[k] = KIT[k];
@@ -122,54 +127,54 @@
 
   /* ---------- 2. Street canyon: cloister arcades (4.2m) + staggered glowing lancet gables above ---------- */
   var streetZ = [18.3, 14.1, 9.9, 5.7, 1.5, -2.7];
-  kit('w_cloister_arcade', { stoneTint: 0x8791b0 }, streetZ.map(function (z) { return inst(-6.65, z, PI / 2, 1.05); }));
-  kit('w_cloister_arcade', { stoneTint: 0x8791b0 }, streetZ.map(function (z) { return inst(6.65, z, -PI / 2, 1.05); }));
+  kit('w_cloister_arcade', { stoneColor: 0xaabbf0 }, streetZ.map(function (z) { return inst(-6.65, z, PI / 2, 1.05); }));
+  kit('w_cloister_arcade', { stoneColor: 0xaabbf0 }, streetZ.map(function (z) { return inst(6.65, z, -PI / 2, 1.05); }));
   /* staggered upper lancet walls (3 per side) — gaps between them open the starry sky over the street */
-  kit('w_lancets', { stoneTint: 0x7e88a8 }, [inst(-6.92, 18.3, PI / 2, 0.86, { y: 3.78 }), inst(-6.92, 9.9, PI / 2, 0.86, { y: 3.78 }), inst(-6.92, 1.5, PI / 2, 0.86, { y: 3.78 })]);
-  kit('w_lancets', { stoneTint: 0x7e88a8 }, [inst(6.92, 14.1, -PI / 2, 0.86, { y: 3.78 }), inst(6.92, 5.7, -PI / 2, 0.86, { y: 3.78 }), inst(6.92, -2.7, -PI / 2, 0.86, { y: 3.78 })]);
+  kit('w_lancets', { stoneColor: 0xa2b3e7 }, [inst(-6.92, 18.3, PI / 2, 0.86, { y: 3.78 }), inst(-6.92, 9.9, PI / 2, 0.86, { y: 3.78 }), inst(-6.92, 1.5, PI / 2, 0.86, { y: 3.78 })]);
+  kit('w_lancets', { stoneColor: 0xa2b3e7 }, [inst(6.92, 14.1, -PI / 2, 0.86, { y: 3.78 }), inst(6.92, 5.7, -PI / 2, 0.86, { y: 3.78 }), inst(6.92, -2.7, -PI / 2, 0.86, { y: 3.78 })]);
   /* backing walls right behind the arcades: warm lancet panes glow through the arches and close the void */
   var backZ = [18.3, 14.9, 11.5, 8.1, 4.7, 1.3, -2.1];
-  kit('w_lancets', { stoneTint: 0x6c7696 }, backZ.map(function (z) { return inst(-8.95, z, PI / 2, 0.86); }));
-  kit('w_lancets', { stoneTint: 0x6c7696 }, backZ.map(function (z) { return inst(8.95, z, -PI / 2, 0.86); }));
+  kit('w_lancets', { stoneColor: 0x93a5da }, backZ.map(function (z) { return inst(-8.95, z, PI / 2, 0.86); }));
+  kit('w_lancets', { stoneColor: 0x93a5da }, backZ.map(function (z) { return inst(8.95, z, -PI / 2, 0.86); }));
 
   /* ---------- 3. Street→plaza corner towers + south plaza walls ---------- */
   kit('w_tower', {}, [inst(-6.9, -3.8, 0.15, 1.35), inst(6.9, -3.8, -0.15, 1.35)]);
   kit('w_spire', {}, [inst(-6.9, -3.8, 0.15, 1.35, { y: 8.1 }), inst(6.9, -3.8, -0.15, 1.35, { y: 8.1 })]);
-  kit('w_cloister_arcade', { stoneTint: 0x838dac }, [inst(-9.9, -3.5, 0, 1.35), inst(9.9, -3.5, 0, 1.35)]);
-  kit('w_lancets', { stoneTint: 0x7b85a5 }, [inst(-9.9, -3.78, 0, 1.35, { y: 4.86 }), inst(9.9, -3.78, 0, 1.35, { y: 4.86 })]);
+  kit('w_cloister_arcade', { stoneColor: 0xa6b7eb }, [inst(-9.9, -3.5, 0, 1.35), inst(9.9, -3.5, 0, 1.35)]);
+  kit('w_lancets', { stoneColor: 0xa0b1e2 }, [inst(-9.9, -3.78, 0, 1.35, { y: 4.86 }), inst(9.9, -3.78, 0, 1.35, { y: 4.86 })]);
 
   /* ---------- 4. Plaza east/west arcades + lantern arches (carved passages) ---------- */
-  kit('w_cloister_arcade', { stoneTint: 0x8891ae }, [inst(-13.2, -7.0, PI / 2, 1.35), inst(-13.2, -23.4, PI / 2, 1.35)]);
-  kit('w_cloister_arcade', { stoneTint: 0x8891ae }, [inst(13.2, -7.0, -PI / 2, 1.35), inst(13.2, -23.4, -PI / 2, 1.35)]);
+  kit('w_cloister_arcade', { stoneColor: 0xaabbf0 }, [inst(-13.2, -7.0, PI / 2, 1.35), inst(-13.2, -23.4, PI / 2, 1.35)]);
+  kit('w_cloister_arcade', { stoneColor: 0xaabbf0 }, [inst(13.2, -7.0, -PI / 2, 1.35), inst(13.2, -23.4, -PI / 2, 1.35)]);
   /* backing walls behind the plaza arcades (also close the HDRI horizon seen through the arches) */
-  kit('w_lancets', { stoneTint: 0x6c7696 }, [inst(-16.7, -6.4, PI / 2, 1.35), inst(-16.7, -24.0, PI / 2, 1.35), inst(16.7, -6.4, -PI / 2, 1.35), inst(16.7, -24.0, -PI / 2, 1.35)]);
-  kit('w_ruin_arch', { stoneTint: 0x929cbd, ivyTint: 0x6a7d54 }, [inst(-13.6, -15.4, PI / 2, 1.45)]);
-  kit('w_ruin_arch', { stoneTint: 0x929cbd, ivyTint: 0x6a7d54 }, [inst(13.6, -15.4, -PI / 2, 1.45)]);
+  kit('w_lancets', { stoneColor: 0x93a5da }, [inst(-16.7, -6.4, PI / 2, 1.35), inst(-16.7, -24.0, PI / 2, 1.35), inst(16.7, -6.4, -PI / 2, 1.35), inst(16.7, -24.0, -PI / 2, 1.35)]);
+  kit('w_ruin_arch', { stoneColor: 0xb4c6f9, ivyTint: 0x6a7d54 }, [inst(-13.6, -15.4, PI / 2, 1.45)]);
+  kit('w_ruin_arch', { stoneColor: 0xb4c6f9, ivyTint: 0x6a7d54 }, [inst(13.6, -15.4, -PI / 2, 1.45)]);
   S[S.length - 2].carve = { halfW: 0.16, top: 0.76 };
   S[S.length - 1].carve = { halfW: 0.16, top: 0.76 };
   /* alcove back walls behind the two arches */
-  kit('w_lancets', { stoneTint: 0x7680a0 }, [inst(-16.7, -12.0, PI / 2, 1.35), inst(-16.7, -18.8, PI / 2, 1.35)]);
-  kit('w_lancets', { stoneTint: 0x7680a0 }, [inst(16.7, -12.0, -PI / 2, 1.35), inst(16.7, -18.8, -PI / 2, 1.35)]);
+  kit('w_lancets', { stoneColor: 0x9aabde }, [inst(-16.7, -12.0, PI / 2, 1.35), inst(-16.7, -18.8, PI / 2, 1.35)]);
+  kit('w_lancets', { stoneColor: 0x9aabde }, [inst(16.7, -12.0, -PI / 2, 1.35), inst(16.7, -18.8, -PI / 2, 1.35)]);
 
   /* ---------- 5. Far north lantern gate: portal + gable + towers + spires + iron gate ---------- */
-  kit('w_portal', { stoneTint: 0x8a94b6 }, [inst(0, -29.6, 0, 1.2)]);
-  kit('w_gable', { stoneTint: 0x8a94b6 }, [inst(0, -29.82, 0, 1.2, { y: 6.0 })]);
-  kit('w_tower', { stoneTint: 0x7d88aa }, [inst(-8.5, -30.1, 0.08, 1.3), inst(8.5, -30.1, -0.08, 1.3)]);
-  kit('w_spire', { stoneTint: 0x7580a2 }, [inst(-8.5, -30.1, 0.08, 1.3, { y: 7.8 }), inst(8.5, -30.1, -0.08, 1.3, { y: 7.8 })]);
+  kit('w_portal', { stoneColor: 0xacbef0 }, [inst(0, -29.6, 0, 1.2)]);
+  kit('w_gable', { stoneColor: 0xacbef0, glassSet: 'rose' }, [inst(0, -29.82, 0, 1.2, { y: 6.0 })]);
+  kit('w_tower', { stoneColor: 0xa4b5e9 }, [inst(-8.5, -30.1, 0.08, 1.3), inst(8.5, -30.1, -0.08, 1.3)]);
+  kit('w_spire', { stoneColor: 0x9eafe3 }, [inst(-8.5, -30.1, 0.08, 1.3, { y: 7.8 }), inst(8.5, -30.1, -0.08, 1.3, { y: 7.8 })]);
   add({ kind: 'tex', url: 'vendor/scene/large_iron_gate.glb', tint: 0x8a8f9f, rough: 0.55, metalness: 0.6, env: 0.9,
     instances: [inst(0, -28.75, 0, 1.35)] });
-  kit('w_buttress', { stoneTint: 0x7e88a8 }, [inst(-5.05, -28.5, 0, 1.15), inst(5.05, -28.5, 0, 1.15)]);
+  kit('w_buttress', { stoneSet: 'roughstone', triScale: 0.36, stoneColor: 0x9fafe5 }, [inst(-5.05, -28.5, 0, 1.15), inst(5.05, -28.5, 0, 1.15)]);
   /* north-east / north-west corner towers + arcade returns: close the plaza corners to the outer night */
-  kit('w_tower', { stoneTint: 0x7782a3 }, [inst(-11.95, -28.6, 0.05, 1.15), inst(11.95, -28.6, -0.05, 1.15)]);
-  kit('w_cloister_arcade', { stoneTint: 0x8891ae }, [inst(-13.2, -28.1, PI / 2, 1.35), inst(13.2, -28.1, -PI / 2, 1.35)]);
-  kit('w_lancets', { stoneTint: 0x6c7696 }, [inst(-16.7, -28.4, PI / 2, 1.35), inst(16.7, -28.4, -PI / 2, 1.35)]);
+  kit('w_tower', { stoneColor: 0x9fafdf }, [inst(-11.95, -28.6, 0.05, 1.15), inst(11.95, -28.6, -0.05, 1.15)]);
+  kit('w_cloister_arcade', { stoneColor: 0xaabbf0 }, [inst(-13.2, -28.1, PI / 2, 1.35), inst(13.2, -28.1, -PI / 2, 1.35)]);
+  kit('w_lancets', { stoneColor: 0x93a5da }, [inst(-16.7, -28.4, PI / 2, 1.35), inst(16.7, -28.4, -PI / 2, 1.35)]);
 
   /* ---------- 6. Distant aqueduct arcade skyline behind the gate ---------- */
   add({ kind: 'tex', url: 'vendor/scene/aqueduct.glb', tint: 0x5e6888, rough: 0.9, env: 0.35,
     instances: [inst(-15.2, -37.5, 0, 1.9), inst(-7.6, -37.5, 0, 1.9), inst(0, -37.8, 0, 1.95), inst(7.6, -37.5, 0, 1.9), inst(15.2, -37.5, 0, 1.9)] });
 
   /* ---------- 7. Rubble accents ---------- */
-  kit('w_rubble', { stoneTint: 0x7d87a6 }, [inst(-11.5, -5.3, 0.6, 1.15), inst(11.3, -26.0, 1.9, 1.05), inst(-4.9, 19.6, 2.4, 0.75)]);
+  kit('w_rubble', { stoneSet: 'roughstone', triScale: 0.42, stoneColor: 0xa2b3e7 }, [inst(-11.5, -5.3, 0.6, 1.15), inst(11.3, -26.0, 1.9, 1.05), inst(-4.9, 19.6, 2.4, 0.75)]);
 
   /* =====================================================================
      MARKET PROPS (Poly Haven CC0, texture-optimized GLBs)

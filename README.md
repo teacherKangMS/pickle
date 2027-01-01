@@ -2,13 +2,13 @@
 
 3D 인터랙티브 웹 월드 7종 · 외부 요청 0 · 로컬 에셋 번들
 
-## Day 2 · 오픈맵 탐험 3종 (Track B · 2027-01-02)
+## Day 2 · 오픈맵 탐험 3종 (Track B · Round 1 실사 PBR · 2027-01-02)
 
 | # | 이름 | 특징 | 라이브 | .zip |
 | --- | --- | --- | --- | --- |
-| 01 | **초원 바람 마을** | 낮 초원 · WASD·클릭 이동 · 풍차·종루·우물 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/01-wind-meadow-village/) | [↓ 6.1 MB](https://teacherkangms.github.io/pickle/downloads/d2-01-wind-meadow-village.zip) |
-| 02 | **부유 하늘섬 신전** | 하늘섬 신전 · WASD·클릭 이동 · 구름다리 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/02-sky-island-sanctuary/) | [↓ 5.5 MB](https://teacherkangms.github.io/pickle/downloads/d2-02-sky-island-sanctuary.zip) |
-| 03 | **야간 등불 축제 거리** | 밤 등불 시장 · WASD·클릭 이동 · 화덕·아치 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/03-lantern-night-market/) | [↓ 14.6 MB](https://teacherkangms.github.io/pickle/downloads/d2-03-lantern-night-market.zip) |
+| 01 | **초원 바람 마을** | 실사 PBR · 석조 관문·성벽·망루 · 기록 5곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/01-wind-meadow-village/) | [↓ 21.6 MB](https://teacherkangms.github.io/pickle/downloads/d2-01-wind-meadow-village.zip) |
+| 02 | **부유 하늘섬 신전** | 실사 PBR · 대리석 신전·구름다리 · 성물 5곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/02-sky-island-sanctuary/) | [↓ 14.0 MB](https://teacherkangms.github.io/pickle/downloads/d2-02-sky-island-sanctuary.zip) |
+| 03 | **야간 등불 축제 거리** | 실사 PBR · 스테인드글라스·원형 달·젖은 돌바닥 · 기록 5곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/03-lantern-night-market/) | [↓ 16.7 MB](https://teacherkangms.github.io/pickle/downloads/d2-03-lantern-night-market.zip) |
 
 ## Day 1 · 공양식 4종 (Track A · v3.0 · 2027-01-01)
 
@@ -31,14 +31,13 @@ python3 -m http.server 8080   # http://localhost:8080
 
 | 구분 | 출처 | 라이선스 |
 | --- | --- | --- |
-| HDRI · PBR 텍스처 · 바위·나무·소품 GLB | Poly Haven | CC0 1.0 |
-| 고딕 성채 · 석조 유적 키트 | Carve, Grab3D | CC0 1.0 |
-| 중세 마을·자연·농작물·주인공 (Day 2 · 01) | Quaternius | CC0 1.0 |
-| 하늘섬·대리석 신전·주인공 (Day 2 · 02) | Grab3D, Carve, Poly Haven | CC0 1.0 |
-| 등불 시장 건축·소품·주인공 (Day 2 · 03) | Carve, Poly Haven, mint.gg | CC0 1.0 |
+| 하늘 HDRI · PBR 텍스처 · 석조·바위·나무·소품·절벽 GLB (Day 2 · 01~03) | Poly Haven | CC0 1.0 |
+| 고딕 성채 · 석조 유적 키트 (Day 1 · Day 2 · 03) | Carve, Grab3D (Wrenholt Gothic Abbey kit) | CC0 1.0 |
+| 스테인드글라스 텍스처 (Day 2 · 03) | 자체 제작 절차적 텍스처 | 자체 제작 |
+| 주인공 리깅 캐릭터 (Day 2 · 01~03) | anime-gamer-girl — mintdotgg/free-animated-3d-characters | CC0 1.0 |
 | VFX 텍스처 (불티·연기·꽃잎·눈·낙엽) | Kenney Particle Pack · Foliage Sprites | CC0 1.0 |
 | 전시물 (01) | Khronos glTF Sample Assets | CC BY 4.0 / CC0 1.0 |
-| 주인공 캐릭터 | three.js examples | CC0 / MIT |
+| 주인공 캐릭터 (Day 1) | three.js examples | CC0 / MIT |
 | 양 머리 장갑 지오메트리 | Ram with Curled Horns | CC0 1.0 |
 | 3D 엔진 | three.js r159 | MIT |
 | 폰트 | Pretendard · Instrument Serif · JetBrains Mono | SIL OFL 1.1 |
