@@ -1,183 +1,296 @@
 /* =====================================================================
-   w02.config.js — 02 부유 하늘섬 신전 (02-sky-island-sanctuary) · 공양식 설정
+   w02.config.js — 02 부유 하늘섬 신전 (02-sky-island-sanctuary) · v4.0 실사 PBR 리메이크
    문구는 모두 [대괄호]로 교체 가능합니다.
+   에셋: Poly Haven CC0 (HDRI · PBR 텍스처 · GLB) + CC0 리깅 캐릭터 + Kenney CC0 VFX
    ===================================================================== */
 window.WORLD_CONFIG = {
   id: 'sky-island-sanctuary',
-  version: '3.0',
+  version: '4.0',
   dprMax: 1.75,
   fov: 42,
-  far: 700,
-  exposure: 0.98,
+  far: 640,
+  exposure: 1.10,
   post: {
-    dither: 1.5, contrast: 1.06, saturation: 1.09,
-    lift: [0.004, 0.006, 0.010], gain: [1.0, 1.0, 1.0], vignette: 0.13, samples: 2
+    dither: 1.5, contrast: 1.09, saturation: 1.15,
+    lift: [0.002, 0.004, 0.008], gain: [1.0, 1.0, 1.0], vignette: 0.12, samples: 2
   },
   background: 0xbfdcf5,
 
-  /* ---------- 하늘: Poly Haven CC0 equirect HDRI (sunflowers_puresky) ---------- */
+  /* ---------- 하늘: Poly Haven sunflowers_puresky HDR → 2048×1024 equirect(구름 바다 합성) → PMREM IBL ---------- */
   sky: {
     url: 'vendor/sky/sky.jpg',
-    backgroundIntensity: 1.04,
-    grade: {
-      exposure: 1.0, contrast: 1.11, saturation: 1.56,
-      gain: [0.91, 1.0, 1.11],
-      coolShadows: 0.45, warmHighlights: 0.40,
-      sunBloom: 0.50, bloomColor: [1.0, 0.93, 0.78], bloomRadius: 0.09,
-      horizonGlow: { v: 0.52, rgb: [205, 230, 255], alpha: 0.10 }
-    }
+    backgroundIntensity: 1.22
   },
 
-  fog: { color: 0xcde4fa, density: 0.0052 },
+  fog: { color: 0xd9e9f9, density: 0.0068 },
 
   light: {
-    sunIntensity: 2.15, sunColor: 0xfff4e0,
-    hemiSky: 0xcfe8ff, hemiGround: 0xfff1da, hemiIntensity: 0.5,
-    ambientIntensity: 0.12, ambientColor: 0xdfeeff
-  },
-
-  /* ---------- 지형/배치 ----------
-     좌표: y=0 이 신전 광장 대리석 바닥 윗면. +Z 가 시작 지점(남쪽), -Z 가 신전(북쪽). */
-  world: {
-    terraceY: 0.15,
-    mainHalf: 7.55,            // 광장 경계(±m)
-    bridge: { x0: -15.25, x1: -7.55, halfW: 0.72, xc: -11.55, halfSpan: 3.7, hump: 0.26 },
-    garden: { x0: -19.0, x1: -15.25, halfW: 1.55 },
-    islandMain: { url: 'vendor/scene/island_main.glb', pos: [0, -16.05, 0], scale: 1.8, rotY: 0.35 },
-    islandGarden: { url: 'vendor/scene/island_garden.glb', pos: [-20.3, -8.35, 0], scale: 1.0, rotY: 3.14159 },
-    far: [
-      { url: 'vendor/scene/island_ruins.glb', pos: [25.0, -3.2, -11.0], scale: 1.3, rotY: 2.1 },
-      { url: 'vendor/scene/island_waterfall.glb', pos: [-7.0, -7.5, -36.0], scale: 1.55, rotY: 0.6 },
-      { url: 'vendor/scene/island_small.glb', pos: [-31.0, -5.5, -19.0], scale: 1.7, rotY: 1.0 },
-      { url: 'vendor/scene/island_small.glb', pos: [32.0, -9.0, 9.0], scale: 1.4, rotY: 2.6 },
-      { url: 'vendor/scene/island_small.glb', pos: [-26.0, -13.0, 17.0], scale: 1.9, rotY: 0.2 },
-      { url: 'vendor/scene/island_small.glb', pos: [14.0, -15.0, -40.0], scale: 2.1, rotY: 1.9 }
-    ],
-    bridgeModel: { url: 'vendor/scene/bridge_arch.glb', pos: [-11.55, -0.32, 0], scale: 1.0, rotY: 0 },
-    clouds: [
-      { url: 'vendor/scene/cloud_wide.glb', pos: [-44, -14, -58], scale: 1.5, rotY: 0.4 },
-      { url: 'vendor/scene/cloud_wide.glb', pos: [42, -16, -64], scale: 1.8, rotY: 2.2 },
-      { url: 'vendor/scene/cloud_wide.glb', pos: [62, -19, -16], scale: 2.0, rotY: 1.1 },
-      { url: 'vendor/scene/cloud_wide.glb', pos: [-66, -20, -6], scale: 1.9, rotY: 3.0 },
-      { url: 'vendor/scene/cloud_wide.glb', pos: [2, -25, -96], scale: 2.4, rotY: 0.9 },
-      { url: 'vendor/scene/cloud_wide.glb', pos: [-26, -22, 62], scale: 2.1, rotY: 1.7 },
-      { url: 'vendor/scene/cloud_big.glb', pos: [26, -3.5, -52], scale: 8.0, rotY: 0.3 },
-      { url: 'vendor/scene/cloud_big.glb', pos: [-34, -5.0, -46], scale: 7.0, rotY: 1.4 },
-      { url: 'vendor/scene/cloud_big.glb', pos: [44, -6.5, 22], scale: 8.5, rotY: 2.4 },
-      { url: 'vendor/scene/cloud_big.glb', pos: [-46, -7.5, 26], scale: 9.0, rotY: 0.9 },
-      { url: 'vendor/scene/cloud_stratus.glb', pos: [-14, -22, -8], scale: 10.0, rotY: 0.2 },
-      { url: 'vendor/scene/cloud_stratus.glb', pos: [12, -23, -24], scale: 12.0, rotY: 1.2 },
-      { url: 'vendor/scene/cloud_stratus.glb', pos: [4, -24, 14], scale: 11.0, rotY: 2.3 },
-      { url: 'vendor/scene/cloud_stratus.glb', pos: [-30, -23, -32], scale: 13.0, rotY: 0.6 },
-      { url: 'vendor/scene/cloud_stratus.glb', pos: [30, -22, 6], scale: 11.0, rotY: 3.1 },
-      { url: 'vendor/scene/cloud_stratus.glb', pos: [-8, -25, 34], scale: 12.0, rotY: 1.9 },
-      { url: 'vendor/scene/cloud_stratus.glb', pos: [18, -24, 40], scale: 12.0, rotY: 0.5 },
-      { url: 'vendor/scene/cloud_stratus.glb', pos: [-40, -24, 8], scale: 13.0, rotY: 2.8 }
+    sunIntensity: 2.7, sunColor: 0xfff3df,
+    hemiSky: 0xbcdcff, hemiGround: 0xeadcc6, hemiIntensity: 0.46,
+    ambientIntensity: 0.08, ambientColor: 0xdfeeff,
+    pointLights: [
+      { pos: [0, 2.15, -7.1], color: 0xffb469, intensity: 16, distance: 11, decay: 2.0, flicker: 0.18 }
     ]
   },
 
-  /* ---------- 건축/소품 (모두 로컬 GLB, 이름별 반복 배치) ---------- */
+  /* ---------- 지형/배치 ---------- */
+  world: {
+    surfaceY: 0,
+    plazaR: 9.9, floorR: 11.2, rimR: 12.0,
+    temple: { x0: -4.9, x1: 4.9, z0: -9.4, z1: -4.6, top: 0.54, stepW: 3.3, stepZ0: -4.6, stepZ1: -3.1 },
+    bridge: { x0: -15.85, x1: -9.9, halfW: 0.72, xc: -13.35, halfSpan: 2.45, hump: 0.20, deckX0: -15.85, deckX1: -10.95 },
+    garden: { cx: -19.6, cz: 0, rWalk: 3.9, rVis: 4.35 }
+  },
+
+  /* ---------- PBR 텍스처 재질 (vendor/tex · Poly Haven CC0, 512px/ARM 256px) ---------- */
+  texBase: 'vendor/tex/',
+  mats: {
+    floor:  { diff: 'marble_tiles_diff.jpg',          nor: 'marble_tiles_nor.jpg',          arm: 'marble_tiles_arm.jpg',          tile: 2.7, rough: 1.0, nScale: 0.9, env: 0.80, tint: 0xfff3e4 },
+    mosaic: { diff: 'marble_mosaic_tiles_diff.jpg',   nor: 'marble_mosaic_tiles_nor.jpg',   arm: 'marble_mosaic_tiles_arm.jpg',   tile: 2.2, rough: 1.0, nScale: 1.05, env: 0.85, tint: 0xfff0dc },
+    marble: { diff: 'marble_01_diff.jpg',             nor: 'marble_01_nor.jpg',             arm: 'marble_01_arm.jpg',             tile: 1.5, rough: 1.0, nScale: 0.8, env: 0.90, tint: 0xfff8ee },
+    block:  { diff: 'white_sandstone_bricks_diff.jpg', nor: 'white_sandstone_bricks_nor.jpg', arm: 'white_sandstone_bricks_arm.jpg', tile: 2.0, rough: 1.0, nScale: 1.1, env: 0.70, tint: 0xfff5e8 },
+    cobble: { diff: 'cobblestone_floor_08_diff.jpg',  nor: 'cobblestone_floor_08_nor.jpg',  arm: 'cobblestone_floor_08_arm.jpg',  tile: 2.0, rough: 1.0, nScale: 1.1, env: 0.70 },
+    grass:  { diff: 'leafy_grass_diff.jpg',           nor: 'leafy_grass_nor.jpg',           arm: 'leafy_grass_arm.jpg',           tile: 2.4, rough: 1.0, nScale: 1.0, env: 0.45, tint: 0xd8e6c2 },
+    rimrock: { diff: 'white_sandstone_bricks_diff.jpg', nor: 'white_sandstone_bricks_nor.jpg', arm: 'white_sandstone_bricks_arm.jpg', tile: 2.0, rough: 1.0, nScale: 1.1, env: 0.50, tint: 0x8d8478 }
+  },
+
+  /* ---------- 건축 (실제 PBR 재질을 입힌 석조 성역: 신전 · 회랑 · 개선문 · 구름다리 · 제단) ---------- */
+  arch: [
+    /* ===== 성역 광장 바닥 ===== */
+    { t: 'disc', mat: 'floor', r: 11.2, x: 0, z: 0, y: 0.0 },
+    { t: 'ring', mat: 'block', r0: 11.2, r1: 12.0, y: 0.03 },
+    { t: 'skirt', mat: 'rimrock', x: 0, z: 0, r: 12.0, y0: -0.70, y1: 0.03 },
+    { t: 'disc', mat: 'mosaic', r: 2.75, x: 0, z: 0, y: 0.014 },
+    { t: 'ring', mat: 'marble', r0: 2.75, r1: 3.02, y: 0.018 },
+
+    /* ===== 신전 (북쪽, 제단 성소) ===== */
+    { t: 'box', mat: 'block', x: 0, y: 0.14, z: -7.0, w: 9.8, h: 0.52, d: 4.8 },
+    { t: 'box', mat: 'marble', x: 0, y: 0.47, z: -7.0, w: 9.96, h: 0.14, d: 4.96 },
+    { t: 'step', mat: 'marble', x: 0, zPodium: -4.6, w: 6.6, run: 0.5, rise: 0.18, n: 3 },
+    /* 전면 회랑 기둥 6기 */
+    { t: 'column', mat: 'marble', x: -4.35, y: 0.54, z: -5.0, h: 3.62, r: 0.31, flutes: 20, collide: { hx: 0.36, hz: 0.36, top: 4.16, baseY: 0.54, label: 'col' } },
+    { t: 'column', mat: 'marble', x: -2.61, y: 0.54, z: -5.0, h: 3.62, r: 0.31, flutes: 20, collide: { hx: 0.36, hz: 0.36, top: 4.16, baseY: 0.54, label: 'col' } },
+    { t: 'column', mat: 'marble', x: -0.87, y: 0.54, z: -5.0, h: 3.62, r: 0.31, flutes: 20, collide: { hx: 0.36, hz: 0.36, top: 4.16, baseY: 0.54, label: 'col' } },
+    { t: 'column', mat: 'marble', x: 0.87, y: 0.54, z: -5.0, h: 3.62, r: 0.31, flutes: 20, collide: { hx: 0.36, hz: 0.36, top: 4.16, baseY: 0.54, label: 'col' } },
+    { t: 'column', mat: 'marble', x: 2.61, y: 0.54, z: -5.0, h: 3.62, r: 0.31, flutes: 20, collide: { hx: 0.36, hz: 0.36, top: 4.16, baseY: 0.54, label: 'col' } },
+    { t: 'column', mat: 'marble', x: 4.35, y: 0.54, z: -5.0, h: 3.62, r: 0.31, flutes: 20, collide: { hx: 0.36, hz: 0.36, top: 4.16, baseY: 0.54, label: 'col' } },
+    /* 벽체 */
+    { t: 'box', mat: 'block', x: -4.62, y: 2.48, z: -7.15, w: 0.36, h: 3.88, d: 4.5, collide: { hx: 0.18, hz: 2.25, top: 4.42, baseY: 0.54, label: 'wall' } },
+    { t: 'box', mat: 'block', x: 4.62, y: 2.48, z: -7.15, w: 0.36, h: 3.88, d: 4.5, collide: { hx: 0.18, hz: 2.25, top: 4.42, baseY: 0.54, label: 'wall' } },
+    { t: 'box', mat: 'block', x: 0, y: 2.48, z: -9.2, w: 9.6, h: 3.88, d: 0.4, collide: { hx: 4.8, hz: 0.2, top: 4.42, baseY: 0.54, label: 'wall' } },
+    /* 엔타블라처 · 박공 · 지붕 */
+    { t: 'entablature', mat: 'marble', x: 0, y: 4.16, z: -5.0, len: 10.3, depth: 1.08, axis: 'x', collide: { hx: 5.15, hz: 0.54, top: 4.86, baseY: 4.16, label: 'beam' } },
+    { t: 'entablature', mat: 'marble', x: -4.62, y: 4.16, z: -7.15, len: 4.5, depth: 0.62, axis: 'z' },
+    { t: 'entablature', mat: 'marble', x: 4.62, y: 4.16, z: -7.15, len: 4.5, depth: 0.62, axis: 'z' },
+    { t: 'entablature', mat: 'marble', x: 0, y: 4.16, z: -9.2, len: 9.6, depth: 0.62, axis: 'x' },
+    { t: 'pediment', mat: 'marble', x: 0, y: 4.86, z0: -4.78, thick: 0.34, halfW: 5.15, height: 1.42 },
+    { t: 'pediment', mat: 'marble', x: 0, y: 4.86, z0: -9.62, thick: 0.34, halfW: 5.15, height: 1.42 },
+    { t: 'roof', mat: 'marble', x: 0, yEave: 4.86, yRidge: 6.28, halfW: 5.35, z0: -9.62, z1: -4.44, thick: 0.20 },
+    /* 제단 탁자 */
+    { t: 'box', mat: 'block', x: 0, y: 0.94, z: -8.25, w: 2.3, h: 0.80, d: 0.92, collide: { hx: 1.25, hz: 0.54, top: 1.46, baseY: 0.54, label: 'altar' } },
+    { t: 'box', mat: 'marble', x: 0, y: 1.39, z: -8.25, w: 2.52, h: 0.10, d: 1.06 },
+    /* 수호 석상 대좌 2기 · 천마 대좌 · 흉상 대좌 */
+    { t: 'plinth', mat: 'marble', x: -4.55, z: -3.35, y: 0, w: 1.75, h: 1.0, d: 1.75, collide: { hx: 0.92, hz: 0.92, top: 1.0, label: 'plinth' } },
+    { t: 'plinth', mat: 'marble', x: 4.55, z: -3.35, y: 0, w: 1.75, h: 1.0, d: 1.75, collide: { hx: 0.92, hz: 0.92, top: 1.0, label: 'plinth' } },
+    { t: 'plinth', mat: 'marble', x: 5.3, z: 2.9, y: 0, w: 1.55, h: 0.95, d: 1.55, collide: { hx: 0.82, hz: 0.82, top: 0.95, label: 'plinth' } },
+    { t: 'plinth', mat: 'marble', x: -20.45, z: 0.35, y: 0, w: 0.74, h: 1.16, d: 0.74, collide: { hx: 0.41, hz: 0.41, top: 1.16, label: 'plinth' } },
+
+    /* ===== 동쪽 공중 회랑 ===== */
+    { t: 'column', mat: 'marble', x: 8.20, y: 0, z: -4.6, h: 3.62, r: 0.32, flutes: 20, collide: { hx: 0.40, hz: 0.40, top: 3.62, label: 'col' } },
+    { t: 'column', mat: 'marble', x: 8.20, y: 0, z: -2.3, h: 3.62, r: 0.32, flutes: 20, collide: { hx: 0.40, hz: 0.40, top: 3.62, label: 'col' } },
+    { t: 'column', mat: 'marble', x: 8.20, y: 0, z: 0, h: 3.62, r: 0.32, flutes: 20, collide: { hx: 0.40, hz: 0.40, top: 3.62, label: 'col' } },
+    { t: 'column', mat: 'marble', x: 8.20, y: 0, z: 2.3, h: 3.62, r: 0.32, flutes: 20, collide: { hx: 0.40, hz: 0.40, top: 3.62, label: 'col' } },
+    { t: 'column', mat: 'marble', x: 8.20, y: 0, z: 4.6, h: 3.62, r: 0.32, flutes: 20, collide: { hx: 0.40, hz: 0.40, top: 3.62, label: 'col' } },
+    { t: 'entablature', mat: 'marble', x: 8.20, y: 3.62, z: 0, len: 10.5, depth: 0.96, axis: 'z', collide: { hx: 0.48, hz: 5.25, top: 4.28, baseY: 3.62, label: 'beam' } },
+    { t: 'balustrade', mat: 'marble', x: 10.15, y: 0, z: 0, len: 8.6, axis: 'z', collide: { hx: 0.16, hz: 4.3, top: 0.96, label: 'rail' } },
+
+    /* ===== 서쪽 개선문 + 구름다리 ===== */
+    { t: 'arch', mat: 'block', trim: 'marble', x: -10.55, z: 0, y: 0, rotY: 1.5708, W: 4.2, H: 4.45, openW: 2.2, pierH: 2.95, thick: 0.95,
+      collide: [{ dx: 0, dz: 1.6, hx: 0.5, hz: 0.5, top: 4.6, label: 'arch' }, { dx: 0, dz: -1.6, hx: 0.5, hz: 0.5, top: 4.6, label: 'arch' }] },
+    { t: 'bridgeDeck', mat: 'cobble', x0: -15.85, x1: -10.95, halfW: 1.0, yOff: 0.004 },
+    { t: 'bridgeArch', mat: 'block', x: -13.35, z: 0, y: -0.14, halfLen: 2.5, thick: 1.72 },
+    { t: 'parapet', mat: 'block', cap: 'block', x0: -15.85, x1: -11.0, z: 0.97, thick: 0.20, h: 0.52,
+      collide: [{ x: -15.0, hx: 0.85, hz: 0.10, top: 1.05 }, { x: -13.35, hx: 0.85, hz: 0.10, top: 1.25 }, { x: -11.7, hx: 0.7, hz: 0.10, top: 1.05 }] },
+    { t: 'parapet', mat: 'block', cap: 'block', x0: -15.85, x1: -11.0, z: -0.97, thick: 0.20, h: 0.52,
+      collide: [{ x: -15.0, hx: 0.85, hz: 0.10, top: 1.05 }, { x: -13.35, hx: 0.85, hz: 0.10, top: 1.25 }, { x: -11.7, hx: 0.7, hz: 0.10, top: 1.05 }] },
+
+    /* ===== 공중 정원 (서쪽 이슬) ===== */
+    { t: 'disc', mat: 'grass', r: 4.35, x: -19.6, z: 0, y: -0.03 },
+    { t: 'skirt', mat: 'rimrock', x: -19.6, z: 0, r: 4.35, y0: -0.55, y1: -0.03 },
+    { t: 'disc', mat: 'cobble', r: 2.3, x: -18.35, z: 0, y: 0.0 },
+    { t: 'box', mat: 'cobble', x: -16.0, y: -0.02, z: 0, w: 0.75, h: 0.07, d: 1.9 },
+    { t: 'post', mat: 'marble', x: -16.55, z: 1.42, w: 0.3, h: 0.9, collide: { hx: 0.17, hz: 0.17, top: 0.9, label: 'post' } },
+    { t: 'post', mat: 'marble', x: -16.55, z: -1.42, w: 0.3, h: 0.9, collide: { hx: 0.17, hz: 0.17, top: 0.9, label: 'post' } },
+
+    /* 남쪽 광장 등주 2기 · 청동 호리병 대좌 2기 */
+    { t: 'post', mat: 'marble', x: -5.5, z: 9.3, w: 0.36, h: 1.1, collide: { hx: 0.2, hz: 0.2, top: 1.1, label: 'post' } },
+    { t: 'post', mat: 'marble', x: 5.5, z: 9.3, w: 0.36, h: 1.1, collide: { hx: 0.2, hz: 0.2, top: 1.1, label: 'post' } },
+    { t: 'plinth', mat: 'marble', x: -7.9, z: 6.9, y: 0, w: 0.8, h: 0.95, d: 0.8, collide: { hx: 0.45, hz: 0.45, top: 0.95, label: 'plinth' } },
+    { t: 'plinth', mat: 'marble', x: 7.9, z: 6.9, y: 0, w: 0.8, h: 0.95, d: 0.8, collide: { hx: 0.45, hz: 0.45, top: 0.95, label: 'plinth' } },
+
+    /* ===== 먼 하늘섬 유적 ===== */
+    { t: 'disc', mat: 'grass', r: 5.2, x: -27.5, z: -31, y: -1.2 },
+    { t: 'skirt', mat: 'rimrock', x: -27.5, z: -31, r: 5.2, y0: -1.5, y1: -1.2 },
+    { t: 'column', mat: 'marble', x: -29.1, y: -1.2, z: -32.6, h: 3.6, r: 0.34, flutes: 20, far: true },
+    { t: 'column', mat: 'marble', x: -27.5, y: -1.2, z: -32.6, h: 3.6, r: 0.34, flutes: 20, far: true },
+    { t: 'column', mat: 'marble', x: -25.9, y: -1.2, z: -32.6, h: 3.6, r: 0.34, flutes: 20, far: true },
+    { t: 'entablature', mat: 'marble', x: -27.5, y: 2.4, z: -32.6, len: 4.6, depth: 0.86, axis: 'x', far: true },
+    { t: 'disc', mat: 'grass', r: 4.0, x: 27, z: -21, y: -1.2 },
+    { t: 'skirt', mat: 'rimrock', x: 27, z: -21, r: 4.0, y0: -1.52, y1: -1.2 },
+    { t: 'disc', mat: 'grass', r: 5.2, x: 23, z: 23, y: -5.5 },
+    { t: 'skirt', mat: 'rimrock', x: 23, z: 23, r: 5.2, y0: -5.9, y1: -5.5 },
+    { t: 'disc', mat: 'grass', r: 3.8, x: -26, z: 23, y: -3.5 },
+    { t: 'skirt', mat: 'rimrock', x: -26, z: 23, r: 3.8, y0: -3.85, y1: -3.5 },
+    { t: 'disc', mat: 'grass', r: 4.6, x: 4, z: -34, y: -1.0 },
+    { t: 'skirt', mat: 'rimrock', x: 4, z: -34, r: 4.6, y0: -1.32, y1: -1.0 },
+    /* 남쪽 먼 하늘섬 2기 */
+    { t: 'disc', mat: 'grass', r: 4.2, x: 1, z: 35, y: 1.2 },
+    { t: 'skirt', mat: 'rimrock', x: 1, z: 35, r: 4.2, y0: 0.85, y1: 1.2 },
+    { t: 'disc', mat: 'grass', r: 3.4, x: -14, z: 30, y: 0.2 },
+    { t: 'skirt', mat: 'rimrock', x: -14, z: 30, r: 3.4, y0: -0.15, y1: 0.2 }
+  ],
+
+  /* ---------- GLB 배치 (모두 Poly Haven CC0 PBR 모델) ---------- */
   props: [
-    /* 대리석 광장 바닥 4×4 타일 (16장) */
-    { url: 'vendor/scene/floor_marble.glb', pos: [-6, 0.14, -6] }, { url: 'vendor/scene/floor_marble.glb', pos: [-2, 0.14, -6] }, { url: 'vendor/scene/floor_marble.glb', pos: [2, 0.14, -6] }, { url: 'vendor/scene/floor_marble.glb', pos: [6, 0.14, -6] },
-    { url: 'vendor/scene/floor_marble.glb', pos: [-6, 0.14, -2] }, { url: 'vendor/scene/floor_marble.glb', pos: [-2, 0.14, -2] }, { url: 'vendor/scene/floor_marble.glb', pos: [2, 0.14, -2] }, { url: 'vendor/scene/floor_marble.glb', pos: [6, 0.14, -2] },
-    { url: 'vendor/scene/floor_marble.glb', pos: [-6, 0.14, 2] }, { url: 'vendor/scene/floor_marble.glb', pos: [-2, 0.14, 2] }, { url: 'vendor/scene/floor_marble.glb', pos: [2, 0.14, 2] }, { url: 'vendor/scene/floor_marble.glb', pos: [6, 0.14, 2] },
-    { url: 'vendor/scene/floor_marble.glb', pos: [-6, 0.14, 6] }, { url: 'vendor/scene/floor_marble.glb', pos: [-2, 0.14, 6] }, { url: 'vendor/scene/floor_marble.glb', pos: [2, 0.14, 6] }, { url: 'vendor/scene/floor_marble.glb', pos: [6, 0.14, 6] },
-    /* 공중 정원 대리석 길 (2장) */
-    { url: 'vendor/scene/floor_marble.glb', pos: [-17.4, 0.14, 0] },
+    /* 수호 석상 쌍둥이 (동쪽) */
+    { url: 'vendor/scene/gothic_statue.glb', pos: [4.55, 1.0, -2.88], scale: 1.15, rotY: 0, collider: { hx: 0.72, hz: 0.72, top: 3.0, baseY: 1.0, label: 'statue' } },
+    /* 제단 위 제기 (청동 성배 · 청동 호리병) */
+    { url: 'vendor/scene/brass_goblets.glb', pos: [0.72, 1.44, -8.25], scale: 1.5, rotY: 0.4 },
+    { url: 'vendor/scene/brass_vase_02.glb', pos: [-0.66, 1.44, -8.25], scale: 1.35, rotY: 0.9 },
+    /* 신전 기단 위 청동 호리병 2기 */
+    { url: 'vendor/scene/brass_vase_02.glb', pos: [-3.95, 0.54, -6.2], scale: 1.5, rotY: 0.2, collider: { hx: 0.2, hz: 0.2, top: 1.36, baseY: 0.54, label: 'vase' } },
+    { url: 'vendor/scene/brass_vase_02.glb', pos: [3.95, 0.54, -6.2], scale: 1.5, rotY: 1.2, collider: { hx: 0.2, hz: 0.2, top: 1.36, baseY: 0.54, label: 'vase' } },
+    /* 회랑 · 신전 처마에 사슬로 매단 청동 유등 */
+    { url: 'vendor/scene/brass_diya_lantern.glb', pos: [8.20, 2.78, -3.45], scale: 2.2 },
+    { url: 'vendor/scene/brass_diya_lantern.glb', pos: [8.20, 2.78, -1.15], scale: 2.2 },
+    { url: 'vendor/scene/brass_diya_lantern.glb', pos: [8.20, 2.78, 1.15], scale: 2.2 },
+    { url: 'vendor/scene/brass_diya_lantern.glb', pos: [8.20, 2.78, 3.45], scale: 2.2 },
+    { url: 'vendor/scene/brass_diya_lantern.glb', pos: [-1.74, 3.17, -5.0], scale: 2.6 },
+    { url: 'vendor/scene/brass_diya_lantern.glb', pos: [1.74, 3.17, -5.0], scale: 2.6 },
+    /* 구름다리 · 정원 입구 · 남쪽 광장 나무 등 */
+    { url: 'vendor/scene/wooden_lantern_01.glb', pos: [-15.4, 0.595, 0.97], scale: 1.55, rotY: 0.25 },
+    { url: 'vendor/scene/wooden_lantern_01.glb', pos: [-15.4, 0.595, -0.97], scale: 1.55, rotY: -0.25 },
+    { url: 'vendor/scene/wooden_lantern_01.glb', pos: [-16.55, 0.985, 1.42], scale: 1.55, rotY: 0.15 },
+    { url: 'vendor/scene/wooden_lantern_01.glb', pos: [-16.55, 0.985, -1.42], scale: 1.55, rotY: -0.15 },
+    { url: 'vendor/scene/wooden_lantern_01.glb', pos: [-5.5, 1.13, 9.3], scale: 1.6, rotY: 0.2 },
+    { url: 'vendor/scene/wooden_lantern_01.glb', pos: [5.5, 1.13, 9.3], scale: 1.6, rotY: -0.2 },
+    /* 남쪽 광장 대좌 위 청동 호리병 2기 */
+    { url: 'vendor/scene/brass_vase_02.glb', pos: [-7.9, 0.95, 6.9], scale: 1.8, rotY: 0.5, collider: { hx: 0.5, hz: 0.5, top: 1.9, baseY: 0, label: 'vase' } },
+    { url: 'vendor/scene/brass_vase_02.glb', pos: [7.9, 0.95, 6.9], scale: 1.8, rotY: 1.3, collider: { hx: 0.5, hz: 0.5, top: 1.9, baseY: 0, label: 'vase' } },
+    /* 공중 정원 도자기 */
+    { url: 'vendor/scene/antique_ceramic_vase_01.glb', pos: [-17.25, -0.02, 1.8], scale: 1.6, rotY: 0.5, collider: { hx: 0.22, hz: 0.22, top: 0.7, label: 'vase' } },
+    { url: 'vendor/scene/antique_ceramic_vase_01.glb', pos: [-21.6, -0.02, -1.35], scale: 1.6, rotY: 1.4, collider: { hx: 0.22, hz: 0.22, top: 0.7, label: 'vase' } },
 
-    /* 기단 벽 (광장 4면) — 지면 틈을 가리는 1.45m 대리석 단 */
-    { url: 'vendor/scene/temple_podium.glb', pos: [-6, -1.31, -8.5], scale: [1, 1.42, 1] }, { url: 'vendor/scene/temple_podium.glb', pos: [-2, -1.31, -8.5], scale: [1, 1.42, 1] }, { url: 'vendor/scene/temple_podium.glb', pos: [2, -1.31, -8.5], scale: [1, 1.42, 1] }, { url: 'vendor/scene/temple_podium.glb', pos: [6, -1.31, -8.5], scale: [1, 1.42, 1] },
-    { url: 'vendor/scene/temple_podium.glb', pos: [-6, -1.31, 8.5], scale: [1, 1.42, 1], rotY: 3.14159 }, { url: 'vendor/scene/temple_podium.glb', pos: [-2, -1.31, 8.5], scale: [1, 1.42, 1], rotY: 3.14159 }, { url: 'vendor/scene/temple_podium.glb', pos: [2, -1.31, 8.5], scale: [1, 1.42, 1], rotY: 3.14159 }, { url: 'vendor/scene/temple_podium.glb', pos: [6, -1.31, 8.5], scale: [1, 1.42, 1], rotY: 3.14159 },
-    { url: 'vendor/scene/temple_podium.glb', pos: [8.5, -1.31, -6], scale: [1, 1.42, 1], rotY: 1.5708 }, { url: 'vendor/scene/temple_podium.glb', pos: [8.5, -1.31, -2], scale: [1, 1.42, 1], rotY: 1.5708 }, { url: 'vendor/scene/temple_podium.glb', pos: [8.5, -1.31, 2], scale: [1, 1.42, 1], rotY: 1.5708 }, { url: 'vendor/scene/temple_podium.glb', pos: [8.5, -1.31, 6], scale: [1, 1.42, 1], rotY: 1.5708 },
-    { url: 'vendor/scene/temple_podium.glb', pos: [-8.5, -1.31, -6], scale: [1, 1.42, 1], rotY: -1.5708 }, { url: 'vendor/scene/temple_podium.glb', pos: [-8.5, -1.31, -2], scale: [1, 1.42, 1], rotY: -1.5708 }, { url: 'vendor/scene/temple_podium.glb', pos: [-8.5, -1.31, 2], scale: [1, 1.42, 1], rotY: -1.5708 }, { url: 'vendor/scene/temple_podium.glb', pos: [-8.5, -1.31, 6], scale: [1, 1.42, 1], rotY: -1.5708 },
-    /* 정원 길 기단 (동쪽 단일 대리석 발판) */
-    { url: 'vendor/scene/temple_podium.glb', pos: [-17.4, -0.86, -2.5], scale: [1, 1.0, 1], rotY: 3.14159 },
-    { url: 'vendor/scene/temple_podium.glb', pos: [-17.4, -0.86, 2.5], scale: [1, 1.0, 1] },
-    { url: 'vendor/scene/temple_podium.glb', pos: [-19.9, -0.86, 0], scale: [1, 1.0, 1], rotY: 1.5708 },
+    /* ===== 공중 정원 식생 (Poly Haven PBR 식물 GLB) ===== */
+    { url: 'vendor/scene/fern_02.glb', pos: [-17.6, -0.02, -2.5], scale: 1.55, rotY: 0.3 },
+    { url: 'vendor/scene/fern_02.glb', pos: [-21.3, -0.02, 2.3], scale: 1.6, rotY: 2.0 },
+    { url: 'vendor/scene/fern_02.glb', pos: [-21.9, -0.02, -1.7], scale: 1.45, rotY: 0.8 },
+    { url: 'vendor/scene/fern_02.glb', pos: [-17.5, -0.02, 2.6], scale: 1.4, rotY: 2.9 },
+    { url: 'vendor/scene/fern_02.glb', pos: [-19.4, -0.02, 2.8], scale: 1.35, rotY: 1.4 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-16.9, -0.02, -2.7], scale: 3.0, rotY: 0.2 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-18.7, -0.02, -3.6], scale: 3.1, rotY: 1.1 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-20.8, -0.02, -2.8], scale: 3.0, rotY: 2.0 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-22.8, -0.02, 1.4], scale: 3.0, rotY: 0.7 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-21.4, -0.02, 3.2], scale: 2.9, rotY: 1.6 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-18.8, -0.02, 3.6], scale: 3.0, rotY: 2.9 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-17.2, -0.02, 3.0], scale: 2.9, rotY: 0.5 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-16.8, -0.02, 1.6], scale: 2.8, rotY: 1.8 },
+    /* 먼 하늘섬 식생 */
+    { url: 'vendor/scene/shrub_03.glb', pos: [4.3, -1.0, -33.0], scale: 4.0, rotY: 1.0 },
 
-    /* 신전 (본당) */
-    { url: 'vendor/scene/temple.glb', pos: [0, 0.15, -4.2], rotY: 0, collider: { hx: 3.05, hz: 2.05, top: 4.6 }, label: 'temple' },
+    /* ===== 새로 들인 Poly Haven 꽃·화분 식생 ===== */
+    { url: 'vendor/scene/periwinkle_plant.glb', pos: [-20.6, -0.02, -2.4], scale: 1.5, rotY: 0.4 },
+    { url: 'vendor/scene/periwinkle_plant.glb', pos: [-17.6, -0.02, -1.7], scale: 1.45, rotY: 1.8 },
+    { url: 'vendor/scene/flower_gazania.glb', pos: [-21.6, -0.02, 0.4], scale: 1.6, rotY: 0.9 },
+    { url: 'vendor/scene/flower_gazania.glb', pos: [-18.2, -0.02, 2.2], scale: 1.5, rotY: 2.2 },
+    { url: 'vendor/scene/flower_empodium.glb', pos: [-19.5, -0.02, 3.2], scale: 1.5, rotY: 0.6 },
+    { url: 'vendor/scene/flower_empodium.glb', pos: [-22.3, -0.02, -1.1], scale: 1.5, rotY: 1.9 },
+    { url: 'vendor/scene/calathea_orbifolia_01.glb', pos: [-22.0, -0.02, 1.6], scale: 1.15, rotY: 0.5 },
+    { url: 'vendor/scene/calathea_orbifolia_01.glb', pos: [-17.4, -0.02, -3.0], scale: 1.1, rotY: 2.3 },
+    /* 광장·신전 화분 (테라코타 화분 + 흰 화분) */
+    { url: 'vendor/scene/potted_plant_02.glb', pos: [-5.6, 0, 6.4], scale: 1.35, rotY: 0.4, collider: { hx: 0.34, hz: 0.34, top: 1.1, baseY: 0, label: 'pot' } },
+    { url: 'vendor/scene/potted_plant_02.glb', pos: [5.6, 0, 6.4], scale: 1.35, rotY: 2.1, collider: { hx: 0.34, hz: 0.34, top: 1.1, baseY: 0, label: 'pot' } },
+    { url: 'vendor/scene/potted_plant_04.glb', pos: [-3.75, 0.54, -5.7], scale: 2.6, rotY: 0.2, collider: { hx: 0.22, hz: 0.22, top: 1.25, baseY: 0.54, label: 'pot' } },
+    { url: 'vendor/scene/potted_plant_04.glb', pos: [3.75, 0.54, -5.7], scale: 2.6, rotY: 1.1, collider: { hx: 0.22, hz: 0.22, top: 1.25, baseY: 0.54, label: 'pot' } },
+    { url: 'vendor/scene/potted_plant_04.glb', pos: [8.85, 0, 5.15], scale: 2.8, rotY: 0.5 },
+    { url: 'vendor/scene/potted_plant_04.glb', pos: [8.85, 0, -5.15], scale: 2.8, rotY: 1.7 },
+    /* 먼 하늘섬 식생 */
+    { url: 'vendor/scene/shrub_03.glb', pos: [26.6, -1.2, -20.2], scale: 5.0, rotY: 1.0 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [27.8, -1.2, -21.9], scale: 4.5, rotY: 0.4 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [-25.4, -3.5, 22.2], scale: 5.5, rotY: 2.2 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [22.2, -5.5, 21.8], scale: 5.5, rotY: 0.6 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [4.3, -1.0, -33.0], scale: 5.0, rotY: 1.0 },
 
-    /* 회랑 기둥 + 들보 (북 · 동 · 서) */
-    { url: 'vendor/scene/column_marble.glb', pos: [-6, 0.15, -7.0], collider: { hx: 0.5, hz: 0.5, top: 5.2 }, label: 'col' },
-    { url: 'vendor/scene/column_marble.glb', pos: [-2, 0.15, -7.0], collider: { hx: 0.5, hz: 0.5, top: 5.2 }, label: 'col' },
-    { url: 'vendor/scene/column_marble.glb', pos: [2, 0.15, -7.0], collider: { hx: 0.5, hz: 0.5, top: 5.2 }, label: 'col' },
-    { url: 'vendor/scene/column_marble.glb', pos: [6, 0.15, -7.0], collider: { hx: 0.5, hz: 0.5, top: 5.2 }, label: 'col' },
-    { url: 'vendor/scene/temple_beam.glb', pos: [-4, 0.15, -7.0] }, { url: 'vendor/scene/temple_beam.glb', pos: [0, 0.15, -7.0] }, { url: 'vendor/scene/temple_beam.glb', pos: [4, 0.15, -7.0] },
-
-    { url: 'vendor/scene/column_marble.glb', pos: [7.0, 0.15, -5.4], collider: { hx: 0.5, hz: 0.5, top: 5.2 }, label: 'col' },
-    { url: 'vendor/scene/column_marble.glb', pos: [7.0, 0.15, -1.8], collider: { hx: 0.5, hz: 0.5, top: 5.2 }, label: 'col' },
-    { url: 'vendor/scene/column_marble.glb', pos: [7.0, 0.15, 1.8], collider: { hx: 0.5, hz: 0.5, top: 5.2 }, label: 'col' },
-    { url: 'vendor/scene/column_marble.glb', pos: [7.0, 0.15, 5.4], collider: { hx: 0.5, hz: 0.5, top: 5.2 }, label: 'col' },
-    { url: 'vendor/scene/temple_beam.glb', pos: [7.0, 0.15, -3.6], rotY: 1.5708 }, { url: 'vendor/scene/temple_beam.glb', pos: [7.0, 0.15, 0], rotY: 1.5708 }, { url: 'vendor/scene/temple_beam.glb', pos: [7.0, 0.15, 3.6], rotY: 1.5708 },
-
-    { url: 'vendor/scene/column_marble.glb', pos: [-7.0, 0.15, -5.4], collider: { hx: 0.5, hz: 0.5, top: 5.2 }, label: 'col' },
-    { url: 'vendor/scene/column_marble.glb', pos: [-7.0, 0.15, 5.4], collider: { hx: 0.5, hz: 0.5, top: 5.2 }, label: 'col' },
-
-    /* 서쪽 진입 하늘 아치 */
-    { url: 'vendor/scene/sky_arch.glb', pos: [-7.2, 0.15, 0], rotY: 1.5708, scale: [1.7, 1.7, 1.7],
-      colliders: [{ dx: 0, dz: 1.42, hx: 0.42, hz: 0.42, top: 4.4 }, { dx: 0, dz: -1.42, hx: 0.42, hz: 0.42, top: 4.4 }], label: 'arch' },
-
-    /* 청동 화로 4기 (Flicker 클립) */
-    { url: 'vendor/scene/brazier.glb', pos: [-2.4, 0.15, -1.35], collider: { hx: 0.45, hz: 0.45, top: 1.2 }, label: 'brazier', anim: 'Flicker', flame: true },
-    { url: 'vendor/scene/brazier.glb', pos: [2.4, 0.15, -1.35], collider: { hx: 0.45, hz: 0.45, top: 1.2 }, label: 'brazier', anim: 'Flicker', flame: true },
-    { url: 'vendor/scene/brazier.glb', pos: [-6.2, 0.15, 1.6], collider: { hx: 0.45, hz: 0.45, top: 1.2 }, label: 'brazier', anim: 'Flicker', flame: true },
-    { url: 'vendor/scene/brazier.glb', pos: [-6.2, 0.15, -1.6], collider: { hx: 0.45, hz: 0.45, top: 1.2 }, label: 'brazier', anim: 'Flicker', flame: true },
-
-    /* 월계 깃발 2기 (Wave 클립) */
-    { url: 'vendor/scene/banner.glb', pos: [-4.35, 0.15, -1.65], rotY: 0, collider: { hx: 0.42, hz: 0.3, top: 3.5 }, label: 'banner', anim: 'Wave' },
-    { url: 'vendor/scene/banner.glb', pos: [4.35, 0.15, -1.65], rotY: 0, collider: { hx: 0.42, hz: 0.3, top: 3.5 }, label: 'banner', anim: 'Wave' },
-
-    /* 부서진 기둥 · 암포라 · 석두상 */
-    { url: 'vendor/scene/broken_column.glb', pos: [5.9, 0.15, -1.15], rotY: 0.55, collider: { hx: 1.0, hz: 0.95, top: 2.2 }, label: 'broken' },
-    { url: 'vendor/scene/amphora.glb', pos: [-3.75, 0.15, -1.5], rotY: 0.4, collider: { hx: 0.32, hz: 0.32, top: 1.15 }, label: 'amphora' },
-    { url: 'vendor/scene/amphora.glb', pos: [3.75, 0.15, -1.5], rotY: 1.2, collider: { hx: 0.32, hz: 0.32, top: 1.15 }, label: 'amphora' }
+    /* ===== 하늘섬 절벽 하부 (Poly Haven cliff/mountain GLB, 100% PBR 텍스처) ===== */
+    { url: 'vendor/scene/mountainside.glb', pos: [0, -0.62, -0.3], rotX: 3.14159, rotY: 0, scale: [1.9, 1.05, 1.9] },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-8.2, -1.3, -6.4], rotX: 2.9, rotY: 0.9, scale: 2.0 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [8.2, -1.3, -6.4], rotX: 3.1, rotY: -0.9, scale: 2.0 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [0, -1.2, -9.4], rotX: 3.0, rotY: 0.0, scale: 2.1 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [9.0, -1.4, 3.6], rotX: 2.8, rotY: -1.9, scale: 1.9 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-9.0, -1.4, 3.6], rotX: 3.0, rotY: 1.9, scale: 1.9 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [0, -1.4, 9.4], rotX: 2.9, rotY: 3.1, scale: 2.0 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [5.0, -2.6, 2.4], rotX: 2.95, rotY: -0.6, scale: 2.2 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-4.8, -2.8, -2.0], rotX: 2.85, rotY: 2.6, scale: 2.2 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-19.6, -1.0, -0.4], rotX: 2.95, rotY: 1.2, scale: 1.7 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-21.3, -0.6, 1.7], rotX: 2.9, rotY: 0.6, scale: 1.5 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-18.0, -0.7, -1.9], rotX: 2.8, rotY: 1.0, scale: 1.35 },
+    /* 먼 하늘섬 절벽 */
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-27.5, -4.4, -31], rotX: 3.0, rotY: 0.6, scale: 2.4 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-25.8, -2.2, -29.2], rotX: 2.9, rotY: 0.2, scale: 2.0 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [27, -3.8, -21], rotX: 3.0, rotY: 2.3, scale: 2.2 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [23, -7.6, 23], rotX: 2.9, rotY: 1.1, scale: 2.4 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [24.4, -6.8, 24.6], rotX: 3.0, rotY: 2.8, scale: 1.8 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-26, -5.2, 23], rotX: 3.0, rotY: 1.7, scale: 2.0 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [4, -3.2, -34], rotX: 3.0, rotY: 3.0, scale: 2.3 },
+    /* 남쪽 먼 하늘섬 절벽 · 식생 */
+    { url: 'vendor/scene/rock_face_01.glb', pos: [1, -1.8, 35], rotX: 3.0, rotY: 2.2, scale: 2.1 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-14, -2.0, 30], rotX: 2.9, rotY: 0.8, scale: 1.9 },
+    { url: 'vendor/scene/shrub_03.glb', pos: [1.5, 1.2, 34.6], scale: 5.0, rotY: 0.7 },
+    /* 허공에 떠 있는 작은 바위 */
+    { url: 'vendor/scene/rock_face_02.glb', pos: [13, -4.4, -15], rotX: 0.7, rotY: 1.4, scale: 1.5 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-14.5, -5.2, 11.5], rotX: 2.2, rotY: 0.4, scale: 1.3 }
   ],
 
   /* ---------- 클릭형 유물 5점 (Raycaster → 슬라이드 드로어) ---------- */
   artifacts: [
     {
-      id: 'sundial', no: '[01]', kick: '[성물 · 천문]', title: '[태양 원반]', sub: '[SOLARIUM · 해시계]',
-      glb: 'vendor/scene/sundial.glb', pos: [0, 0.15, 1.5], rotY: 0.0,
-      hit: { y: 1.05, r: 1.15 }, collider: { hx: 0.5, hz: 0.5, top: 1.75 }, label: 'artifact:sundial',
-      accent: '#d99a2b',
-      lore: '[정오의 그림자가 가장 짧아지는 순간, 이 원반은 하늘섬 전체에 빛을 내려보낸다고 전해집니다. 눈금은 구름 바다 위의 태양 고도를 재도록 새겨져 있습니다.]',
-      facts: [['[위치]', '[신전 정면 중앙]'], ['[재질]', '[백대리석 · 청동]'], ['[기록]', '[그림자 12눈금]']]
+      id: 'altar', no: '[01]', kick: '[성물 · 화염]', title: '[꺼지지 않는 제단]', sub: '[ARA SOLIS · 태양 제단]',
+      glb: 'vendor/scene/stone_fire_pit.glb', pos: [0, 0.781, -6.85], rotY: 0.25, scale: 1.25, flame: { y: 0.92, s: 1.25 },
+      hit: { y: 1.35, r: 1.35 }, collider: { hx: 0.92, hz: 0.92, top: 1.34, baseY: 0.54, label: 'artifact:altar' },
+      accent: '#e08a2e',
+      lore: '[신전 중앙의 돌화로에는 하늘섬이 떠 있는 한 불이 꺼지지 않는다고 전해집니다. 순례자들은 이 불 앞에서 구름 바다 너머의 항로를 빌었습니다.]',
+      facts: [['[위치]', '[신전 중앙 제단 앞]'], ['[재질]', '[화강암 화로 · 청동 제기]'], ['[기록]', '[태양 고도 43° · 정오에 가장 밝음]']]
     },
     {
-      id: 'pool', no: '[02]', kick: '[성물 · 수경]', title: '[하늘 거울 연못]', sub: '[SPECULUM · 반사 연못]',
-      glb: 'vendor/scene/pool.glb', pos: [4.9, 0.12, 2.7], rotY: 0.0, anim: 'Ripple',
-      hit: { y: 0.35, r: 1.9 }, collider: { hx: 2.05, hz: 2.05, top: 0.25 }, label: 'artifact:pool',
-      accent: '#3f9bd6',
-      lore: '[바람이 잦아들면 연못은 발밑의 구름 바다를 그대로 비춥니다. 순례자들은 이 물에 비친 하늘을 보고 날씨를 점쳤습니다.]',
-      facts: [['[위치]', '[광장 동편]'], ['[수면]', '[잔물결 · 얕음]'], ['[기록]', '[맑은 날 구름이 비침]']]
+      id: 'door', no: '[02]', kick: '[성소 · 문]', title: '[성소의 문]', sub: '[PORTA SANCTI · 성소의 문]',
+      glb: 'vendor/scene/large_castle_door.glb', pos: [0, 0.575, -8.97], rotY: 0, scale: 1.15,
+      hit: { y: 2.3, r: 1.55 }, accent: '#8a5a2c',
+      lore: '[참나무 판자 두 짝이 반원 아치 안에 맞물린 큰 문입니다. 제단에 불이 오를 때만 열린다고 하며, 문틀의 철못은 구름다리를 건설한 대장장이의 표식입니다.]',
+      facts: [['[위치]', '[신전 북벽]'], ['[재질]', '[참나무 · 철못]'], ['[기록]', '[높이 3.5 m · 아치형]']]
     },
     {
-      id: 'statue', no: '[03]', kick: '[조각 · 기념]', title: '[경기자의 석상]', sub: '[ATHLETA · 경기자]',
-      glb: 'vendor/scene/statue_athlete.glb', pos: [-5.2, 1.01, 2.8], rotY: 0.9,
-      base: { glb: 'vendor/scene/plinth_square.glb', pos: [-5.2, 0.15, 2.8], rotY: 0.0 },
-      hit: { y: 1.1, r: 1.25 }, collider: { hx: 0.68, hz: 0.72, top: 3.2 }, label: 'artifact:statue',
-      accent: '#8a7f6a',
-      lore: '[매년 하늘섬에서 열린 등반 경기의 우승자를 기리기 위해 세워졌습니다. 오른쪽 어깨의 결손은 오래된 낙뢰 자국으로 남아 있습니다.]',
-      facts: [['[위치]', '[광장 서편]'], ['[높이]', '[2.1 m]'], ['[기록]', '[우승자 7대]']]
+      id: 'horse', no: '[03]', kick: '[조각 · 기념]', title: '[천마의 상]', sub: '[EQUUS ALATUS · 천마]',
+      glb: 'vendor/scene/horse_statue_01.glb', pos: [5.3, 0.95, 2.9], rotY: -2.15, scale: 8.2,
+      hit: { y: 1.85, r: 1.55 }, collider: { hx: 0.62, hz: 0.62, top: 2.75, baseY: 0.95, label: 'artifact:horse' },
+      accent: '#6f86a8',
+      lore: '[앞발을 치켜든 백대리석 말 조각입니다. 하늘섬의 창건자가 구름 바다를 가로질러 이곳에 처음 내렸다는 전설을 기려 광장 동편에 세웠습니다.]',
+      facts: [['[위치]', '[광장 동편 · 회랑 앞]'], ['[재질]', '[백대리석]'], ['[높이]', '[1.8 m · 대좌 포함 2.8 m]']]
     },
     {
-      id: 'bust', no: '[04]', kick: '[조각 · 왕실]', title: '[여왕의 흉상]', sub: '[REGINA · 여왕]',
-      glb: 'vendor/scene/bust_queen.glb', pos: [-18.6, 1.33, 0], rotY: 1.5708,
-      base: { glb: 'vendor/scene/pedestal_round.glb', pos: [-18.6, 0.15, 0], rotY: 0.0 },
-      hit: { y: 1.0, r: 1.15 }, collider: { hx: 0.56, hz: 0.56, top: 2.6 }, label: 'artifact:bust',
-      accent: '#b08ad6',
-      lore: '[공중 정원의 끝자락에 자리한 흉상입니다. 왕관 대신 두른 월계관은 하늘을 다스리지 않고 지켰다는 뜻을 담고 있습니다.]',
-      facts: [['[위치]', '[공중 정원]'], ['[높이]', '[1.2 m]'], ['[기록]', '[구름다리 건너편]']]
+      id: 'guardian', no: '[04]', kick: '[조각 · 수호]', title: '[수호자의 석상]', sub: '[CUSTOS · 문지기]',
+      glb: 'vendor/scene/gothic_statue.glb', pos: [-4.55, 1.0, -2.88], rotY: 0, scale: 1.15,
+      hitPos: [-4.55, 2.05, -3.3], hit: { y: 2.05, r: 1.35 }, collider: { hx: 0.72, hz: 0.72, top: 3.0, baseY: 1.0, label: 'artifact:guardian' },
+      accent: '#8a8266',
+      lore: '[신전 계단 좌우를 지키는 두 사제상 중 하나입니다. 오른손에 긴 지팡이를 쥐고 있으며, 빗물이 스민 자국이 세월의 깊이를 보여 줍니다.]',
+      facts: [['[위치]', '[신전 계단 서편 대좌]'], ['[재질]', '[청동 · 석조 대좌]'], ['[높이]', '[2.0 m · 대좌 포함 3.0 m]']]
     },
     {
-      id: 'guardian', no: '[05]', kick: '[조각 · 수문]', title: '[수호 석두상]', sub: '[CUSTOS · 문지기]',
-      glb: 'vendor/scene/stone_head.glb', pos: [-5.4, 0.15, -4.9], rotY: 0.62, decorative: true,
-      hit: { y: 1.4, r: 1.55 }, label: 'artifact:guardian',
-      accent: '#5f8f86',
-      lore: '[구름다리로 들어서는 길목을 지키는 돌의 얼굴입니다. 눈을 감고 있지만, 밤이 되면 안개 너머를 바라본다는 이야기가 전합니다.]',
-      facts: [['[위치]', '[서쪽 길목]'], ['[높이]', '[3.0 m]'], ['[기록]', '[이끼 낀 뿌리 자국]']]
+      id: 'bust', no: '[05]', kick: '[조각 · 흉상]', title: '[하늘의 흉상]', sub: '[REGINA CAELI · 하늘의 여왕]',
+      glb: 'vendor/scene/marble_bust_01.glb', pos: [-20.45, 1.16, 0.35], rotY: 1.15, scale: 2.0,
+      hit: { y: 1.72, r: 1.25 }, collider: { hx: 0.42, hz: 0.42, top: 2.3, label: 'artifact:bust' },
+      accent: '#9c86c9',
+      lore: '[구름다리 건너 공중 정원의 끝자락에 자리한 대리석 흉상입니다. 정원을 가꾼 여왕의 얼굴을 새겼다고 하며, 얼굴이 바람이 부는 쪽을 향하고 있습니다.]',
+      facts: [['[위치]', '[공중 정원 · 구름다리 건너편]'], ['[재질]', '[대리석]'], ['[높이]', '[1.0 m · 대좌 포함 2.2 m]']]
     }
   ],
 
@@ -185,22 +298,24 @@ window.WORLD_CONFIG = {
   vfx: {
     base: 'vendor/vfx/',
     glow: 'glow.png', spark: 'spark.png', smoke: 'smoke_atlas.png', flame: 'flame_atlas.png',
-    motes: { count: 120, box: { x: [-9, 9], y: [0.4, 5.2], z: [-8, 8] }, tex: 'glow', size: 0.085, opacity: 0.34, color: 0xfff2c8, additive: true, hdr: 1.0, twinkle: true },
-    sparkles: { count: 34, box: { x: [-10, 9], y: [0.7, 6.0], z: [-9, 8] }, tex: 'spark', size: 0.125, opacity: 0.5, color: 0xffffff, additive: true, hdr: 1.15, twinkle: true }
+    motes: { count: 110, box: { x: [-11, 11], y: [0.3, 6.2], z: [-11, 9] }, tex: 'glow', size: 0.075, opacity: 0.30, color: 0xfff0c4, additive: true, hdr: 1.0, twinkle: true },
+    sparkles: { count: 30, box: { x: [-12, 10], y: [0.6, 7.0], z: [-10, 9] }, tex: 'spark', size: 0.11, opacity: 0.45, color: 0xffffff, additive: true, hdr: 1.15, twinkle: true }
   },
 
   /* ---------- 카메라 ---------- */
   camera: {
-    fov: 42, yaw: 0.30, pitch: 0.205, dist: 7.0,
-    minDist: 2.6, maxDist: 12.0, minPitch: 0.07, maxPitch: 1.05,
-    springPull: 0.4, minClearance: 0.85, focusH: 1.5
+    fov: 42, yaw: 0.26, pitch: 0.185, dist: 7.4,
+    minDist: 2.6, maxDist: 12.5, minPitch: 0.06, maxPitch: 1.05,
+    springPull: 0.4, minClearance: 0.85, focusH: 1.42
   },
 
-  /* ---------- 주인공 ---------- */
+  /* ---------- 주인공: 자체 내장 클립 보유 리깅 여성 캐릭터 (anime-gamer-girl, CC0, 정면 +Z) ---------- */
   hero: {
-    url: 'vendor/models/hero.glb', scale: 0.9, start: [0, 5.6], startYaw: 3.14159,
-    radius: 0.34, walkSpeed: 2.0, runSpeed: 4.7, clickSpeed: 2.3, turnRate: 8.0,
-    faceGateDot: 0.9, jumpV: 4.6, gravity: 11.5
+    url: 'vendor/models/hero.glb', scale: 1.0, start: [0, 6.4], startYaw: 3.14159,
+    clipIdle: 'idle-a', clipWalk: 'walk', clipRun: 'jog',
+    walkSpeed: 1.35, runSpeed: 4.0, clickSpeed: 1.65,
+    walkNatural: 0.648, runNatural: 3.76,
+    radius: 0.30, turnRate: 10.0, faceGateDot: 0.92
   },
 
   /* ---------- UI 문구 (모두 [대괄호] 공양식) ---------- */
@@ -208,11 +323,12 @@ window.WORLD_CONFIG = {
     brandTitle: '[하늘섬 신전]',
     brandSub: '[SANCTUARIA CAELI · 02]',
     zoneMain: '[성역 광장]',
+    zoneTemple: '[제단 성소]',
     zoneBridge: '[구름다리]',
     zoneGarden: '[공중 정원]',
     found: '[발견 {n} / {total}]',
     loading: '[하늘섬으로 향하는 중…]',
-    loadingSub: '[구름 바다 위 대리석 신전을 펼치는 중]',
+    loadingSub: '[구름 바다 위 대리석 성역을 펼치는 중]',
     hint: '[WASD · 방향키] [이동]　[드래그] [시점]　[휠] [확대]　[바닥 클릭] [이동]　[유물 클릭] [열람]',
     hintMobile: '[바닥 탭] [이동]　[드래그] [시점]　[유물 탭] [열람]',
     drawerClose: '[닫기]',
@@ -221,6 +337,6 @@ window.WORLD_CONFIG = {
     drawerIndex: '[유물 {i} / {n}]',
     drawerFoundTag: '[기록 열람]',
     moveHint: '[그곳으로 이동합니다]',
-    foot: '[CC0 · Poly Haven HDRI · Grab3D · Carve · Kenney VFX]'
+    foot: '[CC0 · Poly Haven HDRI · PBR · Kenney VFX]'
   }
 };

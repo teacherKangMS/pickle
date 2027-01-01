@@ -1,13 +1,12 @@
 /* =====================================================================
-   world.engine.js — Track B 오픈맵 탐험 엔진 (three.js r159) · v3.0
-   02 부유 하늘섬 신전 (02-sky-island-sanctuary)
-   - WASD/방향키 + 바닥 클릭 이동, 마우스 드래그 궤도 카메라, 휠 줌
-   - 부유섬 경계 안전 클램프(추락 방지) + 모든 기둥/벽/제단/조각상 Box3 슬라이딩 충돌
-   - 카메라 스프링암 Raycaster(장애물 0.4m 앞 당김, camera.y >= terrain + 0.85)
-   - 실제 이동 속도 기반 Idle↔Walk↔Run 정규화 가중치(합 1.0) · 정면 게이트 dot>0.9
-   - 클릭형 유물 5점 Raycaster → 슬라이드 드로어
-   - Poly Haven CC0 HDRI(equirect) → grade → PMREM IBL, Grab3D/Carve CC0 GLB, Kenney CC0 VFX PNG
-   - 외부 요청 0 (vendor/ 로컬 파일만 사용)
+   world.engine.js — 02 부유 하늘섬 신전 (02-sky-island-sanctuary) · v4.0 실사 PBR
+   three.js r159 · 단일 파일 엔진 (런타임 외부 요청 0)
+   - Poly Haven CC0 HDRI(sunflowers_puresky) → PMREM IBL + 태양 방향 DirectionalLight(2048 PCFSoft)
+   - Poly Haven CC0 PBR 텍스처(diff/nor/ARM)로 지은 석조 성역(신전·회랑·개선문·구름다리·제단)
+   - Poly Haven CC0 PBR GLB(석상·천마·흉상·화로·문·절벽·식생·제기) 로컬 번들
+   - 자체 내장 Idle/Walk/Run 클립 리깅 캐릭터(hero.glb, 정면 +Z) · 속도 기반 가중치 정규화(합 1.0)
+   - Box3 슬라이딩 충돌 · 경계 클램프 · 카메라 스프링암 Raycaster(0.4m 앞 당김, 지면 +0.85m)
+   - Kenney CC0 VFX PNG · 유물 5곳 클릭 → 슬라이드 드로어(배경 유지)
    ===================================================================== */
 (function () {
   'use strict';
@@ -26,8 +25,7 @@
     try {
       var cv = doc.createElement('canvas');
       var gl = cv.getContext('webgl2', { failIfMajorPerformanceCaveat: false }) || cv.getContext('webgl', { failIfMajorPerformanceCaveat: false });
-      if (!gl) return false;
-      return true;
+      return !!gl;
     } catch (e) { return false; }
   }
   if (!webglOK()) { root.classList.add('no3d'); window.__world = { ready: false, error: 'no-webgl' }; return; }
@@ -52,6 +50,9 @@
   } catch (e) {}
   if (C.shadows !== false && !IS_SOFTWARE) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
 
+  var ctxLost = false;
+  canvas.addEventListener('webglcontextlost', function (e) { ctxLost = true; }, false);
+  canvas.addEventListener('webglcontextrestored', function () { ctxLost = false; }, false);
   var MAX_ANISO = 8;
   try { MAX_ANISO = renderer.capabilities.getMaxAnisotropy() || 8; } catch (e) {}
   function tuneTex(t) { if (t && t.isTexture) { t.anisotropy = MAX_ANISO; if (t.generateMipmaps) t.needsUpdate = true; } return t; }
@@ -59,7 +60,7 @@
   var scene = new THREE.Scene();
   if (C.background !== undefined) scene.background = new THREE.Color(C.background);
   if (C.fog) scene.fog = new THREE.FogExp2(C.fog.color, C.fog.density);
-  var camera = new THREE.PerspectiveCamera(C.fov || 42, window.innerWidth / window.innerHeight, 0.1, C.far || 700);
+  var camera = new THREE.PerspectiveCamera(C.fov || 42, window.innerWidth / window.innerHeight, 0.1, C.far || 640);
   camera.position.set(0, 3, 12);
 
   /* =====================================================================
@@ -134,10 +135,10 @@
   }
 
   /* =====================================================================
-     SKY — equirect HDRI grade → PMREM IBL → sun direction analysis
+     SKY — Poly Haven HDRI graded equirect → PMREM IBL · sun direction
      ===================================================================== */
   var skyInfo = { ready: false, sun: null };
-  var sunDirV = V3(0.35, 0.62, 0.5).normalize();
+  var sunDirV = V3(-0.42, 0.68, 0.60).normalize();
 
   function analyzeSun(img) {
     try {
@@ -150,8 +151,8 @@
         var r = d[i * 4] / 255, gg = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255;
         var l = 0.2126 * r + 0.7152 * gg + 0.0722 * b; lum[i] = l; if (l > maxL) maxL = l;
       }
-      var th = maxL * 0.86, sx = 0, sy = 0, sw = 0;
-      for (var y = 0; y < 128; y++) for (var x = 0; x < 256; x++) {
+      var th = maxL * 0.90, sx = 0, sy = 0, sw = 0;
+      for (var y = 0; y < 64; y++) for (var x = 0; x < 256; x++) {
         var ll = lum[y * 256 + x];
         if (ll >= th) { var w = ll - th + 1e-4; sx += x * w; sy += y * w; sw += w; }
       }
@@ -163,87 +164,22 @@
     } catch (e) { return null; }
   }
 
-  function gradeSky(img, grade, sunHint) {
-    if (!grade) return img;
-    try {
-      var W = 2048, H = 1024;
-      var c = doc.createElement('canvas'); c.width = W; c.height = H;
-      var g = c.getContext('2d'); g.drawImage(img, 0, 0, W, H);
-      var id = g.getImageData(0, 0, W, H), d = id.data;
-      var contrast = grade.contrast === undefined ? 1 : grade.contrast;
-      var sat = grade.saturation === undefined ? 1 : grade.saturation;
-      var expo = grade.exposure === undefined ? 1 : grade.exposure;
-      var gain = grade.gain || [1, 1, 1];
-      var bloom = grade.sunBloom || 0, bloomCol = grade.bloomColor || [1, 0.9, 0.75], bloomR = grade.bloomRadius || 0.12;
-      var sunU = sunHint ? sunHint.u : 0.57, sunV = sunHint ? sunHint.v : 0.26;
-      var coolShadow = grade.coolShadows || 0, warmHi = grade.warmHighlights || 0;
-      for (var y = 0; y < H; y++) {
-        var vImg = y / H;
-        for (var x = 0; x < W; x++) {
-          var px = (y * W + x) * 4;
-          var r = d[px] / 255, gg = d[px + 1] / 255, bb = d[px + 2] / 255;
-          r = (r - 0.5) * contrast + 0.5; gg = (gg - 0.5) * contrast + 0.5; bb = (bb - 0.5) * contrast + 0.5;
-          var l = 0.2126 * r + 0.7152 * gg + 0.0722 * bb;
-          r = l + (r - l) * sat; gg = l + (gg - l) * sat; bb = l + (bb - l) * sat;
-          r *= gain[0] * expo; gg *= gain[1] * expo; bb *= gain[2] * expo;
-          var hiW = Math.max(0, l - 0.55) * 1.6;
-          if (warmHi) { r += hiW * warmHi * 0.06; gg += hiW * warmHi * 0.03; bb -= hiW * warmHi * 0.02; }
-          if (coolShadow) { var shW = Math.max(0, 0.45 - l) * 1.4; bb += shW * coolShadow * 0.07; r -= shW * coolShadow * 0.01; }
-          if (bloom > 0) {
-            var dxn = (x / W - sunU); if (dxn > 0.5) dxn -= 1; if (dxn < -0.5) dxn += 1;
-            var dyn = (vImg - sunV) * 0.5;
-            var dd = Math.sqrt(dxn * dxn * 2.2 + dyn * dyn) / bloomR;
-            var bl = Math.exp(-dd * dd) * bloom;
-            r += bl * bloomCol[0] * 0.5; gg += bl * bloomCol[1] * 0.5; bb += bl * bloomCol[2] * 0.5;
-          }
-          // below the horizon: replace the HDRI mirror ground with an endless cloud-sea layer
-          if (vImg > 0.502) {
-            var hy = (vImg - 0.502) / 0.498;
-            var ca = smooth(0.0, 0.085, hy);
-            var wav = Math.sin(x * 0.021 + Math.sin(vImg * 46.0) * 1.7) * 0.016 + Math.sin(x * 0.0075 + 1.3) * 0.012 + Math.sin(vImg * 130.0 + x * 0.004) * 0.006;
-            var cr = lerp(0.945, 0.760, hy) + wav, cg = lerp(0.965, 0.845, hy) + wav, cb = lerp(1.000, 0.945, hy) + wav * 0.6;
-            r = lerp(r, cr, ca); gg = lerp(gg, cg, ca); bb = lerp(bb, cb, ca);
-          }
-          d[px] = clamp(r, 0, 1) * 255; d[px + 1] = clamp(gg, 0, 1) * 255; d[px + 2] = clamp(bb, 0, 1) * 255;
-        }
-      }
-      g.putImageData(id, 0, 0);
-      if (grade.horizonGlow) {
-        var hg = grade.horizonGlow;
-        var grad = g.createLinearGradient(0, H * (hg.v - 0.10), 0, H * (hg.v + 0.06));
-        grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(0.5, 'rgba(' + hg.rgb[0] + ',' + hg.rgb[1] + ',' + hg.rgb[2] + ',' + hg.alpha + ')');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        g.globalCompositeOperation = 'lighter';
-        g.fillStyle = grad; g.fillRect(0, 0, W, H);
-        g.globalCompositeOperation = 'source-over';
-      }
-      return c;
-    } catch (e) { return img; }
-  }
-
   var skyReady = (function () {
     var S = C.sky;
     return new Promise(function (res) {
       new THREE.TextureLoader().load(S.url, function (tex) {
         var img = tex.image;
         var sunHint = analyzeSun(img);
-        var graded = gradeSky(img, S.grade, sunHint);
-        var outTex;
-        if (graded !== img) {
-          outTex = new THREE.CanvasTexture(graded);
-          tex.dispose();
-        } else outTex = tex;
-        outTex.mapping = THREE.EquirectangularReflectionMapping;
-        outTex.colorSpace = THREE.SRGBColorSpace;
-        outTex.minFilter = THREE.LinearFilter; outTex.magFilter = THREE.LinearFilter;
-        tuneTex(outTex);
-        scene.background = outTex;
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+        tuneTex(tex);
+        scene.background = tex;
         scene.backgroundIntensity = S.backgroundIntensity === undefined ? 1 : S.backgroundIntensity;
         try {
           var pm = new THREE.PMREMGenerator(renderer);
           pm.compileEquirectangularShader();
-          var rt = pm.fromEquirectangular(outTex);
+          var rt = pm.fromEquirectangular(tex);
           rt.texture.name = 'PMREM_sky-island-sanctuary';
           scene.environment = rt.texture;
           pm.dispose();
@@ -265,18 +201,25 @@
   var amb = new THREE.AmbientLight(L.ambientColor, L.ambientIntensity);
   scene.add(amb);
   var sun = new THREE.DirectionalLight(L.sunColor, L.sunIntensity);
-  sun.position.copy(sunDirV).multiplyScalar(60);
-  sun.target.position.set(0, 0, 0);
+  sun.position.copy(sunDirV).multiplyScalar(70);
+  sun.target.position.set(0, 0, -1);
   scene.add(sun); scene.add(sun.target);
   if (renderer.shadowMap && renderer.shadowMap.enabled) {
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 20; sun.shadow.camera.far = 140;
-    sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24;
-    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+    sun.shadow.camera.near = 30; sun.shadow.camera.far = 150;
+    sun.shadow.camera.left = -28; sun.shadow.camera.right = 28; sun.shadow.camera.top = 28; sun.shadow.camera.bottom = -28;
+    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.045;
   }
   skyReady.then(function (ok) {
-    if (ok) { sun.position.copy(sunDirV).multiplyScalar(60); sun.target.position.set(0, 0, 0); }
+    if (ok) { sun.position.copy(sunDirV).multiplyScalar(70); sun.target.position.set(0, 0, -1); sun.target.updateMatrixWorld(); }
+  });
+  var pointLights = [];
+  (L.pointLights || []).forEach(function (pl) {
+    var p = new THREE.PointLight(pl.color, pl.intensity, pl.distance, pl.decay === undefined ? 2 : pl.decay);
+    p.position.set(pl.pos[0], pl.pos[1], pl.pos[2]);
+    scene.add(p);
+    pointLights.push({ light: p, base: pl.intensity, flicker: pl.flicker || 0, seed: pointLights.length * 1.7 });
   });
 
   /* =====================================================================
@@ -290,25 +233,24 @@
     });
     return glbCache[url];
   }
-  var colliders = [];       // {minx,maxx,minz,maxz,top,label}
+  var colliders = [];
   var proxyGroup = new THREE.Group(); proxyGroup.name = 'camera-proxies';
   scene.add(proxyGroup);
   var proxyMat = new THREE.MeshBasicMaterial({ visible: false });
   var mixers = [];
-  var animatedInstances = [];
+  var aoTex = null;
 
   function registerCollider(cx, cz, hx, hz, top, label, baseY) {
-    var c = { minx: cx - hx, maxx: cx + hx, minz: cz - hz, maxz: cz + hz, top: top, label: label || 'solid', baseY: baseY === undefined ? C.world.terraceY : baseY };
+    var c = { minx: cx - hx, maxx: cx + hx, minz: cz - hz, maxz: cz + hz, top: top, label: label || 'solid', baseY: baseY === undefined ? 0 : baseY, walk: (baseY === undefined ? 0 : baseY) < 1.8 };
     colliders.push(c);
-    // soft contact-AO blob under the solid (grounding in every renderer)
-    if (top > 0.5 && aoTex) {
-      var ao = new THREE.Mesh(new THREE.PlaneGeometry(hx * 3.2, hz * 3.2), new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false }));
+    if (top - c.baseY > 0.5 && aoTex) {
+      var ao = new THREE.Mesh(new THREE.PlaneGeometry(hx * 3.0, hz * 3.0), new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, opacity: 0.36, depthWrite: false, toneMapped: false }));
       ao.rotation.x = -Math.PI / 2;
       ao.position.set(cx, c.baseY + 0.022 + (colliders.length % 7) * 0.0012, cz);
       ao.renderOrder = 1;
       scene.add(ao);
     }
-    var bh = Math.max(0.2, c.top);
+    var bh = Math.max(0.2, c.top - c.baseY);
     var box = new THREE.Mesh(new THREE.BoxGeometry(hx * 2, bh, hz * 2), proxyMat);
     box.position.set(cx, c.baseY + bh * 0.5, cz);
     proxyGroup.add(box);
@@ -317,7 +259,10 @@
 
   function applyTransform(obj, def) {
     if (def.pos) obj.position.set(def.pos[0], def.pos[1], def.pos[2]);
+    obj.rotation.order = 'YXZ';
+    if (def.rotX !== undefined) obj.rotation.x = def.rotX;
     if (def.rotY !== undefined) obj.rotation.y = def.rotY;
+    if (def.rotZ !== undefined) obj.rotation.z = def.rotZ;
     if (def.scale !== undefined) {
       if (Array.isArray(def.scale)) obj.scale.set(def.scale[0], def.scale[1], def.scale[2]);
       else obj.scale.setScalar(def.scale);
@@ -335,7 +280,8 @@
             if (m.normalMap) tuneTex(m.normalMap);
             if (m.roughnessMap) tuneTex(m.roughnessMap);
             if (m.metalnessMap) tuneTex(m.metalnessMap);
-            if (m.envMapIntensity === undefined || m.envMapIntensity === 1) m.envMapIntensity = 0.82;
+            if (m.envMapIntensity === undefined || m.envMapIntensity === 1) m.envMapIntensity = 0.85;
+            if (m.metalness !== undefined && m.metalnessMap) m.metalness = 1.0;
             m.needsUpdate = true;
           });
         }
@@ -344,133 +290,445 @@
     });
   }
 
-  function coolFloor(rootObj) {
-    rootObj.traverse(function (o) {
-      if (o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.color && !o.geometry.userData.__cool) {
-        var col = o.geometry.attributes.color;
-        for (var i = 0; i < col.count; i++) {
-          var r = col.getX(i), g = col.getY(i), b = col.getZ(i);
-          var l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-          r = l + (r - l) * 0.30; g = l + (g - l) * 0.30; b = l + (b - l) * 0.30;
-          r = clamp(r * 0.90 + 0.045, 0, 1); g = clamp(g * 0.955 + 0.05, 0, 1); b = clamp(b * 1.02 + 0.06, 0, 1);
-          col.setXYZ(i, r, g, b);
-        }
-        col.needsUpdate = true;
-        o.geometry.userData.__cool = true;
-      }
-    });
-  }
-
-  function recolorVerts(rootObj, fn) {
-    rootObj.traverse(function (o) {
-      if (o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.color && !o.geometry.userData.__rec) {
-        var col = o.geometry.attributes.color;
-        for (var i = 0; i < col.count; i++) {
-          var c = fn(col.getX(i), col.getY(i), col.getZ(i));
-          col.setXYZ(i, clamp(c[0], 0, 1), clamp(c[1], 0, 1), clamp(c[2], 0, 1));
-        }
-        col.needsUpdate = true;
-        o.geometry.userData.__rec = true;
-      }
-    });
-  }
-
   function instantiate(gltf, def) {
     var obj = gltf.scene.clone(true);
     applyTransform(obj, def);
+    if (def.only && def.only.length) {
+      obj.traverse(function (o) { if (o.isMesh) o.visible = def.only.indexOf(o.name) >= 0; });
+    }
     prepScene(obj);
-    var u = def.url || '';
-    if (u.indexOf('floor_marble') >= 0) coolFloor(obj);
-    else if (u.indexOf('cloud_') >= 0) {
-      obj.traverse(function (o) {
-        if (o.isMesh && o.material) {
-          var ms = Array.isArray(o.material) ? o.material : [o.material];
-          ms.forEach(function (m) { if (m.emissive) { m.emissive.setHex(0x8fb3dd); m.emissiveIntensity = 0.16; } m.roughness = 0.95; m.envMapIntensity = 0.65; });
-        }
-      });
-    }
-    else if (u.indexOf('statue_athlete') >= 0) {
-      obj.traverse(function (o) {
-        if (o.isMesh && o.material && o.material.name === 'Metal' && o.geometry && o.geometry.attributes.color && !o.geometry.userData.__rec) {
-          var col = o.geometry.attributes.color;
-          for (var i = 0; i < col.count; i++) {
-            var l = 0.2126 * col.getX(i) + 0.7152 * col.getY(i) + 0.0722 * col.getZ(i);
-            col.setXYZ(i, clamp(l * 1.18 + 0.10, 0, 1), clamp(l * 0.92 + 0.07, 0, 1), clamp(l * 0.60 + 0.03, 0, 1));
-          }
-          col.needsUpdate = true; o.geometry.userData.__rec = true;
-          o.material.metalness = 0.35; o.material.roughness = 0.42;
-        }
-      });
-    }
-    else if (u.indexOf('stone_head') >= 0) {
-      recolorVerts(obj, function (r, g, b) {
-        var l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        var r2 = l + (r - l) * 0.22, g2 = l + (g - l) * 0.22, b2 = l + (b - l) * 0.22;
-        return [r2 * 0.99 + 0.09, g2 * 0.98 + 0.085, b2 * 0.94 + 0.075];
-      });
-    }
-    else if (u.indexOf('pool') >= 0) {
-      obj.traverse(function (o) {
-        if (o.isMesh && o.material && o.material.name === 'Water' && !o.material.userData.__water) {
-          o.material.color.setHex(0xbfe8ff);
-          o.material.emissive.setHex(0x2f7fb8); o.material.emissiveIntensity = 0.55;
-          o.material.roughness = 0.06; o.material.metalness = 0.05; o.material.envMapIntensity = 1.7;
-          o.material.userData.__water = true;
-        }
-      });
-    }
-    else if (u.indexOf('sky_arch') >= 0) {
-      recolorVerts(obj, function (r, g, b) {
-        var l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        return [l * 0.92 + 0.085, l * 0.94 + 0.09, l * 0.97 + 0.10];
-      });
-    }
-    else if (u.indexOf('temple') >= 0 || u.indexOf('column_marble') >= 0) {
-      obj.traverse(function (o) {
-        if (o.isMesh && o.material) {
-          var ms = Array.isArray(o.material) ? o.material : [o.material];
-          ms.forEach(function (m) { if (m.color && !m.userData.__tint) { m.color.setHex(0xe9dfca); m.userData.__tint = true; } });
-        }
-      });
-    }
     scene.add(obj);
-    if (def.anim && gltf.animations && gltf.animations.length) {
-      var clip = null;
-      for (var i = 0; i < gltf.animations.length; i++) if (gltf.animations[i].name === def.anim) clip = gltf.animations[i];
-      if (clip) {
-        var mx = new THREE.AnimationMixer(obj);
-        mx.clipAction(clip).play();
-        var rec = { mixer: mx, obj: obj, def: def };
-        mixers.push(mx); animatedInstances.push(rec);
-      }
+    if (def.collider) {
+      var c = def.collider;
+      registerCollider(def.pos[0], def.pos[2], c.hx, c.hz, c.top, c.label, c.baseY === undefined ? def.pos[1] : c.baseY);
     }
     return obj;
   }
 
-  var sceneryReady = (function () {
-    var W = C.world;
+  var propsReady = (function () {
     var list = [];
-    list.push(loadGLB(W.islandMain.url).then(function (g) { instantiate(g, W.islandMain); }));
-    list.push(loadGLB(W.islandGarden.url).then(function (g) { instantiate(g, W.islandGarden); }));
-    list.push(loadGLB(W.bridgeModel.url).then(function (g) { instantiate(g, W.bridgeModel); }));
-    W.far.forEach(function (d) { list.push(loadGLB(d.url).then(function (g) { instantiate(g, d); })); });
-    W.clouds.forEach(function (d) { list.push(loadGLB(d.url).then(function (g) { instantiate(g, d); })); });
-
-    // props (grouped by url for cloning)
     C.props.forEach(function (def) {
-      list.push(loadGLB(def.url).then(function (g) {
-        instantiate(g, def);
-        if (def.collider) {
-          var cx = def.pos[0], cz = def.pos[2];
-          registerCollider(cx, cz, def.collider.hx, def.collider.hz, def.collider.top, def.label, def.collider.baseY);
-        }
-        if (def.colliders) {
-          def.colliders.forEach(function (c) { registerCollider(def.pos[0] + (c.dx || 0), def.pos[2] + (c.dz || 0), c.hx, c.hz, c.top, def.label, c.baseY); });
-        }
-      }));
+      list.push(loadGLB(def.url).then(function (g) { instantiate(g, def); }));
     });
-    return Promise.all(list).then(function () { return true; }).catch(function (e) { console.warn('[world] scenery', e); return false; });
+    return Promise.all(list).then(function () { return true; }).catch(function (e) { console.warn('[world] props', e); return false; });
   })();
+
+  /* =====================================================================
+     ARCHITECTURE — Poly Haven PBR 텍스처(diff/nor/ARM)로 짓는 석조 성역
+     ===================================================================== */
+  var texLoader = new THREE.TextureLoader();
+  var M = {};      // material registry
+  var texReady = (function () {
+    var jobs = [];
+    Object.keys(C.mats).forEach(function (key) {
+      var d = C.mats[key];
+      var entry = M[key] = { tile: d.tile || 2.0 };
+      ['diff', 'nor', 'arm'].forEach(function (k) {
+        jobs.push(new Promise(function (res) {
+          texLoader.load(C.texBase + d[k], function (t) {
+            t.wrapS = t.wrapT = THREE.RepeatWrapping;
+            t.colorSpace = (k === 'diff') ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+            tuneTex(t);
+            entry[k] = t; res(true);
+          }, undefined, function () { res(false); });
+        }));
+      });
+    });
+    return Promise.all(jobs).then(function () {
+      Object.keys(C.mats).forEach(function (key) {
+        var d = C.mats[key], e = M[key];
+        var mat = new THREE.MeshStandardMaterial({
+          map: e.diff || null, normalMap: e.nor || null, roughnessMap: e.arm || null,
+          roughness: d.rough === undefined ? 1.0 : d.rough, metalness: 0.0,
+          color: d.tint || 0xffffff, envMapIntensity: d.env === undefined ? 0.8 : d.env
+        });
+        if (mat.normalMap) mat.normalScale.set(d.nScale || 1.0, d.nScale || 1.0);
+        if (e.diff) e.diff.repeat.set(1 / e.tile, 1 / e.tile);
+        if (e.nor) e.nor.repeat.set(1 / e.tile, 1 / e.tile);
+        if (e.arm) e.arm.repeat.set(1 / e.tile, 1 / e.tile);
+        mat.name = 'pbr:' + key;
+        M[key].material = mat;
+      });
+      return true;
+    });
+  })();
+
+  function matOf(key) { return M[key].material; }
+  function tileOf(key) { return M[key].tile; }
+
+  /* box with world-scale UVs (u,v in meters) */
+  function boxGeo(w, h, d, tile) {
+    var g = new THREE.BoxGeometry(w, h, d);
+    var uv = g.attributes.uv;
+    var dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+    for (var f = 0; f < 6; f++) for (var i = 0; i < 4; i++) {
+      var k = f * 4 + i;
+      uv.setXY(k, uv.getX(k) * dims[f][0] / tile, uv.getY(k) * dims[f][1] / tile);
+    }
+    return g;
+  }
+  function addBox(parent, matKey, w, h, d, x, y, z, rot) {
+    var m = new THREE.Mesh(boxGeo(w, h, d, tileOf(matKey)), matOf(matKey));
+    m.position.set(x, y, z);
+    if (rot) { m.rotation.order = 'YXZ'; m.rotation.x = rot[0] || 0; m.rotation.y = rot[1] || 0; m.rotation.z = rot[2] || 0; }
+    m.castShadow = true; m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+  function planarUV(g) {
+    var pos = g.attributes.position, uv = g.attributes.uv;
+    for (var i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i), pos.getZ(i));
+    return g;
+  }
+  function discMesh(matKey, r, x, y, z) {
+    var g = new THREE.CircleGeometry(r, 96);
+    g.rotateX(-Math.PI / 2);
+    planarUV(g);
+    var m = new THREE.Mesh(g, matOf(matKey));
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    scene.add(m);
+    return m;
+  }
+  function ringMesh(matKey, r0, r1, x, y, z) {
+    var g = new THREE.RingGeometry(r0, r1, 128, 1);
+    g.rotateX(-Math.PI / 2);
+    planarUV(g);
+    var m = new THREE.Mesh(g, matOf(matKey));
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    scene.add(m);
+    return m;
+  }
+  function skirtMesh(matKey, r, x, y0, y1, z) {
+    var h = y1 - y0;
+    var g = new THREE.CylinderGeometry(r, r * 0.985, h, 96, 1, true);
+    var uv = g.attributes.uv;
+    var ru = Math.round(2 * Math.PI * r / tileOf(matKey));
+    for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * ru, uv.getY(i) * h / tileOf(matKey));
+    var m = new THREE.Mesh(g, matOf(matKey));
+    m.position.set(x, (y0 + y1) * 0.5, z);
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+    return m;
+  }
+
+  /* Classical fluted column (base + shaft with entasis + echinus + abacus) */
+  function latheMesh(matKey, pts, segs, circRefR, vScale) {
+    var g = new THREE.LatheGeometry(pts, segs);
+    var uv = g.attributes.uv;
+    var ru = Math.max(1, Math.round(2 * Math.PI * circRefR / tileOf(matKey)));
+    for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * ru, uv.getY(i) * vScale);
+    var m = new THREE.Mesh(g, matOf(matKey));
+    m.castShadow = true; m.receiveShadow = true;
+    return m;
+  }
+  function makeColumn(mmKey, h, r, flutes, far) {
+    var grp = new THREE.Group();
+    var tile = tileOf(mmKey);
+    var plinthH = 0.13;
+    addBox(grp, mmKey, r * 2.55, plinthH, r * 2.55, 0, plinthH * 0.5, 0);
+    var basePts = [new THREE.Vector2(r * 1.24, plinthH), new THREE.Vector2(r * 1.27, plinthH + 0.05), new THREE.Vector2(r * 1.10, plinthH + 0.11), new THREE.Vector2(r * 1.06, plinthH + 0.16)];
+    grp.add(latheMesh(mmKey, basePts, 28, r * 1.2, (plinthH + 0.16) / tile));
+    var baseH = plinthH + 0.16;
+    var capH = 0.40;
+    var shaftH = h - baseH - capH;
+    // shaft with entasis + fluting
+    var nPts = 15, pts = [];
+    for (var i = 0; i <= nPts; i++) {
+      var t = i / nPts;
+      var rr = r * (1.0 - 0.11 * Math.pow(t, 1.7));
+      pts.push(new THREE.Vector2(rr, t * shaftH));
+    }
+    var sg = new THREE.LatheGeometry(pts, 56);
+    if (flutes) {
+      var pos = sg.attributes.position;
+      for (var vi = 0; vi < pos.count; vi++) {
+        var px = pos.getX(vi), pz = pos.getZ(vi), py = pos.getY(vi);
+        var ang = Math.atan2(px, pz);
+        var rrNow = Math.sqrt(px * px + pz * pz);
+        if (rrNow < 1e-4) continue;
+        var f = Math.pow(0.5 + 0.5 * Math.cos(flutes * ang), 1.4);
+        var mult = 1 - 0.055 * f;
+        pos.setX(vi, px * mult); pos.setZ(vi, pz * mult);
+      }
+      sg.computeVertexNormals();
+    }
+    var uvs = sg.attributes.uv;
+    var ru = Math.max(1, Math.round(2 * Math.PI * r / tile));
+    for (var ui = 0; ui < uvs.count; ui++) uvs.setXY(ui, uvs.getX(ui) * ru, uvs.getY(ui) * shaftH / tile);
+    var shaft = new THREE.Mesh(sg, matOf(mmKey));
+    shaft.position.y = baseH; shaft.castShadow = true; shaft.receiveShadow = true;
+    grp.add(shaft);
+    // necking + echinus + abacus
+    var capY = baseH + shaftH;
+    var ech = [new THREE.Vector2(r * 0.88, 0), new THREE.Vector2(r * 0.90, 0.05), new THREE.Vector2(r * 0.96, 0.08), new THREE.Vector2(r * 1.06, 0.17), new THREE.Vector2(r * 1.24, 0.26), new THREE.Vector2(r * 1.26, 0.30)];
+    var echM = latheMesh(mmKey, ech, 28, r, 0.30 / tile); echM.position.y = capY; grp.add(echM);
+    addBox(grp, mmKey, r * 2.85, 0.12, r * 2.85, 0, capY + 0.34, 0);
+    return grp;
+  }
+
+  function makeEntablature(mmKey, len, depth, axis) {
+    var grp = new THREE.Group();
+    var t = tileOf(mmKey);
+    function bar(w, h, d, y) {
+      var m = new THREE.Mesh(boxGeo(w, h, d, t), matOf(mmKey));
+      m.position.y = y; m.castShadow = true; m.receiveShadow = true; grp.add(m);
+    }
+    bar(len, 0.28, depth * 0.90, 0.14);
+    bar(len, 0.24, depth * 0.82, 0.40);
+    bar(len + 0.14, 0.18, depth * 1.08, 0.61);
+    if (axis === 'z') grp.rotation.y = Math.PI / 2;
+    return grp;
+  }
+
+  function makePediment(mmKey, halfW, height, thick) {
+    var sh = new THREE.Shape();
+    sh.moveTo(-halfW, 0); sh.lineTo(halfW, 0); sh.lineTo(0, height); sh.closePath();
+    var g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false });
+    var t = tileOf(mmKey);
+    var uv = g.attributes.uv;
+    for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / t, uv.getY(i) / t);
+    g.computeVertexNormals();
+    var m = new THREE.Mesh(g, matOf(mmKey));
+    m.castShadow = true; m.receiveShadow = true;
+    return m;
+  }
+
+  function makeRoof(mmKey, yEave, yRidge, halfW, z0, z1, thick) {
+    var grp = new THREE.Group();
+    var t = tileOf(mmKey);
+    var rise = yRidge - yEave;
+    var L = Math.sqrt(halfW * halfW + rise * rise);
+    var ang = Math.atan2(rise, halfW);
+    var depth = z1 - z0, zc = (z0 + z1) * 0.5;
+    for (var s = -1; s <= 1; s += 2) {
+      var m = new THREE.Mesh(boxGeo(L, thick, depth, t), matOf(mmKey));
+      var mx = s * halfW * 0.5, my = (yEave + yRidge) * 0.5;
+      var nx = Math.sin(ang) * thick * 0.5 * 1, ny = Math.cos(ang) * thick * 0.5;
+      m.position.set(mx + s * nx, my + ny, zc);
+      m.rotation.z = -s * ang;
+      m.castShadow = true; m.receiveShadow = true;
+      grp.add(m);
+    }
+    return grp;
+  }
+
+  function makeArch(mmKey, trimKey, W, H, openW, pierH, thick) {
+    var grp = new THREE.Group();
+    var sh = new THREE.Shape();
+    sh.moveTo(-W / 2, 0); sh.lineTo(W / 2, 0); sh.lineTo(W / 2, H); sh.lineTo(-W / 2, H); sh.closePath();
+    var hole = new THREE.Path();
+    var r = openW / 2;
+    hole.moveTo(-r, 0); hole.lineTo(-r, pierH);
+    hole.absarc(0, pierH, r, Math.PI, 0, true);
+    hole.lineTo(r, 0); hole.lineTo(-r, 0);
+    sh.holes.push(hole);
+    var g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false, curveSegments: 28 });
+    var t = tileOf(mmKey);
+    var uv = g.attributes.uv;
+    for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / t, uv.getY(i) / t);
+    g.translate(0, 0, -thick / 2);
+    var m = new THREE.Mesh(g, matOf(mmKey));
+    m.castShadow = true; m.receiveShadow = true;
+    grp.add(m);
+    var pierCx = (r + W / 2) * 0.5, pierW = (W / 2 - r);
+    // pier plinth bases
+    addBox(grp, trimKey, pierW + 0.18, 0.36, thick + 0.18, -pierCx, 0.18, 0);
+    addBox(grp, trimKey, pierW + 0.18, 0.36, thick + 0.18, pierCx, 0.18, 0);
+    // impost moldings
+    addBox(grp, trimKey, pierW + 0.12, 0.14, thick + 0.14, -pierCx, pierH - 0.07, 0);
+    addBox(grp, trimKey, pierW + 0.12, 0.14, thick + 0.14, pierCx, pierH - 0.07, 0);
+    // cornice + keystone
+    addBox(grp, trimKey, W + 0.26, 0.22, thick + 0.22, 0, H + 0.11, 0);
+    addBox(grp, trimKey, 0.36, 0.64, thick + 0.12, 0, pierH + r + 0.10, 0);
+    return grp;
+  }
+
+  function makePlinth(mmKey, w, h, d) {
+    var grp = new THREE.Group();
+    addBox(grp, mmKey, w + 0.18, 0.18, d + 0.18, 0, 0.09, 0);
+    addBox(grp, mmKey, w, Math.max(0.05, h - 0.30), d, 0, 0.18 + (h - 0.30) * 0.5, 0);
+    addBox(grp, mmKey, w + 0.16, 0.12, d + 0.16, 0, h - 0.06, 0);
+    return grp;
+  }
+
+  function makeBalustrade(mmKey, len) {
+    var grp = new THREE.Group();
+    var t = tileOf(mmKey);
+    addBox(grp, mmKey, len, 0.16, 0.24, 0, 0.08, 0);
+    addBox(grp, mmKey, len, 0.12, 0.27, 0, 0.86, 0);
+    addBox(grp, mmKey, 0.28, 1.0, 0.28, -len / 2 + 0.14, 0.50, 0);
+    addBox(grp, mmKey, 0.28, 1.0, 0.28, len / 2 - 0.14, 0.50, 0);
+    // balusters (instanced lathe)
+    var pts = [new THREE.Vector2(0.062, 0), new THREE.Vector2(0.082, 0.10), new THREE.Vector2(0.108, 0.24), new THREE.Vector2(0.075, 0.40), new THREE.Vector2(0.060, 0.50), new THREE.Vector2(0.070, 0.64)];
+    var bg = new THREE.LatheGeometry(pts, 12);
+    var uvs = bg.attributes.uv;
+    var ru = Math.max(1, Math.round(2 * Math.PI * 0.08 / t));
+    for (var i = 0; i < uvs.count; i++) uvs.setXY(i, uvs.getX(i) * ru, uvs.getY(i) * 0.64 / t);
+    var span = len - 0.56, n = Math.max(2, Math.floor(span / 0.30));
+    var inst = new THREE.InstancedMesh(bg, matOf(mmKey), n);
+    var m4 = new THREE.Matrix4();
+    for (var b = 0; b < n; b++) {
+      var bx = -span / 2 + (b + 0.5) * (span / n);
+      m4.makeTranslation(bx, 0.16, 0);
+      inst.setMatrixAt(b, m4);
+    }
+    inst.castShadow = true; inst.receiveShadow = true;
+    grp.add(inst);
+    return grp;
+  }
+
+  /* terrain helpers (used by arch builders before world functions are declared) */
+  var W = C.world, T = W.temple, BRI = W.bridge, GAR = W.garden;
+  function bridgeH(x) {
+    if (x >= BRI.deckX0 && x <= BRI.deckX1) {
+      var t = clamp((x - BRI.xc) / BRI.halfSpan, -1, 1);
+      return BRI.hump * (1 - t * t);
+    }
+    return W.surfaceY;
+  }
+  function terrainH(x, z) {
+    if (x >= T.x0 && x <= T.x1 && z >= T.z0 && z <= T.z1) return T.top;
+    if (Math.abs(x) <= T.stepW && z > T.z1 && z < T.stepZ1) {
+      var total = T.stepZ1 - T.z1;
+      var d = T.z1 - z;
+      var e = 0.12;
+      var h = 0.54;
+      h += (0.36 - 0.54) * smooth(0.5 * total / 1.5 - e, 0.5 * total / 1.5 + e, d);
+      h += (0.18 - 0.36) * smooth(1.0 * total / 1.5 - e, 1.0 * total / 1.5 + e, d);
+      h += (0.0 - 0.18) * smooth(total - e, total + e, d);
+      return clamp(h, 0, 0.54);
+    }
+    if (x >= BRI.deckX0 && x <= BRI.deckX1) return bridgeH(x);
+    return W.surfaceY;
+  }
+
+  function makeStep(mmKey, x, zPodium, w, run, rise, n) {
+    var grp = new THREE.Group();
+    var zFar = zPodium + run * n;
+    for (var k = 1; k <= n; k++) {
+      var top = rise * k;
+      var z1 = zFar - run * (k - 1), z0 = zFar - run * k;
+      addBox(grp, mmKey, w, top, run + 0.01, x, top * 0.5, (z0 + z1) * 0.5);
+    }
+    return grp;
+  }
+
+  function makeBridgeDeck(mmKey, x0, x1, halfW, yOff) {
+    var N = 26, t = tileOf(mmKey);
+    var pos = [], uv = [], idx = [];
+    for (var i = 0; i <= N; i++) {
+      var x = lerp(x0, x1, i / N);
+      var y = bridgeH(x) + yOff;
+      pos.push(x, y, halfW, x, y, -halfW);
+      uv.push(halfW / t, x / t, -halfW / t, x / t);
+    }
+    for (var j = 0; j < N; j++) {
+      var a = j * 2, b = a + 1, c = a + 2, d = a + 3;
+      idx.push(a, b, c, b, d, c);
+    }
+    // side skirts (down 0.16)
+    var base0 = pos.length / 3;
+    for (var s = 0; s <= N; s++) {
+      var xx = lerp(x0, x1, s / N), yy = bridgeH(xx) + yOff;
+      pos.push(xx, yy, halfW, xx, yy - 0.18, halfW, xx, yy, -halfW, xx, yy - 0.18, -halfW);
+      uv.push(xx / t, yy / t, xx / t, (yy - 0.18) / t, xx / t, yy / t, xx / t, (yy - 0.18) / t);
+    }
+    for (var s2 = 0; s2 < N; s2++) {
+      var b0 = base0 + s2 * 4, n0 = b0 + 4;
+      idx.push(b0, b0 + 1, n0, b0 + 1, n0 + 1, n0);
+      idx.push(b0 + 2, n0 + 2, b0 + 3, b0 + 3, n0 + 2, n0 + 3);
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    var m = new THREE.Mesh(g, matOf(mmKey));
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+    return m;
+  }
+
+  function makeBridgeArch(mmKey, halfLen, thick) {
+    var sh = new THREE.Shape();
+    sh.moveTo(-halfLen, -1.66); sh.lineTo(halfLen, -1.66); sh.lineTo(halfLen, 0); sh.lineTo(-halfLen, 0); sh.closePath();
+    var hole = new THREE.Path();
+    hole.moveTo(-1.75, -1.50); hole.lineTo(-1.75, -1.20);
+    hole.absellipse(0, -1.20, 1.75, 0.86, Math.PI, 0, true);
+    hole.lineTo(1.75, -1.50); hole.lineTo(-1.75, -1.50);
+    sh.holes.push(hole);
+    var g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false, curveSegments: 26 });
+    var t = tileOf(mmKey);
+    var uv = g.attributes.uv;
+    for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / t, uv.getY(i) / t);
+    g.translate(0, 0, -thick / 2);
+    g.computeVertexNormals();
+    var m = new THREE.Mesh(g, matOf(mmKey));
+    m.castShadow = true; m.receiveShadow = true;
+    return m;
+  }
+
+  function makeParapet(mmKey, capKey, x0, x1, z, thick, h) {
+    var grp = new THREE.Group();
+    var n = 6, seg = (x1 - x0) / n;
+    for (var i = 0; i < n; i++) {
+      var xc = x0 + (i + 0.5) * seg;
+      var yb = bridgeH(xc);
+      addBox(grp, mmKey, seg + 0.012, h, thick, xc, yb + h * 0.5, z);
+      addBox(grp, capKey, seg + 0.012, 0.07, thick + 0.09, xc, yb + h + 0.035, z);
+    }
+    grp.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return grp;
+  }
+
+  var archReady = texReady.then(function () {
+    C.arch.forEach(function (it) {
+      var grp = null, mesh = null;
+      switch (it.t) {
+        case 'disc': discMesh(it.mat, it.r, it.x || 0, it.y === undefined ? 0 : it.y, it.z || 0); break;
+        case 'ring': ringMesh(it.mat, it.r0, it.r1, it.x || 0, it.y === undefined ? 0 : it.y, it.z || 0); break;
+        case 'skirt': skirtMesh(it.mat, it.r, it.x || 0, it.y0, it.y1, it.z || 0); break;
+        case 'box':
+          if (it.w !== undefined) {
+            mesh = addBox(scene, it.mat, it.w, it.h, it.d, it.x, it.y, it.z);
+          } else {
+            mesh = addBox(scene, it.mat, 1, 1, 1, it.x, it.y, it.z);
+          }
+          break;
+        case 'step': grp = makeStep(it.mat, it.x, it.zPodium, it.w, it.run, it.rise, it.n); scene.add(grp); break;
+        case 'column': grp = makeColumn(it.mat, it.h, it.r, it.flutes, it.far); grp.position.set(it.x, it.y, it.z); scene.add(grp); break;
+        case 'entablature': grp = makeEntablature(it.mat, it.len, it.depth, it.axis); grp.position.set(it.x, it.y, it.z); scene.add(grp); break;
+        case 'pediment': grp = makePediment(it.mat, it.halfW, it.height, it.thick); grp.position.set(it.x, it.y, it.z0); scene.add(grp); break;
+        case 'roof': grp = makeRoof(it.mat, it.yEave, it.yRidge, it.halfW, it.z0, it.z1, it.thick); grp.position.set(it.x, 0, 0); scene.add(grp); break;
+        case 'plinth': grp = makePlinth(it.mat, it.w, it.h, it.d); grp.position.set(it.x, it.y || 0, it.z); scene.add(grp); break;
+        case 'balustrade': grp = makeBalustrade(it.mat, it.len); grp.position.set(it.x, it.y || 0, it.z); if (it.axis === 'z') grp.rotation.y = Math.PI / 2; scene.add(grp); break;
+        case 'arch': grp = makeArch(it.mat, it.trim, it.W, it.H, it.openW, it.pierH, it.thick); grp.position.set(it.x, it.y || 0, it.z); grp.rotation.y = it.rotY || 0; scene.add(grp); break;
+        case 'bridgeDeck': makeBridgeDeck(it.mat, it.x0, it.x1, it.halfW, it.yOff || 0); break;
+        case 'bridgeArch': mesh = makeBridgeArch(it.mat, it.halfLen, it.thick); mesh.position.set(it.x, it.y, it.z || 0); scene.add(mesh); break;
+        case 'parapet': grp = makeParapet(it.mat, it.cap, it.x0, it.x1, it.z, it.thick, it.h); scene.add(grp); break;
+        case 'post':
+          grp = new THREE.Group();
+          addBox(grp, it.mat, it.w, it.h, it.w, 0, it.h * 0.5, 0);
+          addBox(grp, it.mat, it.w + 0.10, 0.08, it.w + 0.10, 0, it.h + 0.04, 0);
+          grp.position.set(it.x, it.y || 0, it.z); scene.add(grp); break;
+      }
+      if (it.far) return;
+      if (it.collide) {
+        if (Array.isArray(it.collide)) {
+          it.collide.forEach(function (c) {
+            if (c.x !== undefined) registerCollider(c.x, it.z + (c.dz || 0), c.hx, c.hz, c.top, c.label, c.baseY);
+            else registerCollider(it.x + (c.dx || 0), it.z + (c.dz || 0), c.hx, c.hz, c.top, c.label, c.baseY);
+          });
+        } else {
+          var cc = it.collide;
+          registerCollider(it.x, it.z, cc.hx, cc.hz, cc.top, cc.label, cc.baseY);
+        }
+      }
+    });
+    return true;
+  }).catch(function (e) { console.warn('[world] arch', e); return false; });
 
   /* =====================================================================
      ARTIFACTS (클릭형 유물 5점)
@@ -481,37 +739,31 @@
   var artifactRefs = {};
   var foundSet = {};
   var vfxTex = { glow: null, spark: null, smoke: null, flame: null };
-
   function glowSpriteTexture(name) { return vfxTex[name] || null; }
 
   var artifactsReady = (function () {
     var list = [];
     artifacts.forEach(function (a) {
-      var baseDef = a.base ? { url: a.base.glb, pos: a.base.pos, rotY: a.base.rotY } : null;
-      var baseP = baseDef ? loadGLB(a.base.glb).then(function (g) { instantiate(g, baseDef); }) : Promise.resolve();
-      list.push(baseP);
       list.push(loadGLB(a.glb).then(function (g) {
-        var def = { url: a.glb, pos: a.pos, rotY: a.rotY, scale: a.scale, anim: a.anim };
+        var def = { url: a.glb, pos: a.pos, rotY: a.rotY, scale: a.scale };
         var obj = instantiate(g, def);
-        var ref = artifactRefs[a.id] = ref || {};
+        var ref = artifactRefs[a.id] = artifactRefs[a.id] || {};
         ref.obj = obj;
-        if (a.collider) registerCollider(a.pos[0], a.pos[2], a.collider.hx, a.collider.hz, a.collider.top, a.label, C.world.terraceY);
-        // clickable sphere
-        var gy = C.world.terraceY;
-        var hx0 = (a.pos[0] + (a.base ? a.base.pos[0] : a.pos[0])) * 0.5;
-        var hz0 = (a.pos[2] + (a.base ? a.base.pos[2] : a.pos[2])) * 0.5;
+        if (a.collider) {
+          var cc = a.collider;
+          registerCollider(a.pos[0], a.pos[2], cc.hx, cc.hz, cc.top, cc.label, cc.baseY === undefined ? 0 : cc.baseY);
+        }
         var sphere = new THREE.Mesh(new THREE.SphereGeometry(a.hit.r, 14, 10), hitMat);
-        sphere.position.set(a.base ? a.base.pos[0] : a.pos[0], gy + a.hit.y, a.base ? a.base.pos[2] : a.pos[2]);
+        var hx0 = a.hitPos ? a.hitPos[0] : a.pos[0], hz0 = a.hitPos ? a.hitPos[2] : a.pos[2];
+        sphere.position.set(hx0, a.hit.y, hz0);
         sphere.userData.artifact = a.id;
         sphere.name = 'hit:' + a.id;
         scene.add(sphere);
         hitMeshes.push(sphere);
         ref.hit = sphere;
-        // beacon glow sprite (Kenney glow.png)
         var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowSpriteTexture('glow'), color: new THREE.Color(a.accent || '#ffe6a8'), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-        sp.position.set(sphere.position.x, gy + a.hit.y + a.hit.r * 0.42, sphere.position.z);
+        sp.position.set(hx0, a.hit.y + a.hit.r * 0.52, hz0);
         sp.scale.setScalar(0.01);
-        sp.userData.beacon = true;
         scene.add(sp);
         ref.beacon = sp;
       }));
@@ -520,54 +772,59 @@
   })();
 
   /* =====================================================================
-     HERO — Carve CC0 리깅 여성 캐릭터 (arcana-sun-priestess) · 정면 +Z
-     Idle / Walk / Run 클립 + 실제 이동 속도 동기화
+     HERO — 자체 내장 Idle/Walk/Run 클립 리깅 캐릭터 (정면 +Z)
      ===================================================================== */
   var H = C.hero;
   var hero = {
     root: null, model: null, mixer: null, actions: {},
-    pos: new THREE.Vector3(H.start[0], C.world.terraceY, H.start[1]),
-    yaw: H.startYaw, speed: 0, speedSm: 0, vel: new THREE.Vector3(),
+    pos: new THREE.Vector3(H.start[0], terrainH(H.start[0], H.start[1]), H.start[1]),
+    yaw: H.startYaw, speed: 0, speedSm: 0,
     target: null, moving: false, lastDot: 1, weights: { idle: 1, walk: 0, run: 0 }
   };
-  var WALK_NOMINAL = 1.55, RUN_NOMINAL = 4.4;
+  var heroInfo = { clips: [], height: 1.62, facing: '+Z' };
 
   var heroReady = (function () {
     return loadGLB(H.url).then(function (g) {
       var obj = g.scene;
-      obj.scale.setScalar(H.scale);
+      if (H.scale && H.scale !== 1) obj.scale.setScalar(H.scale);
       obj.traverse(function (o) {
         if (o.isMesh || o.isSkinnedMesh) {
           o.frustumCulled = false;
           if (o.material) {
             var ms = Array.isArray(o.material) ? o.material : [o.material];
-            ms.forEach(function (m) {
-              m.envMapIntensity = 0.9;
-              if (m.map) tuneTex(m.map);
-              if (renderer.shadowMap && renderer.shadowMap.enabled) o.castShadow = true;
-            });
+            ms.forEach(function (m) { m.envMapIntensity = 1.05; if (m.map) tuneTex(m.map); });
+            if (renderer.shadowMap && renderer.shadowMap.enabled) o.castShadow = true;
           }
         }
       });
-      var rootG = new THREE.Group();
+      var rootG = new THREE.Group(); rootG.rotation.order = 'YXZ';
       rootG.add(obj);
       scene.add(rootG);
       hero.root = rootG; hero.model = obj;
+      rootG.position.copy(hero.pos); rootG.rotation.y = hero.yaw;
+      obj.updateMatrixWorld(true);
+      var bb = new THREE.Box3().setFromObject(obj);
+      heroInfo.height = +(bb.max.y - bb.min.y).toFixed(3);
+      heroInfo.width = +(bb.max.x - bb.min.x).toFixed(3);
+      heroInfo.depth = +(bb.max.z - bb.min.z).toFixed(3);
+      heroInfo.minY = +bb.min.y.toFixed(3);
       var mx = new THREE.AnimationMixer(obj);
       hero.mixer = mx;
       var map = {};
-      g.animations.forEach(function (a) { map[a.name] = a; });
-      ['Idle', 'Walk', 'Run'].forEach(function (n) {
-        if (map[n]) { var act = mx.clipAction(map[n]); act.play(); act.enabled = true; act.setEffectiveWeight(n === 'Idle' ? 1 : 0); hero.actions[n.toLowerCase()] = act; }
-      });
-      hero.root.position.copy(hero.pos);
-      hero.root.rotation.y = hero.yaw;
+      g.animations.forEach(function (a) { map[String(a.name).toLowerCase()] = a; heroInfo.clips.push(a.name); });
+      var pick = function (n) { return map[String(n).toLowerCase()] || null; };
+      var cI = pick(H.clipIdle), cW = pick(H.clipWalk), cR = pick(H.clipRun);
+      var aI = cI ? mx.clipAction(cI) : null, aW = cW ? mx.clipAction(cW) : null, aR = cR ? mx.clipAction(cR) : null;
+      [aI, aW, aR].forEach(function (a) { if (a) { a.play(); a.setEffectiveWeight(0); a.setEffectiveTimeScale(1); } });
+      if (aI) aI.setEffectiveWeight(1);
+      hero.actions = { idle: aI, walk: aW, run: aR };
+      hero.weights = { idle: 1, walk: 0, run: 0 };
       return true;
     }).catch(function (e) { console.warn('[world] hero', e); return false; });
   })();
 
   /* contact shadow blob */
-  var contactShadow = null, aoTex = null;
+  var contactShadow = null;
   function makeRadialTex() {
     var c = doc.createElement('canvas'); c.width = 128; c.height = 128;
     var g = c.getContext('2d');
@@ -590,7 +847,7 @@
   var moveMarker = null;
   (function initMarker() {
     var m = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.36, 32), new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-    m.rotation.x = -Math.PI / 2; m.position.y = C.world.terraceY + 0.03; m.renderOrder = 3;
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.03; m.renderOrder = 3;
     moveMarker = m; scene.add(m);
   })();
 
@@ -709,24 +966,24 @@
     return pts;
   }
 
-  var braziersRefs = [];
+  var flameGlows = [];
   function initVfx() {
     var V = C.vfx;
     if (vfxTex.glow) {
-      createDriftField({ count: V.motes.count, box: V.motes.box, tex: 'glow', size: V.motes.size, opacity: V.motes.opacity, color: V.motes.color, additive: true, hdr: V.motes.hdr, twinkle: true, wind: [0.16, 0.05, 0.08], swirl: 0.5, freq: 0.7, maxPx: 70 });
-      createDriftField({ count: V.sparkles.count, box: V.sparkles.box, tex: 'spark', size: V.sparkles.size, opacity: V.sparkles.opacity, color: V.sparkles.color, additive: true, hdr: V.sparkles.hdr, twinkle: true, wind: [0.10, 0.10, 0.04], swirl: 0.6, freq: 0.9, maxPx: 90 });
+      createDriftField({ count: V.motes.count, box: V.motes.box, tex: 'glow', size: V.motes.size, opacity: V.motes.opacity, color: V.motes.color, additive: true, hdr: V.motes.hdr, twinkle: true, wind: [0.18, 0.05, 0.09], swirl: 0.5, freq: 0.7, maxPx: 70 });
+      createDriftField({ count: V.sparkles.count, box: V.sparkles.box, tex: 'spark', size: V.sparkles.size, opacity: V.sparkles.opacity, color: V.sparkles.color, additive: true, hdr: V.sparkles.hdr, twinkle: true, wind: [0.12, 0.11, 0.05], swirl: 0.6, freq: 0.9, maxPx: 90 });
     }
-    // brazier flames (Kenney flame_atlas 2 frames) + glow sprite
     if (vfxTex.flame) {
-      C.props.forEach(function (def) {
-        if (!def.flame) return;
-        var fx = def.pos[0], fz = def.pos[2], fy = def.pos[1] + 0.92;
-        createDriftField({ mode: 'vortex', count: 11, sources: [[fx, fz]], box: { x: [fx, fx], y: [fy, fy + 0.6], z: [fz, fz] }, tex: 'flame', atlas: [2, 5], size: 0.46, opacity: 0.82, color: 0xff9a3e, additive: true, hdr: 1.35, swirl: 0.15, spin: 1.1, rise: 1.5, maxPx: 120 });
+      artifacts.forEach(function (a) {
+        if (!a.flame) return;
+        var fx = a.pos[0], fz = a.pos[2];
+        var fy = a.pos[1] + a.flame.y;
+        createDriftField({ mode: 'vortex', count: 13, sources: [[fx, fz]], box: { x: [fx, fx], y: [fy, fy + 0.72], z: [fz, fz] }, tex: 'flame', atlas: [2, 5], size: 0.50, opacity: 0.85, color: 0xff9a3e, additive: true, hdr: 1.4, swirl: 0.16, spin: 1.1, rise: 1.55, maxPx: 130 });
         if (vfxTex.glow) {
-          var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: vfxTex.glow, color: 0xffc47a, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-          sp.position.set(fx, fy + 0.28, fz); sp.scale.setScalar(1.7); sp.renderOrder = 4;
+          var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: vfxTex.glow, color: 0xffb86a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+          sp.position.set(fx, fy + 0.30, fz); sp.scale.setScalar(2.3); sp.renderOrder = 4;
           scene.add(sp);
-          braziersRefs.push(sp);
+          flameGlows.push(sp);
         }
       });
     }
@@ -735,51 +992,38 @@
   /* =====================================================================
      COLLISION / BOUNDS / TERRAIN
      ===================================================================== */
-  var W = C.world;
-  var bri = W.bridge, gar = W.garden, terY = W.terraceY;
-
-  function inMain(x, z) { return Math.abs(x) <= W.mainHalf && Math.abs(z) <= W.mainHalf; }
-  function inBridge(x, z) { return x <= bri.x1 && x >= bri.x0 && Math.abs(z) <= bri.halfW; }
-  function inGarden(x, z) { return x <= gar.x1 && x >= gar.x0 && Math.abs(z) <= gar.halfW; }
-  function inWalkable(x, z) { return inMain(x, z) || inBridge(x, z) || inGarden(x, z); }
+  function inPlaza(x, z) { return x * x + z * z <= W.plazaR * W.plazaR; }
+  function inTemple(x, z) { return x >= T.x0 && x <= T.x1 && z >= T.z0 && z <= T.stepZ1; }
+  function inBridge(x, z) { return x >= BRI.x0 && x <= BRI.x1 && Math.abs(z) <= BRI.halfW; }
+  function inGarden(x, z) { var dx = x - GAR.cx, dz = z - GAR.cz; return dx * dx + dz * dz <= GAR.rWalk * GAR.rWalk; }
+  function inWalkable(x, z) { return inPlaza(x, z) || inTemple(x, z) || inBridge(x, z) || inGarden(x, z); }
 
   function clampWalk(x, z) {
     if (inWalkable(x, z)) return [x, z];
-    var cands = [
-      [clamp(x, -W.mainHalf, W.mainHalf), clamp(z, -W.mainHalf, W.mainHalf)],
-      [clamp(x, bri.x0, bri.x1), clamp(z, -bri.halfW, bri.halfW)],
-      [clamp(x, gar.x0, gar.x1), clamp(z, -gar.halfW, gar.halfW)]
-    ];
+    var cands = [];
+    var r = Math.sqrt(x * x + z * z);
+    if (r > 1e-4) { var k = Math.min(1, W.plazaR / r); cands.push([x * k, z * k]); } else cands.push([0, 0]);
+    cands.push([clamp(x, T.x0, T.x1), clamp(z, T.z0, T.stepZ1)]);
+    cands.push([clamp(x, BRI.x0, BRI.x1), clamp(z, -BRI.halfW, BRI.halfW)]);
+    var dx2 = x - GAR.cx, dz2 = z - GAR.cz, r2 = Math.sqrt(dx2 * dx2 + dz2 * dz2);
+    if (r2 > 1e-4) { var k2 = Math.min(1, GAR.rWalk / r2); cands.push([GAR.cx + dx2 * k2, GAR.cz + dz2 * k2]); }
     var best = null, bd = 1e9;
     for (var i = 0; i < cands.length; i++) {
-      var dx = cands[i][0] - x, dz = cands[i][1] - z, d = dx * dx + dz * dz;
+      var ddx = cands[i][0] - x, ddz = cands[i][1] - z, d = ddx * ddx + ddz * ddz;
       if (d < bd) { bd = d; best = cands[i]; }
     }
     return best;
   }
 
-  function terrainH(x, z) {
-    if (x < bri.x1 && x > bri.x0) {
-      var t = clamp((x - bri.xc) / bri.halfSpan, -1, 1);
-      return terY + bri.hump * (1 - t * t);
-    }
-    return terY;
-  }
-
   function heroHits(x, z, r) {
     for (var i = 0; i < colliders.length; i++) {
       var c = colliders[i];
+      if (!c.walk) continue;
       if (x > c.minx - r && x < c.maxx + r && z > c.minz - r && z < c.maxz + r) return c;
     }
     return null;
   }
-  function pointInAnyCollider(x, z, r) {
-    for (var i = 0; i < colliders.length; i++) {
-      var c = colliders[i];
-      if (x > c.minx - r && x < c.maxx + r && z > c.minz - r && z < c.maxz + r) return c;
-    }
-    return null;
-  }
+  function pointInAnyCollider(x, z, r) { return heroHits(x, z, r); }
 
   /* =====================================================================
      INPUT
@@ -815,7 +1059,6 @@
     _ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -(((ev.clientY - r.top) / r.height) * 2 - 1));
     return _ndc;
   }
-
   function pickArtifact(ev) {
     if (!hitMeshes.length) return null;
     raycaster.setFromCamera(ndcFromEvent(ev), camera);
@@ -823,10 +1066,9 @@
     if (hits.length) return hits[0].object.userData.artifact;
     return null;
   }
-
   function pickGround(ev) {
     raycaster.setFromCamera(ndcFromEvent(ev), camera);
-    var plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -terY);
+    var plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -W.surfaceY);
     var pt = new THREE.Vector3();
     if (!raycaster.ray.intersectPlane(plane, pt)) return null;
     return pt;
@@ -872,7 +1114,7 @@
     var pt = pickGround(ev);
     if (!pt) return;
     var cl = clampWalk(pt.x, pt.z);
-    if (Math.abs(cl[0] - pt.x) + Math.abs(cl[1] - pt.z) > 2.2) return; // too far outside → ignore
+    if (Math.abs(cl[0] - pt.x) + Math.abs(cl[1] - pt.z) > 2.2) return;
     hero.target = { x: cl[0], z: cl[1] };
     moveMarker.position.set(cl[0], terrainH(cl[0], cl[1]) + 0.035, cl[1]);
   }
@@ -880,12 +1122,11 @@
   /* =====================================================================
      HERO UPDATE — movement, facing gate, collision, speed-based animation
      ===================================================================== */
-  var _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _dir = new THREE.Vector3();
+  var _fwd = new THREE.Vector3(), _right = new THREE.Vector3();
   var stats = { lastDot: 1, minDotMoving: 1, dotSamples: 0, weightErrMax: 0, footErrMax: 0, blocked: 0, clamps: 0, penetration: 0, speedSamples: 0, maxSpeed: 0 };
 
   function updateHero(dt, kin) {
     kin = kin || keys;
-    // camera-relative basis
     _fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
     _right.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
     var dx = 0, dz = 0, useClick = false;
@@ -912,8 +1153,7 @@
       if (gate >= H.faceGateDot) targetSpeed = useClick ? H.clickSpeed : (kin.run ? H.runSpeed : H.walkSpeed);
       else targetSpeed = 0;
     }
-    // accelerate / decelerate
-    var acc = targetSpeed > hero.speed ? 16 : 20;
+    var acc = targetSpeed > hero.speed ? (H.accel || 16) : (H.decel || 20);
     hero.speed += clamp(targetSpeed - hero.speed, -acc * dt, acc * dt);
     if (!hasDir && hero.speed < 0.02) hero.speed = 0;
 
@@ -928,13 +1168,13 @@
     var cl = clampWalk(nx, nz);
     if (cl[0] !== nx || cl[1] !== nz) stats.clamps++;
     nx = cl[0]; nz = cl[1];
+    if (hasDir && heroHits(nx, nz, radius - 0.002)) { nx = ox; nz = oz; }
     hero.pos.x = nx; hero.pos.z = nz;
     hero.pos.y = terrainH(nx, nz);
 
     var mdx = nx - ox, mdz = nz - oz;
     var md = Math.sqrt(mdx * mdx + mdz * mdz);
     var realSpeed = dt > 0 ? md / dt : 0;
-    // actual displacement direction dot facing — when sliding along a collider the body turns to the real slide direction
     if (md > 1e-4) {
       var ux = mdx / md, uz = mdz / md;
       var dot = Math.sin(hero.yaw) * ux + Math.cos(hero.yaw) * uz;
@@ -956,18 +1196,19 @@
     var wIdle = 1 - movingW;
     var sum = wIdle + wWalk + wRun;
     if (sum <= 0) { wIdle = 1; sum = 1; }
-    wIdle /= sum; wWalk /= sum; wRun /= sum;
+    wIdle /= sum; wWalk /= sum; wRun = Math.max(0, 1 - wIdle - wWalk);
     hero.weights.idle = wIdle; hero.weights.walk = wWalk; hero.weights.run = wRun;
     stats.weightErrMax = Math.max(stats.weightErrMax, Math.abs((wIdle + wWalk + wRun) - 1));
-    if (hero.actions.idle) {
-      hero.actions.idle.setEffectiveWeight(wIdle); hero.actions.idle.timeScale = 1;
-      hero.actions.walk.setEffectiveWeight(wWalk); hero.actions.walk.timeScale = clamp(sp / WALK_NOMINAL, 0.55, 1.8);
-      hero.actions.run.setEffectiveWeight(wRun); hero.actions.run.timeScale = clamp(sp / RUN_NOMINAL, 0.6, 1.6);
+    var acts = hero.actions;
+    if (acts.idle) {
+      acts.idle.setEffectiveWeight(wIdle); acts.idle.setEffectiveTimeScale(1);
+      if (acts.walk) { acts.walk.setEffectiveWeight(wWalk); acts.walk.setEffectiveTimeScale(clamp(sp / H.walkNatural, 0.55, 2.1)); }
+      if (acts.run) { acts.run.setEffectiveWeight(wRun); acts.run.setEffectiveTimeScale(clamp(sp / H.runNatural, 0.60, 1.6)); }
     }
-    // vertical: exact ground contact
+    if (hero.mixer) hero.mixer.update(dt);   // mixer.timeScale stays 1
     if (hero.root) { hero.root.position.set(hero.pos.x, hero.pos.y, hero.pos.z); hero.root.rotation.y = hero.yaw; }
     stats.footErrMax = Math.max(stats.footErrMax, Math.abs((hero.root ? hero.root.position.y : hero.pos.y) - terrainH(hero.pos.x, hero.pos.z)));
-    if (contactShadow) { contactShadow.position.set(hero.pos.x, terrainH(hero.pos.x, hero.pos.z) + 0.02, hero.pos.z); }
+    if (contactShadow) { contactShadow.position.set(hero.pos.x, terrainH(hero.pos.x, hero.pos.z) + 0.025, hero.pos.z); }
   }
 
   /* =====================================================================
@@ -988,12 +1229,10 @@
         if (d0 < maxD - 0.02) { maxD = Math.max(1.75, d0); blocked = true; }
       }
     } catch (e) {}
-    // pull in immediately, ease out slowly
     if (maxD < cam.cur) cam.cur = maxD; else cam.cur += (maxD - cam.cur) * Math.min(1, dt * 3.2);
     var pos = focus.clone().addScaledVector(dir, cam.cur);
     var minY = terrainH(pos.x, pos.z) + C.camera.minClearance;
-    var clampedY = false;
-    if (pos.y < minY) { pos.y = minY; clampedY = true; }
+    if (pos.y < minY) pos.y = minY;
     camera.position.copy(pos);
     camera.lookAt(focus.x, focus.y + 0.05, focus.z);
     camAuditLast = { blocked: blocked ? 1 : 0, want: want, got: cam.cur, minClear: pos.y - terrainH(pos.x, pos.z) };
@@ -1003,26 +1242,26 @@
   /* =====================================================================
      UI — HUD, drawer, chips, loading
      ===================================================================== */
-  var T = C.texts;
+  var TX = C.texts;
   var ui = { zone: null, found: null, drawer: null, veil: null, load: null, chips: null };
   var currentArtifact = null;
 
   function fmt(str, obj) { return String(str).replace(/\{(\w+)\}/g, function (m, k) { return obj && obj[k] !== undefined ? obj[k] : m; }); }
-
-  function zoneName(x) {
-    if (x <= gar.x1) return T.zoneGarden;
-    if (x <= bri.x1) return T.zoneBridge;
-    return T.zoneMain;
+  function zoneName(x, z) {
+    if (inTemple(x, z)) return TX.zoneTemple;
+    if (x <= GAR.cx + GAR.rWalk) return TX.zoneGarden;
+    if (x < BRI.x1) return TX.zoneBridge;
+    return TX.zoneMain;
   }
   function updateZone() {
     if (!ui.zone) return;
-    var z = zoneName(hero.pos.x);
+    var z = zoneName(hero.pos.x, hero.pos.z);
     if (ui.zone.textContent !== z) ui.zone.textContent = z;
   }
   function updateFound() {
     if (!ui.found) return;
     var n = Object.keys(foundSet).length;
-    ui.found.textContent = fmt(T.found, { n: n, total: C.artifacts.length });
+    ui.found.textContent = fmt(TX.found, { n: n, total: C.artifacts.length });
   }
   function buildChips() {
     if (!ui.chips) return;
@@ -1043,14 +1282,13 @@
       el.classList.toggle('active', currentArtifact === id);
     });
   }
-
   function openArtifact(id) {
     var a = null, idx = -1;
     for (var i = 0; i < C.artifacts.length; i++) if (C.artifacts[i].id === id) { a = C.artifacts[i]; idx = i; }
     if (!a || !ui.drawer) return;
     currentArtifact = id;
     foundSet[id] = true;
-    qs('.dr-no', ui.drawer).textContent = a.no + '　' + fmt(T.drawerFoundTag, {});
+    qs('.dr-no', ui.drawer).textContent = a.no + '　' + fmt(TX.drawerFoundTag, {});
     qs('.dr-kick', ui.drawer).textContent = a.kick;
     qs('.dr-title', ui.drawer).textContent = a.title;
     qs('.dr-sub', ui.drawer).textContent = a.sub;
@@ -1062,17 +1300,16 @@
       row.innerHTML = '<dt>' + f[0] + '</dt><dd>' + f[1] + '</dd>';
       facts.appendChild(row);
     });
-    qs('.dr-index', ui.drawer).textContent = fmt(T.drawerIndex, { i: idx + 1, n: C.artifacts.length });
-    qs('.dr-prev', ui.drawer).textContent = T.drawerPrev;
-    qs('.dr-next', ui.drawer).textContent = T.drawerNext;
-    qs('.dr-close', ui.drawer).textContent = T.drawerClose;
+    qs('.dr-index', ui.drawer).textContent = fmt(TX.drawerIndex, { i: idx + 1, n: C.artifacts.length });
+    qs('.dr-prev', ui.drawer).textContent = TX.drawerPrev;
+    qs('.dr-next', ui.drawer).textContent = TX.drawerNext;
+    qs('.dr-close', ui.drawer).textContent = TX.drawerClose;
     ui.drawer.style.setProperty('--accent', a.accent || '#d99a2b');
     ui.drawer.classList.add('open');
     ui.drawer.setAttribute('aria-hidden', 'false');
     if (ui.veil) ui.veil.classList.add('show');
     root.classList.add('drawer-open');
     updateFound(); refreshChips();
-    if (a.collider && !a.decorative) { /* reserved */ }
   }
   function closeDrawer() {
     if (!ui.drawer || !ui.drawer.classList.contains('open')) return;
@@ -1089,7 +1326,6 @@
     var n = (idx + dir + C.artifacts.length) % C.artifacts.length;
     openArtifact(C.artifacts[n].id);
   }
-
   function bindUI() {
     ui.zone = qs('#zone'); ui.found = qs('#found'); ui.drawer = qs('#drawer'); ui.veil = qs('#veil'); ui.load = qs('#load'); ui.chips = qs('#chips');
     if (ui.veil) ui.veil.addEventListener('click', closeDrawer);
@@ -1098,38 +1334,36 @@
     var nb = qs('.dr-next'); if (nb) nb.addEventListener('click', function () { stepArtifact(1); });
     buildChips(); updateFound();
     if (ui.load) {
-      qs('.ld-main', ui.load).textContent = T.loading;
-      qs('.ld-sub', ui.load).textContent = T.loadingSub;
+      qs('.ld-main', ui.load).textContent = TX.loading;
+      qs('.ld-sub', ui.load).textContent = TX.loadingSub;
     }
     var hint = qs('#hint');
-    if (hint) hint.textContent = (window.matchMedia && window.matchMedia('(max-width:640px)').matches) ? T.hintMobile : T.hint;
-    var foot = qs('#foot'); if (foot) foot.textContent = T.foot;
+    if (hint) hint.textContent = (window.matchMedia && window.matchMedia('(max-width:640px)').matches) ? TX.hintMobile : TX.hint;
+    var foot = qs('#foot'); if (foot) foot.textContent = TX.foot;
   }
 
   /* =====================================================================
      MAIN LOOP + RESIZE
      ===================================================================== */
   var clockLast = performance.now(), simTime = 0, started = false, paused = false;
-  var beaconPulse = 0;
 
   function update(dt) {
     simTime += dt;
     updateHero(dt, null);
-    for (var i = 0; i < mixers.length; i++) mixers[i].update(dt);
-    var ca = updateCamera(dt);
-    // VFX uniforms
     for (var j = 0; j < driftFields.length; j++) {
       var f = driftFields[j];
       f.mat.uniforms.uTime.value = simTime;
       renderer.getDrawingBufferSize(_tmpSize);
       f.mat.uniforms.uProjScale.value = _tmpSize.y * 0.5 / Math.tan((camera.fov || 42) * Math.PI / 360);
     }
-    // brazier glow flicker
-    for (var k = 0; k < braziersRefs.length; k++) {
-      var s = braziersRefs[k];
-      s.material.opacity = 0.34 + 0.10 * Math.sin(simTime * 9.0 + k * 1.7) + 0.05 * Math.sin(simTime * 23.0 + k);
+    for (var p = 0; p < pointLights.length; p++) {
+      var pl = pointLights[p];
+      pl.light.intensity = pl.base * (1 + pl.flicker * (Math.sin(simTime * 9.3 + pl.seed) * 0.6 + Math.sin(simTime * 21.7 + pl.seed * 2.1) * 0.4));
     }
-    // artifact beacons: gentle pulse; hover grows
+    for (var k = 0; k < flameGlows.length; k++) {
+      var s = flameGlows[k];
+      s.material.opacity = 0.38 + 0.12 * Math.sin(simTime * 9.0 + k * 1.7) + 0.06 * Math.sin(simTime * 23.0 + k);
+    }
     for (var a = 0; a < C.artifacts.length; a++) {
       var art = C.artifacts[a], ref = artifactRefs[art.id];
       if (!ref || !ref.beacon) continue;
@@ -1143,7 +1377,6 @@
       var sc = hovered ? 1.9 : (found ? 0.9 : 1.25) + 0.12 * pulse;
       ref.beacon.scale.setScalar(sc);
     }
-    // move marker fade
     if (moveMarker) {
       var mo = moveMarker.material.opacity;
       var mt = hero.target ? 0.85 : 0;
@@ -1175,14 +1408,12 @@
   /* =====================================================================
      BOOT
      ===================================================================== */
-  var boot = Promise.all([skyReady, sceneryReady, artifactsReady, heroReady, vfxReady]).then(function () {
+  var boot = Promise.all([skyReady, archReady, propsReady, artifactsReady, heroReady, vfxReady]).then(function () {
     initVfx();
     for (var ak in artifactRefs) { if (artifactRefs[ak].beacon && vfxTex.glow) { artifactRefs[ak].beacon.material.map = vfxTex.glow; artifactRefs[ak].beacon.material.needsUpdate = true; } }
     bindUI();
     updateZone();
-    // narrower screens: pull the orbit camera back a little
-    if (window.innerWidth < 640) { cam.dist = 8.6; cam.cur = cam.dist; cam.pitch = 0.23; }
-    // place camera & hero initial frame
+    if (window.innerWidth < 640) { cam.dist = 8.8; cam.cur = cam.dist; cam.pitch = 0.22; }
     updateHero(1 / 60, { f: false, b: false, l: false, r: false, run: false });
     updateCamera(1);
     return skyReady.then(function () {
@@ -1208,18 +1439,19 @@
     cfg: C,
     state: function () {
       return {
-        pos: [hero.pos.x, hero.pos.y, hero.pos.z], yaw: hero.yaw, speed: hero.speedSm,
-        weights: { idle: hero.weights.idle, walk: hero.weights.walk, run: hero.weights.run },
-        cam: { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, cur: cam.cur, pos: camera.position.toArray() },
+        pos: [+hero.pos.x.toFixed(2), +hero.pos.y.toFixed(2), +hero.pos.z.toFixed(2)], yaw: +hero.yaw.toFixed(3), speed: +hero.speedSm.toFixed(2),
+        weights: { idle: +hero.weights.idle.toFixed(4), walk: +hero.weights.walk.toFixed(4), run: +hero.weights.run.toFixed(4) },
+        cam: { yaw: +cam.yaw.toFixed(3), pitch: +cam.pitch.toFixed(3), dist: cam.dist, cur: +cam.cur.toFixed(2), pos: camera.position.toArray().map(function (v) { return +v.toFixed(2); }) },
         colliders: colliders.length, artifacts: hitMeshes.length, found: Object.keys(foundSet).length,
-        software: IS_SOFTWARE, skyReady: skyInfo.ready, sun: skyInfo.sun ? { el: skyInfo.sun.elevation, az: skyInfo.sun.azimuth } : null
+        hero: heroInfo, software: IS_SOFTWARE, skyReady: skyInfo.ready,
+        sun: skyInfo.sun ? { el: +skyInfo.sun.elevation.toFixed(1), az: +skyInfo.sun.azimuth.toFixed(1) } : null
       };
     },
     setHero: function (x, z, yaw) {
       var cw = clampWalk(x, z); x = cw[0]; z = cw[1];
       hero.pos.x = x; hero.pos.z = z; hero.pos.y = terrainH(x, z); hero.speed = 0; hero.speedSm = 0; hero.target = null;
       if (yaw !== undefined) hero.yaw = yaw;
-      hero.root.position.set(hero.pos.x, hero.pos.y, hero.pos.z); hero.root.rotation.y = hero.yaw;
+      if (hero.root) { hero.root.position.set(hero.pos.x, hero.pos.y, hero.pos.z); hero.root.rotation.y = hero.yaw; }
       updateCamera(0.016); renderFrame(); updateZone();
       return true;
     },
@@ -1240,7 +1472,7 @@
       var pen = 0, movingFrames = 0, idleFrames = 0, minIdleW = 1, dots = [], wsumErr = 0;
       for (var i = 0; i < n; i++) {
         updateHero(dt, kin);
-        if (hero.moving) { movingFrames++; if (dots.length < 400) dots.push({ t: +(i * dt).toFixed(2), speed: +hero.speedSm.toFixed(2), dot: +hero.lastDot.toFixed(4), w: [hero.weights.idle, hero.weights.walk, hero.weights.run].map(function (v) { return +v.toFixed(3); }) }); }
+        if (hero.moving) { movingFrames++; if (dots.length < 400) dots.push({ t: +(i * dt).toFixed(2), speed: +hero.speedSm.toFixed(2), dot: +hero.lastDot.toFixed(4) }); }
         else { idleFrames++; minIdleW = Math.min(minIdleW, hero.weights.idle); }
         wsumErr = Math.max(wsumErr, Math.abs(hero.weights.idle + hero.weights.walk + hero.weights.run - 1));
         if (pointInAnyCollider(hero.pos.x, hero.pos.z, H.radius - 0.02)) pen++;
@@ -1252,17 +1484,16 @@
         dist: +start.distanceTo(end).toFixed(2), movingFrames: movingFrames, idleFrames: idleFrames,
         minDot: +stats.minDotMoving.toFixed(4), dotSamples: stats.dotSamples, blocked: stats.blocked, clamps: stats.clamps,
         penetration: pen, weightSumErrMax: wsumErr, footErrMax: +stats.footErrMax.toFixed(5), maxSpeed: +stats.maxSpeed.toFixed(2),
-        minIdleWeight: +minIdleW.toFixed(3), sample: dots.filter(function (_, k) { return k % Math.max(1, Math.floor(dots.length / 10)) === 0; }).slice(0, 10)
+        minIdleWeight: +minIdleW.toFixed(3)
       };
     },
     collisionAudit: function () {
-      // free-space grid × 8 push directions: after one collision-resolved step the hero must never end inside any collider (r = hero radius)
-      var r = H.radius, tested = 0, pen = 0, blockedMoves = 0, slideMoves = 0, clamps = 0;
+      var r = H.radius, tested = 0, pen = 0, blockedMoves = 0, slideMoves = 0, clamps = 0, penSamples = [];
       var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707]];
       var step = 0.14;
-      for (var x = -23.0; x <= 7.55; x += 0.5) for (var z = -7.55; z <= 7.55; z += 0.5) {
+      for (var x = -24.0; x <= 11.2; x += 0.5) for (var z = -9.6; z <= 11.2; z += 0.5) {
         if (!inWalkable(x, z)) continue;
-        if (heroHits(x, z, r)) continue; // inside expanded collider → not a free start cell
+        if (heroHits(x, z, r)) continue;
         for (var d = 0; d < dirs.length; d++) {
           var nx = x + dirs[d][0] * step, nz = z + dirs[d][1] * step;
           var hx = heroHits(nx, z, r), hz = heroHits(nx, nz, r), slid = 0;
@@ -1271,22 +1502,23 @@
           if (slid === 1) slideMoves++;
           var cl = clampWalk(nx, nz); if (cl[0] !== nx || cl[1] !== nz) clamps++;
           nx = cl[0]; nz = cl[1]; tested++;
-          if (heroHits(nx, nz, r - 0.001)) pen++;
+          if (heroHits(nx, nz, r - 0.002)) { nx = x; nz = z; }   // same safety revert as updateHero
+          if (heroHits(nx, nz, r - 0.001)) { pen++; if (penSamples.length < 6) { var pc = heroHits(nx, nz, r - 0.001); penSamples.push([+x.toFixed(2), +z.toFixed(2), d, +nx.toFixed(2), +nz.toFixed(2), pc.label]); } }
         }
       }
+      window.__penSamples = penSamples;
       var labels = [];
       for (var i = 0; i < colliders.length; i++) if (labels.indexOf(colliders[i].label) < 0) labels.push(colliders[i].label);
-      return { colliders: colliders.length, labels: labels, freeCellMoves: tested, movedBlocked: blockedMoves, slid: slideMoves, boundaryClamps: clamps, penetrationAfterResolve: pen };
+      return { colliders: colliders.length, labels: labels, freeCellMoves: tested, movedBlocked: blockedMoves, slid: slideMoves, boundaryClamps: clamps, penetrationAfterResolve: pen, penSamples: penSamples };
     },
     cameraAudit: function () {
       var res = { samples: 0, blocked: 0, minClear: 99, maxPull: 0, minCur: 99 };
-      var pts = [[0, 5.6], [0, 1.5], [-3.5, 2.5], [3.5, 4.5], [-6.4, 0], [-9.5, 0], [-13, 0], [-17.4, 0], [-21.4, 1.2]];
+      var pts = [[0, 6.4], [0, 2.0], [0, 0], [-3.5, 2.5], [3.5, 4.5], [-6.4, 0], [-10.55, 0], [-13.3, 0], [-15.4, 0], [-16.6, 0], [-18.6, 0.4], [-20.0, -1.5], [0, -6.2], [2.4, -6.2], [5.3, 4.2], [8.0, 0]];
       var yaws = [0, 0.8, 1.57, 2.4, 3.14, 3.9, 4.7, 5.5];
       var save = { pos: hero.pos.clone(), yaw: hero.yaw, camYaw: cam.yaw, camPitch: cam.pitch, camDist: cam.dist };
       for (var i = 0; i < pts.length; i++) for (var j = 0; j < yaws.length; j++) {
         hero.pos.x = pts[i][0]; hero.pos.z = pts[i][1]; hero.pos.y = terrainH(hero.pos.x, hero.pos.z);
         cam.yaw = yaws[j]; cam.pitch = C.camera.pitch; cam.dist = C.camera.dist; cam.cur = cam.dist;
-        // settle: run updateCamera twice so pull-in applies
         updateHero(0, { f: false, b: false, l: false, r: false, run: false });
         updateCamera(0.016); updateCamera(0.016);
         res.samples++;
@@ -1303,7 +1535,6 @@
       return res;
     },
     springProbe: function (heroX, heroZ, yaw) {
-      // inject a temporary camera proxy box between hero and camera to prove the spring-arm pulls in
       hero.pos.x = heroX; hero.pos.z = heroZ; hero.pos.y = terrainH(heroX, heroZ);
       cam.yaw = yaw; cam.pitch = C.camera.pitch; cam.dist = C.camera.dist; cam.cur = cam.dist;
       updateHero(0, { f: false, b: false, l: false, r: false, run: false });
@@ -1312,7 +1543,7 @@
       var cp = Math.cos(cam.pitch);
       var dir = new THREE.Vector3(Math.sin(cam.yaw) * cp, 0, Math.cos(cam.yaw) * cp);
       var bx = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.2, 0.8), proxyMat);
-      bx.position.set(heroX + dir.x * 2.4, terY + 1.5, heroZ + dir.z * 2.4);
+      bx.position.set(heroX + dir.x * 2.4, terrainH(heroX, heroZ) + 1.5, heroZ + dir.z * 2.4);
       proxyGroup.add(bx);
       bx.updateMatrixWorld(true);
       scene.updateMatrixWorld(true);
@@ -1324,11 +1555,38 @@
     },
     openArtifact: openArtifact, closeDrawer: closeDrawer,
     clickArtifactAt: function (id) {
-      // screen-space verify: project the artifact hit sphere center to pixels
       var ref = artifactRefs[id]; if (!ref || !ref.hit) return null;
       var v = ref.hit.position.clone().project(camera);
       var r = canvas.getBoundingClientRect();
-      return { x: (v.x * 0.5 + 0.5) * r.width + r.left, y: (-v.y * 0.5 + 0.5) * r.height + r.top, behind: v.z > 1 };
+      return { x: Math.round((v.x * 0.5 + 0.5) * r.width + r.left), y: Math.round((-v.y * 0.5 + 0.5) * r.height + r.top), behind: v.z > 1 };
+    },
+    ctxLost: function () { return ctxLost; },
+    info: function () { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }; },
+    sceneStats: function () {
+      var meshes = 0, tris = 0;
+      scene.traverse(function (o) {
+        if (!o.isMesh || !o.visible) return;
+        meshes++;
+        var g = o.geometry; if (!g) return;
+        var t = g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+        if (o.isInstancedMesh) t *= o.count;
+        tris += t;
+      });
+      return { meshes: meshes, tris: Math.round(tris) };
+    },
+    pickScreen: function (px, py) {
+      var r = canvas.getBoundingClientRect();
+      _ndc.set(((px - r.left) / r.width) * 2 - 1, -(((py - r.top) / r.height) * 2 - 1));
+      raycaster.setFromCamera(_ndc, camera);
+      var hits = raycaster.intersectObjects(scene.children, true);
+      var out = [];
+      for (var i = 0; i < hits.length && out.length < 4; i++) {
+        var o = hits[i].object;
+        if (!o.visible) continue;
+        if (!o.isMesh || o.isSprite || o.isPoints || (o.material && o.material.visible === false)) continue;
+        out.push({ d: +hits[i].distance.toFixed(2), pt: hits[i].point.toArray().map(function (v) { return +v.toFixed(2); }), geo: o.geometry ? o.geometry.type : '', mat: o.material ? (o.material.name || '') : '', pos: o.parent ? o.parent.position.toArray().map(function (v) { return +v.toFixed(1); }) : [], op: o.position.toArray().map(function (v) { return +v.toFixed(1); }) });
+      }
+      return out;
     },
     pause: function (v) { paused = !!v; },
     resume: function () { paused = false; },

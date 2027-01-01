@@ -1,24 +1,26 @@
-# 에셋 출처 · 라이선스 (02 부유 하늘섬 신전 · 02-sky-island-sanctuary)
+# 에셋 출처 · 라이선스 (02 부유 하늘섬 신전 · 02-sky-island-sanctuary · v4.0 실사 PBR)
 
 런타임 외부 요청 0 — 아래 에셋은 모두 로컬 `vendor/` 로 번들되었습니다.
+기존 Carve / Grab3D 저폴리 단색 킷과 이종 스켈레톤 리타게팅은 전부 폐기했습니다.
 
 | 구분 | 파일 | 출처 | 라이선스 |
 | --- | --- | --- | --- |
-| 하늘 HDRI | `sky/sky.jpg` | Poly Haven `sunflowers_puresky` (2k HDR → 톤맵 2048×1024 JPG, 하반구 구름 바다 레이어 합성) · https://polyhaven.com/a/sunflowers_puresky | CC0 1.0 |
-| 부유섬 · 구름다리 | `scene/island_main.glb` `island_garden.glb` `island_ruins.glb` `island_waterfall.glb` `island_small.glb` `bridge_arch.glb` | Grab3D Cozy Sky Island 키트 (light GLB) · https://grab3d.com/kits/ | CC0 1.0 |
-| 대리석 신전 · 유물 | `scene/temple.glb` `temple_ruins.glb` `arch_ruin.glb` `stone_head.glb` `column_marble.glb` `floor_marble.glb` `temple_steps.glb` `temple_pediment.glb` `temple_podium.glb` `temple_beam.glb` `sundial.glb` `brazier.glb` `banner.glb` `broken_column.glb` `amphora.glb` `pool.glb` `statue_athlete.glb` `pedestal_round.glb` `plinth_square.glb` `bust_queen.glb` | Carve (olivara · ruins · fernmarble · adventurers 에셋) · https://www.getcarve.app/ | CC0 1.0 |
-| 구름 · 하늘 아치 | `scene/cloud_big.glb` `cloud_wide.glb` `cloud_stratus.glb` `sky_arch.glb` | Carve (skylands · skybridge-isles) · https://www.getcarve.app/ | CC0 1.0 |
-| 주인공 | `models/hero.glb` | Carve `arcana-sun-priestess` (Solenne · Sun priestess, 리깅 · Idle/Walk/Run/Jump/Attack/Cast/Hit/Death 클립, 정면 +Z) · https://www.getcarve.app/assets/arcana-sun-priestess | CC0 1.0 |
-| VFX 텍스처 | `vfx/glow.png` `spark.png` `smoke_atlas.png` `flame_atlas.png` | Kenney Particle Pack (128px 다운스케일) · https://kenney.nl/assets/particle-pack | CC0 1.0 |
+| 하늘 HDRI | `sky/sky.jpg` | Poly Haven `sunflowers_puresky` (2k HDR → 톤맵 2048×1024 equirect, 하반구 구름 바다 합성 · 태양 방위각 125° 로 회전) · https://polyhaven.com/a/sunflowers_puresky | CC0 1.0 |
+| 바닥·건축 PBR 텍스처 (diff/nor 512px · ARM 256px) | `tex/marble_tiles_*` `tex/marble_mosaic_tiles_*` `tex/marble_01_*` `tex/white_sandstone_bricks_*` `tex/cobblestone_floor_08_*` `tex/leafy_grass_*` | Poly Haven · https://polyhaven.com/textures | CC0 1.0 |
+| 석조 유물·조각 (GLB, 512px/256px 최적화) | `scene/gothic_statue.glb` `scene/horse_statue_01.glb` `scene/marble_bust_01.glb` `scene/large_castle_door.glb` `scene/stone_fire_pit.glb` | Poly Haven · https://polyhaven.com/models | CC0 1.0 |
+| 하늘섬 절벽 (GLB) | `scene/mountainside.glb` `scene/rock_face_01.glb` `scene/rock_face_02.glb` | Poly Haven · https://polyhaven.com/models | CC0 1.0 |
+| 제기·등·화분 | `scene/brass_vase_02.glb` `scene/brass_goblets.glb` `scene/brass_diya_lantern.glb` `scene/antique_ceramic_vase_01.glb` `scene/wooden_lantern_01.glb` | Poly Haven · https://polyhaven.com/models | CC0 1.0 |
+| 공중 정원 식생 | `scene/fern_02.glb` `scene/shrub_03.glb` `scene/calathea_orbifolia_01.glb` `scene/periwinkle_plant.glb` `scene/flower_gazania.glb` `scene/flower_empodium.glb` `scene/potted_plant_02.glb` `scene/potted_plant_04.glb` | Poly Haven · https://polyhaven.com/models | CC0 1.0 |
+| 주인공 (자체 내장 클립 리깅 여성 캐릭터) | `models/hero.glb` | `anime-gamer-girl` — mintdotgg/free-animated-3d-characters (carrabre), 자체 클립 20종(`idle-a`/`walk`/`jog` 포함) · 정면 +Z | CC0 1.0 |
+| VFX 텍스처 | `vfx/glow.png` `vfx/spark.png` `vfx/smoke_atlas.png` `vfx/flame_atlas.png` | Kenney Particle Pack · https://kenney.nl/assets/particle-pack | CC0 1.0 |
 | 웹폰트 | `fonts/Pretendard-*.woff` | Pretendard (길형진) · https://github.com/orioncactus/pretendard | SIL OFL 1.1 |
 | 웹폰트 | `fonts/Cinzel.ttf` | Cinzel (Natanael Gama) · https://github.com/google/fonts/tree/main/ofl/cinzel | SIL OFL 1.1 |
 | 런타임 | `three.min.js` `gltf-loader.js` | three.js r159 (MIT) | MIT |
 
-## 적용한 로컬 최적화 · 컬러 조정
+## 적용한 로컬 최적화
 
-- Grab3D Sky Island GLB는 `-light` 변형(기본 2K 텍스처 내장)을 그대로 번들. 텍스처는 런타임 `anisotropy = max` 적용.
-- Carve GLB는 정점 색상(COLOR_0) 기반 재질이므로, 씬 톤에 맞춰 정점 색상만 재조정:
-  - `floor_marble` → 분홍/세이지 체크를 한랭 백대리석 톤으로 보정
-  - `statue_athlete` → 청동/황금 대리석 톤, `stone_head` · `sky_arch` → 라벤더 배색을 회백석/백대리석 톤으로 보정
-  - `pool` 물 재질 → 하늘빛 반사(emissive + roughness 0.06)
-- 모든 파생 파일은 위 CC0 원본을 로컬에서 수정한 것이며, 원본 라이선스 조건은 그대로 유지됩니다.
+- Poly Haven GLB는 1k glTF를 내려받아 텍스처를 diff/nor 512px, ARM(roughness) 256px 로 리사이즈해 단일 GLB(bufferView 내장)로 재포장했습니다.
+- Poly Haven PBR 텍스처는 1k 원본을 diff/nor 512px, arm 256px 로 리사이즈했습니다.
+- 신전·회랑·개선문·구름다리·제단·대좌 등 건축 구조물은 위 Poly Haven PBR 텍스처(diff/nor/ARM)를 입힌 지오메트리로 `world.engine.js` 안에서 생성합니다(단색·저폴리 대체재 없음).
+- 주인공 `hero.glb`는 자체 내장 애니메이션 클립만 사용하며 리타게팅하지 않습니다(`mixer.timeScale = 1`, `Idle↔Walk↔Run` 가중치 합 1.0).
+- 모든 파생 파일은 위 CC0 원본을 로컬에서 수정한 것이며 원본 라이선스 조건은 그대로 유지됩니다.
