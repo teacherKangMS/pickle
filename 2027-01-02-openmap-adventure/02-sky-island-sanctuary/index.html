@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ko" data-theme="sky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d6ebff">
+<meta name="color-scheme" content="light">
+<title>[공양식 02] 하늘섬 신전 · 오픈맵 탐험</title>
+<!--
+  공양식 02 · 부유 하늘섬 신전 (02-sky-island-sanctuary) — 3D 오픈맵 탐험 (Track B · Day 2 · 독립 실행형)
+  ─────────────────────────────────────────────────────────────
+  문구 수정 : 이 파일의 [대괄호] 텍스트 + vendor/w02.config.js 의 texts / artifacts
+  색·분위기 : :root 변수 + vendor/w02.config.js (sky.grade · light · post · fog)
+  조작      : [WASD·방향키] 이동 · [드래그] 궤도 카메라 · [휠] 확대 · [바닥 클릭] 이동 · [유물 클릭] 드로어
+  배경 에셋 : Poly Haven CC0 HDRI(sunflowers_puresky) → PMREM IBL, Grab3D CC0 하늘섬/구름다리 GLB,
+              Carve CC0 대리석 신전·회랑·소품 GLB, Kenney CC0 VFX PNG. 런타임 외부 요청 0.
+  주인공    : vendor/models/hero.glb (Carve CC0 리깅 여성 캐릭터 'Solenne · Sun priestess', 정면 +Z)
+  ─────────────────────────────────────────────────────────────
+-->
+<style>
+@font-face{font-family:'Pretendard';font-weight:300;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Light.woff') format('woff')}
+@font-face{font-family:'Pretendard';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Regular.woff') format('woff')}
+@font-face{font-family:'Pretendard';font-weight:500;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Medium.woff') format('woff')}
+@font-face{font-family:'Pretendard';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-SemiBold.woff') format('woff')}
+@font-face{font-family:'Pretendard';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Bold.woff') format('woff')}
+@font-face{font-family:'Cinzel';font-weight:400 900;font-style:normal;font-display:swap;src:url('vendor/fonts/Cinzel.ttf') format('truetype')}
+
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --ink:#15263a; --ink2:#40566e; --ink3:#7d92a8;
+  --gold:#c8922f; --gold-hi:#e8b95a; --sky:#3f8fd0; --aqua:#58b7c9;
+  --glass:rgba(248,252,255,.72); --glass-2:rgba(248,252,255,.88);
+  --hair:rgba(255,255,255,.55); --hair-2:rgba(28,58,92,.16);
+  --sans:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+  --serif:'Cinzel',Georgia,'Times New Roman',serif;
+  --shadow:0 18px 44px -20px rgba(14,40,72,.45);
+  --pad:clamp(16px,2.4vw,34px);
+}
+html,body{margin:0;height:100%;background:#cfe4f8;color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+::selection{background:var(--gold-hi);color:#1b1300}
+
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;touch-action:none;cursor:grab}
+#stage:active{cursor:grabbing}
+.wash{position:fixed;inset:0;z-index:1;pointer-events:none;
+  background:
+    linear-gradient(to bottom, rgba(232,245,255,.62) 0%, rgba(232,245,255,0) 15%, rgba(12,28,48,0) 76%, rgba(10,26,46,.42) 100%),
+    radial-gradient(120% 90% at 50% 46%, rgba(255,255,255,0) 58%, rgba(16,44,78,.22) 100%);}
+
+/* ---------- HUD ---------- */
+.hud{position:fixed;z-index:5;pointer-events:none}
+.hud>*{pointer-events:auto}
+.hud-tl{left:var(--pad);top:clamp(14px,2.2vh,26px);display:flex;align-items:flex-start;gap:13px}
+.emblem{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 34% 30%, #fff7e2, #f3d891 58%, #dcae52 100%);
+  box-shadow:0 0 0 1px rgba(255,255,255,.7) inset, 0 8px 22px -10px rgba(120,80,10,.6)}
+.emblem svg{width:26px;height:26px;display:block}
+.brand-kick{margin:2px 0 5px;font-size:.62rem;font-weight:600;letter-spacing:.24em;color:#7f6327;text-shadow:0 1px 8px rgba(255,255,255,.6)}
+.brand h1{margin:0;font-family:var(--sans);font-weight:300;font-size:clamp(1.42rem,2.4vw,2.05rem);letter-spacing:.06em;line-height:1.05;color:#10253c;text-shadow:0 1px 14px rgba(255,255,255,.75)}
+.brand-sub{margin-top:6px;font-family:var(--serif);font-weight:500;font-size:.7rem;letter-spacing:.30em;color:#2f5d8c;text-shadow:0 1px 10px rgba(255,255,255,.7)}
+
+.hud-tr{right:var(--pad);top:clamp(14px,2.2vh,26px);display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:9px;padding:8px 15px;border-radius:999px;
+  background:var(--glass);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+  border:1px solid var(--hair);box-shadow:var(--shadow);
+  font-size:.76rem;font-weight:500;letter-spacing:.04em;color:var(--ink)}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 3px rgba(232,185,90,.25)}
+#found i{background:var(--sky);box-shadow:0 0 0 3px rgba(63,143,208,.22)}
+#zone{transition:opacity .25s}
+
+/* artifact chips */
+#chips{left:var(--pad);bottom:clamp(58px,8.4vh,78px);display:flex;flex-wrap:wrap;gap:8px;max-width:min(760px,78vw)}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:8px 13px 8px 10px;border-radius:999px;
+  background:var(--glass);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+  border:1px solid var(--hair);box-shadow:0 10px 26px -16px rgba(14,40,72,.55);
+  font-size:.74rem;letter-spacing:.02em;color:var(--ink2);transition:transform .2s, background .25s, color .25s, border-color .25s}
+.chip i{width:6px;height:6px;border-radius:50%;background:var(--ink3);transition:background .25s, box-shadow .25s}
+.chip b{font-family:var(--serif);font-weight:600;font-size:.68rem;letter-spacing:.06em;color:var(--gold)}
+.chip:hover{transform:translateY(-2px);background:var(--glass-2);color:var(--ink)}
+.chip.found i{background:var(--sky);box-shadow:0 0 0 3px rgba(63,143,208,.2)}
+.chip.active{background:#17314d;color:#f2f8ff;border-color:#17314d}
+.chip.active b{color:var(--gold-hi)}
+.chip.active i{background:var(--gold-hi)}
+
+#hint{left:50%;bottom:clamp(14px,2.2vh,24px);transform:translateX(-50%);max-width:94vw;text-align:center;
+  padding:7px 16px;border-radius:999px;background:rgba(9,24,42,.46);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  color:#eaf4ff;font-size:.7rem;letter-spacing:.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hint b{font-weight:600;color:#fff}
+#foot{right:var(--pad);bottom:clamp(16px,2.4vh,26px);font-size:.6rem;letter-spacing:.08em;color:rgba(234,244,255,.72);text-shadow:0 1px 6px rgba(6,18,34,.5)}
+
+/* ---------- drawer ---------- */
+#veil{position:fixed;inset:0;z-index:7;background:linear-gradient(90deg, rgba(8,22,40,.02) 40%, rgba(8,22,40,.30) 100%);opacity:0;pointer-events:none;transition:opacity .45s ease}
+#veil.show{opacity:1;pointer-events:auto}
+#drawer{position:fixed;z-index:8;top:0;right:0;height:100%;width:min(408px,92vw);
+  display:flex;flex-direction:column;
+  background:linear-gradient(178deg, rgba(252,254,255,.95), rgba(241,248,255,.93));
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border-left:1px solid rgba(255,255,255,.8);
+  box-shadow:-30px 0 70px -34px rgba(10,34,62,.55);
+  transform:translateX(104%);transition:transform .52s cubic-bezier(.22,.8,.22,1);
+  --accent:#d99a2b;
+}
+#drawer.open{transform:none}
+#drawer::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg, var(--accent), rgba(255,255,255,0) 78%)}
+.dr-head{position:relative;padding:30px 30px 20px 32px;border-bottom:1px solid var(--hair-2)}
+.dr-no{margin:0 0 14px;font-family:var(--serif);font-weight:600;font-size:.7rem;letter-spacing:.22em;color:var(--accent)}
+.dr-kick{margin:0 0 10px;font-size:.68rem;font-weight:600;letter-spacing:.22em;color:var(--ink3)}
+.dr-title{margin:0;font-family:var(--sans);font-weight:300;font-size:clamp(1.7rem,2.6vw,2.15rem);letter-spacing:.02em;line-height:1.14;color:#0f2439}
+.dr-sub{margin:9px 0 0;font-family:var(--serif);font-weight:500;font-size:.74rem;letter-spacing:.24em;color:var(--accent)}
+.dr-close{position:absolute;top:22px;right:22px;padding:7px 12px;border-radius:999px;border:1px solid var(--hair-2);
+  font-size:.68rem;letter-spacing:.08em;color:var(--ink2);background:rgba(255,255,255,.5);transition:background .2s,color .2s}
+.dr-close:hover{background:#17314d;color:#f2f8ff}
+.dr-body{padding:22px 30px 8px 32px;overflow-y:auto;flex:1 1 auto}
+.dr-lore{margin:0 0 20px;font-size:.9rem;font-weight:400;line-height:1.9;color:#243b53;word-break:keep-all}
+.dr-facts{margin:0;display:flex;flex-direction:column}
+.dr-fact{display:flex;justify-content:space-between;gap:18px;padding:11px 0;border-top:1px solid var(--hair-2)}
+.dr-fact dt{margin:0;font-size:.72rem;letter-spacing:.08em;color:var(--ink3)}
+.dr-fact dd{margin:0;font-size:.8rem;font-weight:500;letter-spacing:.02em;color:var(--ink);text-align:right}
+.dr-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 30px 22px 32px;border-top:1px solid var(--hair-2)}
+.dr-nav{display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:999px;border:1px solid var(--hair-2);
+  font-size:.7rem;letter-spacing:.04em;color:var(--ink2);background:rgba(255,255,255,.55);transition:background .2s,color .2s}
+.dr-nav:hover{background:#17314d;color:#f2f8ff}
+.dr-index{font-family:var(--serif);font-weight:600;font-size:.68rem;letter-spacing:.18em;color:var(--ink3)}
+
+/* ---------- loading ---------- */
+#load{position:fixed;inset:0;z-index:20;display:grid;place-items:center;text-align:center;
+  background:radial-gradient(120% 100% at 50% 18%, #f6fbff 0%, #d6ebff 48%, #b7d8f6 100%);
+  transition:opacity .8s ease .15s, visibility 0s linear .95s}
+#load.done{opacity:0;visibility:hidden;pointer-events:none}
+.ld-wrap{display:flex;flex-direction:column;align-items:center;gap:14px}
+.ld-emblem{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 34% 30%, #fff9e8, #f3d891 58%, #dcae52 100%);
+  box-shadow:0 0 0 1px rgba(255,255,255,.8) inset, 0 16px 34px -16px rgba(120,80,10,.55);animation:breath 2.6s ease-in-out infinite}
+.ld-emblem svg{width:34px;height:34px}
+@keyframes breath{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.03)}}
+.ld-main{margin:4px 0 0;font-weight:300;font-size:1.16rem;letter-spacing:.14em;color:#16324f}
+.ld-sub{margin:0;font-family:var(--serif);font-weight:500;font-size:.68rem;letter-spacing:.26em;color:#5681ab}
+.ld-bar{width:190px;height:2px;margin-top:8px;background:rgba(30,72,116,.16);overflow:hidden;border-radius:2px}
+.ld-bar i{display:block;width:40%;height:100%;background:linear-gradient(90deg, var(--gold), var(--gold-hi));animation:slide 1.3s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
+
+.no3d-tip{display:none}
+html.no3d #stage{display:none}
+html.no3d .no3d-tip{display:grid;position:fixed;inset:0;place-items:center;z-index:30;background:#e8f3ff;font-size:.9rem;color:#274563}
+
+/* ---------- mobile ---------- */
+@media (max-width:640px){
+  .brand h1{font-size:1.36rem}
+  .brand-sub{font-size:.6rem;letter-spacing:.22em}
+  .emblem{width:36px;height:36px}.emblem svg{width:21px;height:21px}
+  .hud-tr{gap:6px}.pill{padding:6px 11px;font-size:.68rem}
+  #chips{left:0;right:0;bottom:calc(clamp(46px,7vh,62px) + 6px);max-width:none;padding:0 var(--pad);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;padding:7px 11px 7px 9px;font-size:.68rem}
+  .chip span{display:none}
+  #hint{font-size:.64rem;padding:6px 12px;bottom:12px;white-space:normal}
+  #foot{display:none}
+  #drawer{top:auto;bottom:0;left:0;right:0;width:auto;max-height:70vh;border-left:0;border-top:1px solid rgba(255,255,255,.85);border-radius:20px 20px 0 0;transform:translateY(104%)}
+  #drawer.open{transform:none}
+  #drawer::before{left:0;right:0;top:0;bottom:auto;width:auto;height:3px;background:linear-gradient(90deg, var(--accent), rgba(255,255,255,0) 80%)}
+  #veil.show{background:rgba(8,22,40,.16)}
+  .dr-head{padding:22px 22px 14px}
+  .dr-body{padding:16px 22px 6px}
+  .dr-foot{padding:12px 22px 18px}
+  .dr-lore{font-size:.86rem;line-height:1.8}
+}
+@media (prefers-reduced-motion:reduce){#load *,.ld-bar i{animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="[하늘섬 신전 3D 월드]"></canvas>
+<div class="wash" aria-hidden="true"></div>
+
+<header class="hud hud-tl">
+  <div class="emblem" aria-hidden="true">
+    <svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="5.4" fill="#b9822a"/><g stroke="#b9822a" stroke-width="1.7" stroke-linecap="round"><path d="M16 3.4v5.2M16 23.4v5.2M3.4 16h5.2M23.4 16h5.2M7.1 7.1l3.7 3.7M21.2 21.2l3.7 3.7M24.9 7.1l-3.7 3.7M10.8 21.2l-3.7 3.7"/></g></svg>
+  </div>
+  <div class="brand">
+    <div class="brand-kick">[DAY 2 · TRACK B · 02]</div>
+    <h1>[하늘섬 신전]</h1>
+    <div class="brand-sub">[SANCTUARIA CAELI]</div>
+  </div>
+</header>
+
+<div class="hud hud-tr">
+  <div class="pill"><i></i><span id="zone">[성역 광장]</span></div>
+  <div class="pill" id="found"><i></i><span>[발견 0 / 5]</span></div>
+</div>
+
+<nav class="hud" id="chips" aria-label="[유물 목록]"></nav>
+<div class="hud" id="hint">[WASD · 방향키] [이동]　[드래그] [시점]　[휠] [확대]　[바닥 클릭] [이동]　[유물 클릭] [열람]</div>
+<div class="hud" id="foot">[CC0 · Poly Haven HDRI · Grab3D · Carve · Kenney VFX]</div>
+
+<div id="veil"></div>
+<aside id="drawer" aria-hidden="true" aria-label="[유물 상세]">
+  <div class="dr-head">
+    <p class="dr-no">[01]</p>
+    <p class="dr-kick">[성물 · 천문]</p>
+    <h2 class="dr-title">[태양 원반]</h2>
+    <p class="dr-sub">[SOLARIUM · 해시계]</p>
+    <button class="dr-close" type="button">[닫기]</button>
+  </div>
+  <div class="dr-body">
+    <p class="dr-lore">[정오의 그림자가 가장 짧아지는 순간, 이 원반은 하늘섬 전체에 빛을 내려보낸다고 전해집니다.]</p>
+    <dl class="dr-facts"></dl>
+  </div>
+  <div class="dr-foot">
+    <button class="dr-nav dr-prev" type="button">[이전 유물]</button>
+    <span class="dr-index">[유물 1 / 5]</span>
+    <button class="dr-nav dr-next" type="button">[다음 유물]</button>
+  </div>
+</aside>
+
+<div id="load">
+  <div class="ld-wrap">
+    <div class="ld-emblem" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="5.4" fill="#b9822a"/><g stroke="#b9822a" stroke-width="1.7" stroke-linecap="round"><path d="M16 3.4v5.2M16 23.4v5.2M3.4 16h5.2M23.4 16h5.2M7.1 7.1l3.7 3.7M21.2 21.2l3.7 3.7M24.9 7.1l-3.7 3.7M10.8 21.2l-3.7 3.7"/></g></svg>
+    </div>
+    <p class="ld-main">[하늘섬으로 향하는 중…]</p>
+    <p class="ld-sub">[구름 바다 위 대리석 신전을 펼치는 중]</p>
+    <div class="ld-bar"><i></i></div>
+  </div>
+</div>
+<div class="no3d-tip">[이 브라우저에서는 3D 월드를 표시할 수 없습니다]</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/gltf-loader.js"></script>
+<script src="vendor/w02.config.js"></script>
+<script src="vendor/world.engine.js"></script>
+</body>
+</html>

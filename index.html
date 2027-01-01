@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060607">
 <meta name="color-scheme" content="dark">
-<title>INTERACTIVE 3D SHOWCASE — 공양식 4종</title>
-<meta name="description" content="3D 인터랙티브 웹 공양식 4종. 열기 · .zip 다운로드.">
+<title>INTERACTIVE 3D SHOWCASE — 오픈맵 3종 · 공양식 4종</title>
+<meta name="description" content="3D 인터랙티브 웹 월드. Day 2 오픈맵 탐험 3종 · Day 1 공양식 4종. 열기 · .zip 다운로드.">
 <style>
   :root{
     --bg:#060607;
@@ -84,6 +84,12 @@
   .btn.open span{transition:transform .3s ease}
   .card:hover .btn.open span{transform:translateX(4px)}
 
+  /* ── Day sections ── */
+  .day{margin-top:clamp(44px,6vw,72px)}
+  .day .grid{padding-top:0}
+  .day .sec-head{margin-bottom:clamp(16px,2vw,22px)}
+  .grid.cols3{grid-template-columns:repeat(3,minmax(0,1fr))}
+
   /* ── Roadmap ── */
   .roadmap{margin-top:clamp(56px,8vw,104px);border-top:1px solid var(--line);padding-top:clamp(28px,3.6vw,44px)}
   .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
@@ -115,6 +121,9 @@
   footer a{color:var(--muted);border-bottom:1px solid var(--line-2);padding-bottom:2px}
   footer a:hover,footer a:focus-visible{color:#fff;border-color:#fff}
 
+  @media (max-width:900px){
+    .grid.cols3{grid-template-columns:1fr}
+  }
   @media (max-width:760px){
     .grid{grid-template-columns:1fr}
   }
@@ -129,18 +138,78 @@
   <header class="topbar">
     <div class="brand"><i aria-hidden="true"></i>INTERACTIVE 3D SHOWCASE</div>
     <div class="top-meta" aria-label="문서 정보">
-      <span>VOL. 01 · v3.0</span>
-      <span>2027.01.01</span>
+      <span>VOL. 02 · DAY 2 LIVE</span>
+      <span>2027.01.02</span>
     </div>
   </header>
 
   <section class="hero">
-    <h1>공양식 <em>4종.</em></h1>
-    <p>3D 인터랙티브 웹 공양식 · v3.0 · 열기 · ↓ .zip 클릭 다운로드</p>
+    <h1>3D 월드 <em>7종.</em></h1>
+    <p>오픈맵 탐험 3종 · 공양식 4종 · 열기 · ↓ .zip 클릭 다운로드</p>
   </section>
 
   <main>
-    <section class="grid" aria-label="3D 월드 4종">
+    <section class="day" aria-labelledby="day2-title">
+      <div class="sec-head">
+        <h2 id="day2-title">DAY 2 · 오픈맵 탐험 3종</h2>
+        <p class="note">Track B · 2027.01.02</p>
+      </div>
+      <div class="grid cols3" aria-label="Day 2 오픈맵 3종">
+
+        <article class="card">
+          <a class="shot" href="2027-01-02-openmap-adventure/01-wind-meadow-village/index.html" aria-label="초원 바람 마을 열기">
+            <span class="num">01</span>
+            <img src="thumbs/d2-01-cover.png" alt="초원 바람 마을" width="1440" height="900" loading="eager">
+          </a>
+          <div class="body">
+            <h2>초원 바람 마을</h2>
+            <p class="feat">낮 초원 · WASD·클릭 이동 · 풍차·종루·우물</p>
+            <div class="cta">
+              <a class="btn open" href="2027-01-02-openmap-adventure/01-wind-meadow-village/index.html">열기 <span aria-hidden="true">→</span></a>
+              <a class="btn dl" href="downloads/d2-01-wind-meadow-village.zip" download aria-label="초원 바람 마을 .zip 다운로드 (6.1 MB)">↓ .zip <em>6.1 MB</em></a>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <a class="shot" href="2027-01-02-openmap-adventure/02-sky-island-sanctuary/index.html" aria-label="부유 하늘섬 신전 열기">
+            <span class="num">02</span>
+            <img src="thumbs/d2-02-cover.png" alt="부유 하늘섬 신전" width="1440" height="810" loading="eager">
+          </a>
+          <div class="body">
+            <h2>부유 하늘섬 신전</h2>
+            <p class="feat">하늘섬 신전 · WASD·클릭 이동 · 구름다리·연못</p>
+            <div class="cta">
+              <a class="btn open" href="2027-01-02-openmap-adventure/02-sky-island-sanctuary/index.html">열기 <span aria-hidden="true">→</span></a>
+              <a class="btn dl" href="downloads/d2-02-sky-island-sanctuary.zip" download aria-label="부유 하늘섬 신전 .zip 다운로드 (5.5 MB)">↓ .zip <em>5.5 MB</em></a>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <a class="shot" href="2027-01-02-openmap-adventure/03-lantern-night-market/index.html" aria-label="야간 등불 축제 거리 열기">
+            <span class="num">03</span>
+            <img src="thumbs/d2-03-cover.png" alt="야간 등불 축제 거리" width="1440" height="900" loading="lazy">
+          </a>
+          <div class="body">
+            <h2>야간 등불 축제 거리</h2>
+            <p class="feat">밤 등불 시장 · WASD·클릭 이동 · 화덕 광장·아치</p>
+            <div class="cta">
+              <a class="btn open" href="2027-01-02-openmap-adventure/03-lantern-night-market/index.html">열기 <span aria-hidden="true">→</span></a>
+              <a class="btn dl" href="downloads/d2-03-lantern-night-market.zip" download aria-label="야간 등불 축제 거리 .zip 다운로드 (14.6 MB)">↓ .zip <em>14.6 MB</em></a>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+    <section class="day" aria-labelledby="day1-title">
+      <div class="sec-head">
+        <h2 id="day1-title">DAY 1 · 공양식 4종</h2>
+        <p class="note">Track A · v3.0 · 2027.01.01</p>
+      </div>
+      <div class="grid" aria-label="3D 월드 4종">
 
       <article class="card">
         <a class="shot" href="2027-01-01-crimson-desert/01-obsidian-chrome/index.html" aria-label="옵시디언 크롬 열기">
@@ -202,12 +271,13 @@
         </div>
       </article>
 
+      </div>
     </section>
 
     <section class="roadmap" aria-labelledby="road-title">
       <div class="sec-head">
         <h2 id="road-title">투트랙 12일 로테이션</h2>
-        <p class="note">Cycle 1 · Day 01 live</p>
+        <p class="note">Cycle 1 · Day 02 live</p>
       </div>
       <div class="table-scroll">
         <table class="road">
@@ -215,11 +285,14 @@
             <tr><th>Day</th><th>트랙</th><th>컨셉</th><th>세트</th></tr>
           </thead>
           <tbody>
-            <tr class="now">
+            <tr>
               <td>01 · 01.01</td><td class="trk a">A · 인터랙티브</td><td>다크 고딕 / 라이트 아치 / 설산 / 숲 성소</td>
               <td>공개 —<a href="2027-01-01-crimson-desert/01-obsidian-chrome/index.html">01</a><a href="2027-01-01-crimson-desert/02-ivory-editorial/index.html">02</a><a href="2027-01-01-crimson-desert/03-cobalt-electric/index.html">03</a><a href="2027-01-01-crimson-desert/04-forest-gold/index.html">04</a></td>
             </tr>
-            <tr><td>02 · 01.02</td><td class="trk">B · 게임형 탐험</td><td>애니메이션풍 오픈맵 탐험</td><td>초원 바람 마을 · 부유 하늘섬 신전 · 야간 등불 축제 거리</td></tr>
+            <tr class="now">
+              <td>02 · 01.02</td><td class="trk a">B · 게임형 탐험</td><td>애니메이션풍 오픈맵 탐험</td>
+              <td>공개 —<a href="2027-01-02-openmap-adventure/01-wind-meadow-village/index.html">01</a><a href="2027-01-02-openmap-adventure/02-sky-island-sanctuary/index.html">02</a><a href="2027-01-02-openmap-adventure/03-lantern-night-market/index.html">03</a></td>
+            </tr>
             <tr><td>03 · 01.03</td><td class="trk a">A · 인터랙티브</td><td>고후킹 제품 쇼케이스 · 공간 리빌</td><td>글래스 모놀리스 · 리퀴드 크롬 스튜디오 · 매트 블랙 플래그십</td></tr>
             <tr><td>04 · 01.04</td><td class="trk">B · 게임형 탐험</td><td>도시 라이프 · 룸투어</td><td>선셋 해안도로 · 모던 3층 하우스 투어 · 도심 루프탑 라운지</td></tr>
             <tr><td>05 · 01.05</td><td class="trk a">A · 인터랙티브</td><td>키네틱 타이포 · 볼류메트릭 무대</td><td>광선 슬릿 타이포 · 중력 붕괴 카드덱 · 미러 터널 연설 무대</td></tr>
