@@ -99,6 +99,19 @@
     display:block;margin-top:8px;font-family:var(--mono);font-size:10.5px;
     letter-spacing:.16em;text-transform:uppercase;color:var(--dim);
   }
+  .v2bar{
+    display:flex;flex-wrap:wrap;gap:0;margin:28px 0 0;padding:0;list-style:none;
+    border-top:1px solid var(--line);border-left:1px solid var(--line);
+  }
+  .v2bar li{
+    flex:1 1 186px;padding:13px 16px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);
+    background:rgba(255,255,255,.015);
+    font-size:12.5px;font-weight:300;line-height:1.5;color:var(--muted);
+  }
+  .v2bar li b{
+    display:block;margin-bottom:5px;font-family:var(--mono);font-size:10px;font-weight:400;
+    letter-spacing:.16em;text-transform:uppercase;color:var(--text);
+  }
 
   /* ── Section heading ── */
   .sec-head{
@@ -161,6 +174,10 @@
     font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);
   }
   .kicker i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--muted)}
+  .kicker .ver{
+    margin-left:4px;padding:2px 6px;border:1px solid var(--line-2);border-radius:1px;
+    font-size:9.5px;letter-spacing:.14em;color:#e6e6ea;background:rgba(255,255,255,.055);
+  }
   .card h3{
     margin:0;font-weight:300;font-size:clamp(21px,2.2vw,28px);letter-spacing:-0.03em;line-height:1.18;
   }
@@ -179,12 +196,27 @@
     color:var(--muted);border:1px solid var(--line);padding:5px 8px;border-radius:1px;
   }
   .cta{
-    display:flex;align-items:center;justify-content:space-between;gap:12px;
-    margin-top:20px;padding-top:16px;border-top:1px solid var(--line);
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    margin:20px 0 0;padding-top:16px;border-top:1px solid var(--line);
     font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--text);
   }
-  .cta .arrow{transition:transform .35s ease}
+  .cta .open{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+  .cta .arrow{display:inline-block;transition:transform .35s ease}
   .card:hover .cta .arrow,.card:focus-within .cta .arrow{transform:translateX(6px)}
+  .cta .dl{
+    position:relative;z-index:4;display:inline-flex;align-items:center;gap:7px;
+    padding:7px 11px;border:1px solid var(--line-2);border-radius:1px;
+    background:rgba(255,255,255,.035);color:var(--text);
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;
+    white-space:nowrap;
+    transition:background .25s ease,border-color .25s ease,color .25s ease;
+  }
+  .cta .dl em{font-style:normal;letter-spacing:.06em;color:var(--muted);transition:color .25s ease}
+  .cta .dl:hover,.cta .dl:focus-visible{
+    background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.44);color:#fff;outline:none;
+  }
+  .cta .dl:hover em,.cta .dl:focus-visible em{color:#e8e8ec}
+  .cta .dl:focus-visible{outline:2px solid rgba(255,255,255,.5);outline-offset:2px}
   .stretch{position:absolute;inset:0;z-index:3}
   .stretch:focus-visible{outline:none}
 
@@ -267,7 +299,7 @@
   <header class="topbar">
     <div class="brand"><i aria-hidden="true"></i>INTERACTIVE 3D SHOWCASE</div>
     <div class="top-meta" aria-label="문서 정보">
-      <span>VOL. 01</span>
+      <span>VOL. 01 · v2.0</span>
       <span>2027.01.01</span>
       <span>NO EXTERNAL REQUESTS</span>
     </div>
@@ -288,12 +320,20 @@
       <div role="listitem"><b>0</b><span>External Requests</span></div>
       <div role="listitem"><b>100%</b><span>Local Assets</span></div>
     </div>
+    <ul class="v2bar" aria-label="v2.0 확장팩 업데이트">
+      <li><b>v2.0 Expansion</b>원경 세계 확장 · 하늘·대기 원근 강화</li>
+      <li><b>Artifacts</b>재 · 불티 · 꽃잎 · 눈 · 반딧불 GPU 입자</li>
+      <li><b>3D 10종</b>IBL·그림자·프레넬·갓레이·ACES·접촉 AO</li>
+      <li><b>Moonwalk Fix</b>정지 시 발 고정, 이동 방향으로 달리기</li>
+      <li><b>Lore Slots</b>[세계관 기록] 로어 슬롯 추가</li>
+      <li><b>.zip Download</b>월드별 원클릭 공양식 (19~32 MB)</li>
+    </ul>
   </section>
 
   <main>
     <div class="sec-head">
       <h2><small>Collection · 2027-01-01</small>붉은사막 다크 판타지 유적</h2>
-      <p class="note">Click a card to enter</p>
+      <p class="note">Click a card to enter · ↓ .zip to download</p>
     </div>
 
     <section class="grid" aria-label="3D 월드 4종">
@@ -305,13 +345,16 @@
           <span class="open-hint">Open ↗</span>
         </div>
         <div class="body">
-          <p class="kicker"><i aria-hidden="true"></i>Obsidian Chrome</p>
+          <p class="kicker"><i aria-hidden="true"></i>Obsidian Chrome <span class="ver">v2.0</span></p>
           <h3>옵시디언 크롬<span>Ashen Citadel</span></h3>
           <p class="concept">폭풍 전야의 잿빛 황혼, 화산암 절벽과 풍화된 흑석 고딕 유적 — 멀리 타오르는 앰버빛 지평선.</p>
           <ul class="tags">
-            <li>8 Scenes</li><li>WebGL 3D</li><li>CC0 Assets</li><li>Click Exhibits</li>
+            <li>8 Scenes</li><li>WebGL 3D</li><li>GPU Artifacts</li><li>Lore Slots</li>
           </ul>
-          <p class="cta"><span>월드 열기</span><span class="arrow" aria-hidden="true">→</span></p>
+          <p class="cta">
+            <span class="open">월드 열기 <span class="arrow" aria-hidden="true">→</span></span>
+            <a class="dl" href="downloads/01-obsidian-chrome-v2.zip" download aria-label="옵시디언 크롬 공양식 .zip 다운로드 (19.0 MB)">↓ 공양식 .zip <em>19.0 MB</em></a>
+          </p>
         </div>
         <a class="stretch" href="2027-01-01-crimson-desert/01-obsidian-chrome/index.html" aria-label="옵시디언 크롬 3D 월드 열기"></a>
       </article>
@@ -323,13 +366,16 @@
           <span class="open-hint">Open ↗</span>
         </div>
         <div class="body">
-          <p class="kicker"><i aria-hidden="true"></i>Ivory Editorial</p>
+          <p class="kicker"><i aria-hidden="true"></i>Ivory Editorial <span class="ver">v2.0</span></p>
           <h3>아이보리 에디토리얼<span>Travertine Ruins</span></h3>
           <p class="concept">황혼의 붉은 고원과 사막 절벽, 아이보리 대리석 회랑과 아치가 이어지는 트래버틴 유적.</p>
           <ul class="tags">
-            <li>8 Scenes</li><li>WebGL 3D</li><li>CC0 Assets</li><li>Click Exhibits</li>
+            <li>8 Scenes</li><li>WebGL 3D</li><li>GPU Artifacts</li><li>Lore Slots</li>
           </ul>
-          <p class="cta"><span>월드 열기</span><span class="arrow" aria-hidden="true">→</span></p>
+          <p class="cta">
+            <span class="open">월드 열기 <span class="arrow" aria-hidden="true">→</span></span>
+            <a class="dl" href="downloads/02-ivory-editorial-v2.zip" download aria-label="아이보리 에디토리얼 공양식 .zip 다운로드 (31.7 MB)">↓ 공양식 .zip <em>31.7 MB</em></a>
+          </p>
         </div>
         <a class="stretch" href="2027-01-01-crimson-desert/02-ivory-editorial/index.html" aria-label="아이보리 에디토리얼 3D 월드 열기"></a>
       </article>
@@ -341,13 +387,16 @@
           <span class="open-hint">Open ↗</span>
         </div>
         <div class="body">
-          <p class="kicker"><i aria-hidden="true"></i>Cobalt Electric</p>
+          <p class="kicker"><i aria-hidden="true"></i>Cobalt Electric <span class="ver">v2.0</span></p>
           <h3>코발트 일렉트릭<span>Orbital Vanguard</span></h3>
           <p class="concept">폭풍 설산 고원과 빙결의 고대 유적, 코발트 야광이 흐르는 능선 위를 달리는 궤도 선봉.</p>
           <ul class="tags">
-            <li>8 Scenes</li><li>WebGL 3D</li><li>CC0 Assets</li><li>2D Fallback</li>
+            <li>8 Scenes</li><li>WebGL 3D</li><li>GPU Artifacts</li><li>2D Fallback</li>
           </ul>
-          <p class="cta"><span>월드 열기</span><span class="arrow" aria-hidden="true">→</span></p>
+          <p class="cta">
+            <span class="open">월드 열기 <span class="arrow" aria-hidden="true">→</span></span>
+            <a class="dl" href="downloads/03-cobalt-electric-v2.zip" download aria-label="코발트 일렉트릭 공양식 .zip 다운로드 (18.9 MB)">↓ 공양식 .zip <em>18.9 MB</em></a>
+          </p>
         </div>
         <a class="stretch" href="2027-01-01-crimson-desert/03-cobalt-electric/index.html" aria-label="코발트 일렉트릭 3D 월드 열기"></a>
       </article>
@@ -359,13 +408,16 @@
           <span class="open-hint">Open ↗</span>
         </div>
         <div class="body">
-          <p class="kicker"><i aria-hidden="true"></i>Forest Gold</p>
+          <p class="kicker"><i aria-hidden="true"></i>Forest Gold <span class="ver">v2.0</span></p>
           <h3>포레스트 골드<span>Verdant Relic</span></h3>
-          <p class="concept">이끼 낀 고대 석조 숲 유적, 황혼의 금빛 햇살이 스며드는 에메랄드빛 깊은 협곡.</p>
+          <p class="concept">이끼 낀 고대 석조 숲 유적, 황금빛 햇살이 스며드는 에메랄드빛 깊은 협곡.</p>
           <ul class="tags">
-            <li>8 Scenes</li><li>WebGL 3D</li><li>CC0 Assets</li><li>2D Fallback</li>
+            <li>8 Scenes</li><li>WebGL 3D</li><li>GPU Artifacts</li><li>2D Fallback</li>
           </ul>
-          <p class="cta"><span>월드 열기</span><span class="arrow" aria-hidden="true">→</span></p>
+          <p class="cta">
+            <span class="open">월드 열기 <span class="arrow" aria-hidden="true">→</span></span>
+            <a class="dl" href="downloads/04-forest-gold-v2.zip" download aria-label="포레스트 골드 공양식 .zip 다운로드 (23.6 MB)">↓ 공양식 .zip <em>23.6 MB</em></a>
+          </p>
         </div>
         <a class="stretch" href="2027-01-01-crimson-desert/04-forest-gold/index.html" aria-label="포레스트 골드 3D 월드 열기"></a>
       </article>

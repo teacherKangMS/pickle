@@ -8,6 +8,7 @@
 <title>공양식 02 · 아이보리 에디토리얼</title>
 <!--
   공양식 02 · 아이보리 에디토리얼 — 스크롤 인터랙티브 3D 월드 (독립 실행형) · Sunlit Crimson Plateau & Travertine Ruins 리메이크
+  ── v2.0 확장팩(Sunlit Crimson Plateau v2): 원경 세계 확장 · GPU 대기 아티팩트 · HDRI 태양 정렬 갓레이 · 높이 안개 · 접촉 AO · [세계관 기록] 로어 슬롯 ──
   ─────────────────────────────────────────────────────────────
   배경 전체가 실제 CC0 에셋: Poly Haven equirect HDRI(evening_road_01_puresky) 하늘·IBL,
   cracked_red_ground PBR 지형, Poly Haven Namaqualand 절벽/바위/쿼버트리, Grab3D·Carve 석조 유적.
@@ -184,6 +185,12 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
 .d-points li::before{content:"";position:absolute;left:2px;top:.6em;width:6px;height:6px;background:var(--bronze-hi);border-radius:50%}
 .d-meta{margin:0;padding-top:12px;border-top:1px solid var(--hair);font-size:.62rem;letter-spacing:.04em;color:var(--ink3)}
 
+/* ---------- v2 world lore slot ([세계관 기록]) ---------- */
+.lore{margin:16px 0 0;padding:11px 14px;border-left:2px solid var(--terra);background:rgba(180,85,46,.06);font-size:.8rem;line-height:1.7;color:var(--ink2);word-break:keep-all}
+.lore b{display:inline-block;margin-right:6px;font-size:.64rem;font-weight:600;letter-spacing:.12em;color:var(--terra)}
+.scene--end .lore{text-align:left;max-width:520px;margin-left:auto;margin-right:auto}
+.d-lore{margin:0 0 14px;padding:11px 13px;border-left:2px solid var(--terra);background:rgba(180,85,46,.06);font-size:.83rem;line-height:1.72;color:var(--ink);word-break:keep-all}
+
 /* ---------- boot / fallback ---------- */
 .boot{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:9;padding:9px 16px;border:1px solid var(--hair-2);border-radius:2px;background:rgba(252,248,240,.86);font-size:.7rem;letter-spacing:.08em;color:var(--ink2);transition:opacity .6s, visibility .6s}
 .boot.gone{opacity:0;visibility:hidden}
@@ -271,6 +278,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
       <p class="stat">[한 문장으로 던지는 질문]</p>
       <p class="sub">[왜 지금 이 질문을 던져야 하는지 — 청중의 머릿속에 남길 한두 문장]</p>
       <p class="mini-note">라밤이 대리석 회랑을 돌아 달리기 시작합니다.</p>
+      <p class="lore"><b>[세계관 기록]</b> [이 장면 뒤에 흐르는 붉은 고원의 기록 — 황금 시간과 모래 바람, 오래된 회랑의 시간을 한 줄로 적습니다.]</p>
     </div>
   </section>
 
@@ -281,6 +289,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
       <p class="stat num"><span>00%</span><span class="ar">→</span><span>00%</span></p>
       <p class="sub">[숫자가 말하는 것 — 무엇이 얼마나 움직였고, 그래서 무엇이 달라졌는지]</p>
       <p class="chip">[기준 · 출처 · 기간]</p>
+      <p class="lore"><b>[세계관 기록]</b> [이 장면 뒤에 흐르는 붉은 고원의 기록 — 황금 시간과 모래 바람, 오래된 회랑의 시간을 한 줄로 적습니다.]</p>
     </div>
   </section>
 
@@ -291,6 +300,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
       <p class="stat">[전] <span class="ar">→</span> [후]</p>
       <p class="sub">[이 순간 무엇이 뒤집혔는지 — 한 문장으로 압축]</p>
       <p class="mini-note">회랑 한가운데, 빛나는 반사 연못 위로 도약합니다.</p>
+      <p class="lore"><b>[세계관 기록]</b> [이 장면 뒤에 흐르는 붉은 고원의 기록 — 황금 시간과 모래 바람, 오래된 회랑의 시간을 한 줄로 적습니다.]</p>
     </div>
   </section>
 
@@ -301,6 +311,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
       <p class="stat">[핵심 수치 또는 한 줄 결과]</p>
       <p class="sub">[무슨 일이 있었고, 왜 이 사례가 결정적인지]</p>
       <p class="chip">[출처 · 현장 · 날짜]</p>
+      <p class="lore"><b>[세계관 기록]</b> [이 장면 뒤에 흐르는 붉은 고원의 기록 — 황금 시간과 모래 바람, 오래된 회랑의 시간을 한 줄로 적습니다.]</p>
     </div>
   </section>
 
@@ -311,6 +322,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
       <p class="stat">[핵심 수치 또는 한 줄 결과]</p>
       <p class="sub">[무슨 일이 있었고, 사례 A와 무엇이 대비되는지]</p>
       <p class="chip">[출처 · 현장 · 날짜]</p>
+      <p class="lore"><b>[세계관 기록]</b> [이 장면 뒤에 흐르는 붉은 고원의 기록 — 황금 시간과 모래 바람, 오래된 회랑의 시간을 한 줄로 적습니다.]</p>
     </div>
   </section>
 
@@ -321,6 +333,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
       <p class="stat">[핵심 수치 또는 한 줄 결과]</p>
       <p class="sub">[무슨 일이 있었고, 앞의 두 사례와 어떻게 이어지는지]</p>
       <p class="chip">[출처 · 현장 · 날짜]</p>
+      <p class="lore"><b>[세계관 기록]</b> [이 장면 뒤에 흐르는 붉은 고원의 기록 — 황금 시간과 모래 바람, 오래된 회랑의 시간을 한 줄로 적습니다.]</p>
     </div>
   </section>
 
@@ -330,6 +343,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
       <h2 class="lede">[결론]</h2>
       <p class="stat">[한 줄 메시지]</p>
       <p class="sub">[마무리 — 청중이 오늘 가져갈 단 하나의 문장]</p>
+      <p class="lore"><b>[세계관 기록]</b> [이 장면 뒤에 흐르는 붉은 고원의 기록 — 황금 시간과 모래 바람, 오래된 회랑의 시간을 한 줄로 적습니다.]</p>
       <a class="cta" href="prompt:이 공양식으로 발표 자료를 완성해줘">[다음 단계 →]</a>
       <p class="fine">[강사명 · 소속 · 문의 · 링크]</p>
     </div>
@@ -368,6 +382,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
   <h3 class="d-title"></h3>
   <p class="d-desc"></p>
   <ul class="d-points"></ul>
+  <p class="d-lore"></p>
   <p class="d-meta"></p>
 </aside>
 
