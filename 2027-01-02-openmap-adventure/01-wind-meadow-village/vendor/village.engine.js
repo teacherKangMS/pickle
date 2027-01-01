@@ -1,1383 +1,1215 @@
 /* =====================================================================
-   🌾 초원 바람 마을 — 오픈맵 탐험 엔진 (three.js r159 · 로컬 전용)
-   - WASD/방향키 + 바닥 클릭 이동 · 드래그 궤도 카메라 · Raycaster 랜드마크 5곳
-   - Box3 콜라이더 + 축 분리 슬라이딩 · 스프링암 카메라 Raycaster(0.4m 당김, 지면 +0.85m)
-   - 실제 속도 기반 Idle↔Walk↔Run 가중치 정규화 합 1.0 · mixer.timeScale=0 미사용
-   - 리타게팅: Quaternius Medieval 여성 리그 + CC0 애니메이션 소스(idle-a/walk/jog)
+   village.engine.js — 🌾 초원 바람 마을 · 오픈맵 탐험 엔진 (three.js r159)
+   Round 1 · 실사 PBR 전면 리메이크 (100% Poly Haven CC0)
+
+   - Poly Haven HDRI → PMREMGenerator IBL + 실측 태양 방향 DirectionalLight + 2048 PCFSoftShadowMap
+   - 지형: leafy_grass PBR 높이맵 + grass_path_2 길 데칼 + cobblestone_floor_08 광장
+   - 건축/자연/소품: 전부 텍스처 PBR GLB (vendor/scene) · Box3 콜라이더 · 슬라이딩 충돌(관통 0)
+   - 주인공: 자체 내장 클립(idle-a / walk / jog) 단일 리깅 GLB, 정면 +Z, mixer.timeScale = 1
+   - 카메라: 궤도 + 스프링암 Raycaster(0.4 m 앞 당김, y >= terrainH + 0.85)
+   - 이동 방향 = 모델 정면 정렬(dot > 0.85, 뒤로 걷기 0), 속도 기반 Idle↔Walk↔Run 가중치 합 1.0
+   - 기록 5곳 Raycaster 클릭 → 슬라이드 드로어(배경 유지) · 미니맵 · 나침반 · 바람 칩
    ===================================================================== */
 (function () {
   'use strict';
-  var V = window.VILLAGE, T = THREE, doc = document;
+  var C = window.VILLAGE;
+  if (!C || !window.THREE) return;
+  var T = window.THREE;
+  var doc = document, root = doc.documentElement;
   var clamp = function (v, a, b) { return Math.min(b, Math.max(a, v)); };
   var lerp = function (a, b, t) { return a + (b - a) * t; };
-  var smoothstep = V.smoothstep;
-  function wrapAngle(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
-  function approach(cur, tgt, maxDelta) { if (cur < tgt) return Math.min(tgt, cur + maxDelta); return Math.max(tgt, cur - maxDelta); }
+  var damp = function (cur, target, lambda, dt) { return cur + (target - cur) * (1 - Math.exp(-lambda * dt)); };
+  var V3 = function (x, y, z) { return new T.Vector3(x, y, z); };
+  var angDiff = function (a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+  var qs = function (s) { return doc.querySelector(s); };
   function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-  function $(s) { return doc.querySelector(s); }
 
-  var renderer, scene, camera, sun, hemi, skyTex, sunDir = new T.Vector3(0.4, 0.8, 0.45).normalize();
-  var MODELS = {}, PARTS = {};
-  var colliders = [];          // {box:Box3, label, kind}
-  var landmarkList = [];       // {def, root, anchor:Vector3, center:Vector3}
-  var clickRoots = [];
-  var millBlades = null;
-  var smokeEmitters = [];
-  var grassMats = [];
-  var updatables = [];
-  var clock = { t: 0 };
-  var world = window.__world = { ready: false, mode: 'loading', errors: [], info: {} };
+  /* ---------- public API object ---------- */
+  var W = window.__world = { ready: false, error: null, mode: 'loading', errors: [], info: {} };
+  var QS = {}; try { var _q = new URLSearchParams(location.search); QS.get = function (k) { return _q.get(k); }; } catch (e) { QS.get = function () { return null; }; }
 
-  var state = {
-    yaw: V.camera.yaw, pitch: V.camera.pitch, dist: V.camera.dist, arm: V.camera.dist,
-    focus: new T.Vector3(),
-    hero: { x: V.hero.start.x, z: V.hero.start.z, y: 0, yaw: V.hero.start.yaw, speed: 0, velYaw: V.hero.start.yaw },
-    moveTarget: null,
-    discovered: {},
-    pointerDown: null, dragging: false, hoverLm: null
-  };
+  /* ---------- WebGL probe ---------- */
+  function webglOK() {
+    try {
+      var cv = doc.createElement('canvas');
+      var gl = cv.getContext('webgl2') || cv.getContext('webgl');
+      if (!gl) return false;
+      var ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext();
+      return true;
+    } catch (e) { return false; }
+  }
+  if (!webglOK()) { root.classList.add('no3d'); W.error = 'no-webgl'; return; }
 
-  /* ============================ 1. Renderer / Scene ============================ */
-  var canvas = $('#stage');
-  renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  var canvas = doc.getElementById('stage');
+  var renderer;
+  try {
+    renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' });
+  } catch (e) { root.classList.add('no3d'); W.error = 'renderer-failed'; return; }
+
+  var IS_SOFTWARE = false;
+  try {
+    var _gl = renderer.getContext();
+    var _dbg = _gl.getExtension('WEBGL_debug_renderer_info');
+    if (_dbg) { var _rn = String(_gl.getParameter(_dbg.UNMASKED_RENDERER_WEBGL) || ''); IS_SOFTWARE = /swiftshader|llvmpipe|software/i.test(_rn); }
+  } catch (e) {}
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, C.dprMax || 1.75));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
-  renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.03;
-  renderer.shadowMap.enabled = true;
+  renderer.toneMappingExposure = C.exposure || 1.0;
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.shadowMap.enabled = !QS.get('noshadow');
   renderer.shadowMap.type = T.PCFSoftShadowMap;
 
-  scene = new T.Scene();
-  scene.fog = new T.FogExp2(0xd2e7f3, 0.0056);
+  var MAX_ANISO = 8;
+  try { MAX_ANISO = renderer.capabilities.getMaxAnisotropy() || 8; } catch (e) {}
 
-  camera = new T.PerspectiveCamera(V.camera.fov, window.innerWidth / window.innerHeight, V.camera.near, V.camera.far);
+  function tuneMat(m) {
+    if (!m) return;
+    var keys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
+    for (var i = 0; i < keys.length; i++) {
+      var t = m[keys[i]];
+      if (t && t.isTexture) {
+        t.anisotropy = MAX_ANISO;
+        if (keys[i] === 'map' || keys[i] === 'emissiveMap') { if (t.colorSpace !== T.SRGBColorSpace) t.colorSpace = T.SRGBColorSpace; }
+        else if (t.colorSpace !== T.NoColorSpace) t.colorSpace = T.NoColorSpace;
+        t.needsUpdate = true;
+      }
+    }
+    m.needsUpdate = true;
+  }
+  canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); console.warn('[meadow] webgl context lost'); }, false);
 
-  sun = new T.DirectionalLight(0xfff3de, 2.55);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.near = 1; sun.shadow.camera.far = 140;
-  sun.shadow.camera.left = -34; sun.shadow.camera.right = 34;
-  sun.shadow.camera.top = 34; sun.shadow.camera.bottom = -34;
-  sun.shadow.bias = -0.0007; sun.shadow.normalBias = 0.035;
-  scene.add(sun); scene.add(sun.target);
-  hemi = new T.HemisphereLight(0xbfe2ff, 0x6f9550, 0.62);
-  scene.add(hemi);
+  /* ---------- scene / camera ---------- */
+  var scene = new T.Scene();
+  scene.background = new T.Color(0xbdd9ee);
+  if (C.fog) scene.fog = new T.Fog(C.fog.color, C.fog.near, C.fog.far);
+  var camera = new T.PerspectiveCamera(C.fov || 46, window.innerWidth / window.innerHeight, C.near || 0.1, C.far || 420);
+  function applyFov() { camera.fov = (window.innerWidth < window.innerHeight ? 60 : (C.fov || 46)); camera.updateProjectionMatrix(); }
+  applyFov();
 
-  var maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-
-  /* ============================ 2. Sky / PMREM ============================ */
-  function analyzeSun(img) {
+  /* ---------- post pass: ACES + day grade + IGN dither ---------- */
+  var post = null;
+  (function initPost() {
+    if (!C.post || !renderer.capabilities.isWebGL2) return;
     try {
-      var c = doc.createElement('canvas'); c.width = 256; c.height = 128;
-      var g = c.getContext('2d', { willReadFrequently: true });
-      g.drawImage(img, 0, 0, 256, 128);
-      var d = g.getImageData(0, 0, 256, 128).data;
-      var lum = new Float32Array(256 * 128), maxL = 0, i;
-      for (i = 0; i < lum.length; i++) {
-        var r = d[i * 4] / 255, gg = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255;
-        var l = 0.2126 * r + 0.7152 * gg + 0.0722 * b;
-        lum[i] = l; if (l > maxL) maxL = l;
-      }
-      var th = maxL * 0.86, sx = 0, sy = 0, sw = 0;
-      for (var y = 0; y < 128; y++) for (var x = 0; x < 256; x++) {
-        var ll = lum[y * 256 + x];
-        if (ll >= th) { var w = ll - th + 1e-4; sx += x * w; sy += y * w; sw += w; }
-      }
-      if (sw <= 0) return null;
-      var u = (sx / sw + 0.5) / 256, v = (sy / sw + 0.5) / 128;
-      var lat = (0.5 - v) * Math.PI, phi = (u - 0.5) * Math.PI * 2;
-      return { dir: new T.Vector3(Math.cos(phi) * Math.cos(lat), Math.sin(lat), Math.sin(phi) * Math.cos(lat)), u: u, v: v };
-    } catch (e) { return null; }
+      var rt = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: true, stencilBuffer: false });
+      try { rt.samples = IS_SOFTWARE ? 0 : 4; } catch (e) {}
+      var mat = new T.ShaderMaterial({
+        uniforms: {
+          tDiffuse: { value: rt.texture }, uExposure: { value: C.exposure || 1.0 },
+          uDither: { value: C.post.dither === undefined ? 1.2 : C.post.dither },
+          uContrast: { value: C.post.contrast === undefined ? 1.03 : C.post.contrast },
+          uSaturation: { value: C.post.saturation === undefined ? 1.05 : C.post.saturation },
+          uLift: { value: new T.Vector3().fromArray(C.post.lift || [0, 0, 0]) },
+          uGain: { value: new T.Vector3().fromArray(C.post.gain || [1, 1, 1]) },
+          uVignette: { value: C.post.vignette === undefined ? 0.12 : C.post.vignette },
+          uRes: { value: new T.Vector2(2, 2) }
+        },
+        vertexShader: ['varying vec2 vUv;', 'void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'].join('\n'),
+        fragmentShader: [
+          'uniform sampler2D tDiffuse;',
+          'uniform float uExposure, uDither, uContrast, uSaturation, uVignette;',
+          'uniform vec3 uLift, uGain;',
+          'uniform vec2 uRes;',
+          'varying vec2 vUv;',
+          'vec3 RRTAndODTFit(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }',
+          'vec3 ACESFilmic(vec3 color){',
+          '  const mat3 ACESInputMat = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));',
+          '  const mat3 ACESOutputMat = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));',
+          '  color *= uExposure / 0.6;',
+          '  color = ACESInputMat * color;',
+          '  color = RRTAndODTFit(color);',
+          '  color = ACESOutputMat * color;',
+          '  return clamp(color, 0.0, 1.0);',
+          '}',
+          'vec3 linToSRGB(vec3 c){ return mix(pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) * 1.055 - 0.055, c * 12.92, step(c, vec3(0.0031308))); }',
+          'float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }',
+          'void main(){',
+          '  vec3 col = texture2D(tDiffuse, vUv).rgb;',
+          '  col = ACESFilmic(col);',
+          '  col = linToSRGB(col);',
+          '  float l = dot(col, vec3(0.2126, 0.7152, 0.0722));',
+          '  col = mix(vec3(l), col, uSaturation);',
+          '  col = (col - 0.5) * uContrast + 0.5;',
+          '  col = col * uGain + uLift;',
+          '  vec2 q = vUv - 0.5;',
+          '  float vig = 1.0 - dot(q, q) * uVignette * 2.6;',
+          '  col *= clamp(vig, 0.0, 1.0);',
+          '  float n = ign(gl_FragCoord.xy) + ign(gl_FragCoord.xy + vec2(17.0, 31.0)) - 1.0;',
+          '  col += n * (uDither / 255.0);',
+          '  col = clamp(col, 0.0, 254.0 / 255.0);',
+          '  gl_FragColor = vec4(col, 1.0);',
+          '}'
+        ].join('\n'),
+        depthTest: false, depthWrite: false, toneMapped: false
+      });
+      var qScene = new T.Scene();
+      var quad = new T.Mesh(new T.PlaneGeometry(2, 2), mat);
+      quad.frustumCulled = false; qScene.add(quad);
+      post = { rt: rt, mat: mat, scene: qScene, cam: new T.Camera() };
+      sizePost();
+    } catch (e) { console.warn('[meadow] post disabled', e); post = null; }
+  })();
+  if (QS.get('nopost')) post = null;
+  function sizePost() {
+    if (!post) return;
+    var s = renderer.getDrawingBufferSize(new T.Vector2());
+    post.rt.setSize(s.x, s.y); post.mat.uniforms.uRes.value.set(s.x, s.y);
+  }
+  function renderFrame() {
+    if (post) {
+      renderer.setRenderTarget(post.rt); renderer.render(scene, camera);
+      renderer.setRenderTarget(null); renderer.render(post.scene, post.cam);
+    } else renderer.render(scene, camera);
   }
 
-  function loadSky() {
-    return new Promise(function (res) {
-      new T.TextureLoader().load('vendor/sky/sky_meadow.jpg', function (tex) {
+  /* =====================================================================
+     SKY — Poly Haven HDRI → PMREMGenerator IBL (no rotation: sun measured)
+     ===================================================================== */
+  var skyReady = new Promise(function (res) {
+    if (!T.RGBELoader) { res(false); return; }
+    var ld = new T.RGBELoader();
+    ld.load(C.sky.url, function (tex) {
+      try {
         tex.mapping = T.EquirectangularReflectionMapping;
-        tex.colorSpace = T.SRGBColorSpace;
         tex.minFilter = T.LinearFilter; tex.magFilter = T.LinearFilter;
-        tex.anisotropy = maxAniso;
-        skyTex = tex;
         scene.background = tex;
-        scene.backgroundIntensity = 1.0;
+        scene.backgroundIntensity = C.sky.backgroundIntensity === undefined ? 1 : C.sky.backgroundIntensity;
         try {
           var pm = new T.PMREMGenerator(renderer);
           pm.compileEquirectangularShader();
           var rt = pm.fromEquirectangular(tex);
+          rt.texture.name = 'PMREM_meadow';
           scene.environment = rt.texture;
           pm.dispose();
-        } catch (e) { console.warn('[village] pmrem failed', e); }
-        var s = analyzeSun(tex.image);
-        if (s && s.dir.y > 0.25) sunDir.copy(s.dir).normalize();
-        // keep sun above horizon and pleasant
-        if (sunDir.y < 0.5) { sunDir.y = 0.62; sunDir.normalize(); }
-        world.info.sunElevation = +(Math.asin(sunDir.y) * 180 / Math.PI).toFixed(1);
-        world.info.sunDir = sunDir.toArray().map(function (v) { return +v.toFixed(3); });
-        res(true);
-      }, undefined, function () { scene.background = new T.Color(0xa9d4f2); res(false); });
+        } catch (e) { console.warn('[meadow] pmrem failed', e); }
+        W.info.sky = { ok: true, w: tex.image && tex.image.width, h: tex.image && tex.image.height };
+      } catch (e) { console.warn('[meadow] sky setup failed', e); }
+      res(true);
+    }, undefined, function () { console.warn('[meadow] sky load failed'); res(false); });
+  });
+
+  /* =====================================================================
+     GROUND — heightmap terrain (leafy_grass PBR) + path decals + cobble plaza
+     ===================================================================== */
+  function loadTex(url, srgb) {
+    return new Promise(function (res) {
+      new T.TextureLoader().load(url, function (t) { t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.anisotropy = MAX_ANISO; res(t); }, undefined, function () { console.warn('[meadow] tex missing', url); res(null); });
     });
   }
-
-  /* ============================ 3. Terrain / Plaza / Paths ============================ */
-  var terrainMesh = null;
-  function loadTex3D(loader, set) {
-    // set: {diff, nor, arm}
-    return Promise.all(['diff', 'nor', 'arm'].map(function (k) {
+  function alphaCanvas(draw) {
+    var c = doc.createElement('canvas'); c.width = 128; c.height = 128;
+    var g = c.getContext('2d'); var img = g.createImageData(128, 128);
+    for (var y = 0; y < 128; y++) for (var x = 0; x < 128; x++) {
+      var a = draw(x / 127, y / 127);
+      var i = (y * 128 + x) * 4;
+      img.data[i] = 255; img.data[i + 1] = 255; img.data[i + 2] = 255; img.data[i + 3] = Math.round(clamp(a, 0, 1) * 255);
+    }
+    g.putImageData(img, 0, 0);
+    var t = new T.CanvasTexture(c);
+    t.wrapS = T.ClampToEdgeWrapping; t.wrapT = T.ClampToEdgeWrapping; t.colorSpace = T.NoColorSpace; t.needsUpdate = true;
+    return t;
+  }
+  function hash2(x, y) { var s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }
+  function vnoise(x, y) {
+    var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    var u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    var a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+    return lerp(lerp(a, b, u), lerp(c, d, u), v);
+  }
+  var pathAlphaTex = null, plazaAlphaTex = null;
+  var groundReady = (function () {
+    var TL = new T.TextureLoader();
+    var texP = Promise.all([
+      loadTexTL(C.ground.grass.map, true, 1, 1), loadTexTL(C.ground.grass.normalMap, false, 1, 1), loadTexTL(C.ground.grass.roughnessMap, false, 1, 1),
+      loadTexTL(C.ground.path.map, true, 1, 1), loadTexTL(C.ground.path.normalMap, false, 1, 1), loadTexTL(C.ground.path.roughnessMap, false, 1, 1),
+      loadTexTL(C.ground.cobble.map, true, 1, 1), loadTexTL(C.ground.cobble.normalMap, false, 1, 1), loadTexTL(C.ground.cobble.roughnessMap, false, 1, 1)
+    ]);
+    function loadTexTL(url, srgb, rx, ry) {
       return new Promise(function (res) {
-        loader.load(set[k], function (t) {
-          t.wrapS = t.wrapT = T.RepeatWrapping;
-          t.anisotropy = maxAniso;
-          if (k === 'diff') t.colorSpace = T.SRGBColorSpace;
-          if (k === 'arm') t.channel = 0;
-          res(t);
-        }, undefined, function () { res(null); });
+        TL.load(url, function (t) {
+          t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry);
+          t.anisotropy = MAX_ANISO; t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; res(t);
+        }, undefined, function () { console.warn('[meadow] ground tex missing', url); res(null); });
       });
-    }));
-  }
-
-  function buildTerrain(tex) {
-    var SIZE = 244, SEG = 144;
-    var geo = new T.PlaneGeometry(SIZE, SIZE, SEG, SEG);
-    geo.rotateX(-Math.PI / 2);
-    var pos = geo.attributes.position, uv = geo.attributes.uv;
-    var colors = new Float32Array(pos.count * 3);
-    var rnd = mulberry32(77);
-    for (var i = 0; i < pos.count; i++) {
-      var x = pos.getX(i), z = pos.getZ(i);
-      var h = V.terrainH(x, z);
-      pos.setY(i, h);
-      uv.setXY(i, x / SIZE * 44 + 0.5, z / SIZE * 44 + 0.5);
-      // slope estimate
-      var e = 0.8;
-      var hx = V.terrainH(x + e, z) - V.terrainH(x - e, z);
-      var hz = V.terrainH(x, z + e) - V.terrainH(x, z - e);
-      var slope = Math.sqrt(hx * hx + hz * hz) / (2 * e);
-      var k = 0.86 + 0.19 * smoothstep(0.5, 12, h) - 0.14 * smoothstep(0.25, 0.9, slope);
-      k += (Math.sin(x * 0.31 + z * 0.17) + Math.sin(x * 0.11 - z * 0.23 + 1.3)) * 0.018;
-      colors[i * 3] = k * (0.80 + 0.04 * smoothstep(2, 12, h));
-      colors[i * 3 + 1] = k * 1.05;
-      colors[i * 3 + 2] = k * (0.74 - 0.05 * smoothstep(2, 12, h));
     }
-    geo.setAttribute('color', new T.BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-    var mat = new T.MeshStandardMaterial({
-      map: tex[0], normalMap: tex[1], roughnessMap: tex[2], aoMap: tex[2], aoMapIntensity: 0.55,
-      roughness: 1.0, metalness: 0.0, vertexColors: true, normalScale: new T.Vector2(0.85, 0.85), envMapIntensity: 0.55
-    });
-    if (tex[1]) tex[1].colorSpace = T.NoColorSpace;
-    terrainMesh = new T.Mesh(geo, mat);
-    terrainMesh.receiveShadow = true;
-    terrainMesh.name = 'terrain';
-    scene.add(terrainMesh);
-  }
-
-  function buildPlaza(tex) {
-    var R = 11.5;
-    var geo = new T.CircleGeometry(R, 80, 0, Math.PI * 2);
-    geo.rotateX(-Math.PI / 2);
-    var uv = geo.attributes.uv;
-    for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 5.0, uv.getY(i) * 5.0);
-    var mat = new T.MeshStandardMaterial({
-      map: tex[0], normalMap: tex[1], roughnessMap: tex[2], aoMap: tex[2], aoMapIntensity: 0.5,
-      roughness: 1.0, metalness: 0.0, normalScale: new T.Vector2(0.9, 0.9), envMapIntensity: 0.45,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
-    });
-    var m = new T.Mesh(geo, mat);
-    m.position.y = 0.045; m.receiveShadow = true; m.name = 'plaza';
-    scene.add(m);
-  }
-
-  var pathCurves = [], pathSamples = [];
-  function buildPaths(tex) {
-    var mat = new T.MeshStandardMaterial({
-      map: tex[0], normalMap: tex[1], roughnessMap: tex[2], aoMap: tex[2], aoMapIntensity: 0.5,
-      roughness: 1.0, metalness: 0.0, normalScale: new T.Vector2(0.9, 0.9), envMapIntensity: 0.45, side: T.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
-    });
-    V.paths.forEach(function (pdef) {
-      var pts = pdef.pts.map(function (p) { return new T.Vector3(p[0], 0, p[1]); });
-      var curve = new T.CatmullRomCurve3(pts, false, 'catmullrom', 0.4);
-      var len = curve.getLength();
-      var N = Math.max(8, Math.ceil(len / 0.7));
-      var sp = curve.getSpacedPoints(N);
-      pathCurves.push({ curve: curve, len: len });
-      var verts = [], uvs = [], idx = [], dist = 0;
-      for (var i = 0; i <= N; i++) {
-        var a = sp[Math.max(0, i - 1)], b = sp[Math.min(N, i + 1)];
-        var tx = b.x - a.x, tz = b.z - a.z;
-        var tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
-        var nx = -tz, nz = tx;
-        var w = pdef.width * 0.5 * (1 + 0.06 * Math.sin(i * 0.6 + pdef.pts[0][0]));
-        if (i > 0) dist += sp[i].distanceTo(sp[i - 1]);
-        var lx = sp[i].x + nx * w, lz = sp[i].z + nz * w;
-        var rx = sp[i].x - nx * w, rz = sp[i].z - nz * w;
-        verts.push(lx, V.terrainH(lx, lz) + 0.075, lz, rx, V.terrainH(rx, rz) + 0.075, rz);
-        uvs.push(0, dist / 2.5, 1, dist / 2.5);
-        pathSamples.push({ x: sp[i].x, z: sp[i].z, hw: pdef.width * 0.5 });
-        if (i < N) { var k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    return texP.then(function (t) {
+      /* ---- terrain mesh ---- */
+      var Tm = C.terrain, size = Tm.size, seg = Tm.seg;
+      var geo = new T.PlaneGeometry(size, size, seg, seg);
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(Tm.center[0], 0, Tm.center[1]);
+      var pos = geo.attributes.position, uv = geo.attributes.uv, cnt = pos.count;
+      var col = new Float32Array(cnt * 3);
+      for (var i = 0; i < cnt; i++) {
+        var x = pos.getX(i), z = pos.getZ(i);
+        var y = C.terrainH(x, z);
+        pos.setY(i, y);
+        uv.setXY(i, x / Tm.tile, z / Tm.tile);
+        /* 잔디 색조 변화: 큰 스케일 음영 + 미세 얼룩 */
+        var n1 = vnoise(x * 0.085 + 11.3, z * 0.085 + 4.1);
+        var n2 = vnoise(x * 0.31 + 2.7, z * 0.31 + 9.4);
+        var hx = C.terrainH(x + 1.2, z) - C.terrainH(x - 1.2, z);
+        var hz = C.terrainH(x, z + 1.2) - C.terrainH(x, z - 1.2);
+        var slope = Math.min(1, Math.hypot(hx, hz) / 3.0);
+        var k = 0.80 + 0.18 * n1 + 0.08 * n2 - 0.12 * slope;
+        col[i * 3] = k * (0.985 + 0.05 * n1);
+        col[i * 3 + 1] = k * 1.0;
+        col[i * 3 + 2] = k * (0.90 + 0.03 * n2);
       }
-      var g = new T.BufferGeometry();
-      g.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
-      g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
-      g.setIndex(idx); g.computeVertexNormals();
-      var m = new T.Mesh(g, mat);
-      m.receiveShadow = true; m.name = 'path-' + pdef.id;
-      scene.add(m);
+      geo.setAttribute('color', new T.BufferAttribute(col, 3));
+      geo.computeVertexNormals();
+      var gmat = new T.MeshStandardMaterial({
+        map: t[0], normalMap: t[1], roughnessMap: t[2], roughness: 1.0, metalness: 0.0,
+        vertexColors: true, envMapIntensity: 0.42, color: 0xffffff
+      });
+      if (gmat.normalMap) gmat.normalScale = new T.Vector2(1.15, 1.15);
+      tuneMat(gmat);
+      var gmesh = new T.Mesh(geo, gmat); gmesh.receiveShadow = true; gmesh.name = 'terrain'; scene.add(gmesh);
+
+      /* ---- path ribbons (grass_path_2 decal) ---- */
+      pathAlphaTex = alphaCanvas(function (u, v) {
+        var e = Math.min(u, 1 - u);
+        var n = 0.10 * (vnoise(u * 9.0 + 3.1, v * 9.0 + 7.7) - 0.5) + 0.06 * (vnoise(u * 23.0, v * 23.0) - 0.5);
+        var w = 0.24 + n;
+        return C.smoothstep(0.0, w, e);
+      });
+      var pmat = new T.MeshStandardMaterial({
+        map: t[3], normalMap: t[4], roughnessMap: t[5], roughness: 1.0, metalness: 0.0,
+        transparent: true, alphaMap: pathAlphaTex, envMapIntensity: 0.5, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, color: 0xf2ead8
+      });
+      if (pmat.normalMap) pmat.normalScale = new T.Vector2(1.0, 1.0);
+      pathAlphaTex.channel = 1;
+      tuneMat(pmat);
+      (C.paths || []).forEach(function (pd) {
+        var cps = pd.pts.map(function (q) { return V3(q[0], 0, q[1]); });
+        var curve = new T.CatmullRomCurve3(cps, false, 'catmullrom', 0.35);
+        var len = curve.getLength();
+        var N = Math.max(10, Math.round(len / 0.9));
+        var pts = curve.getSpacedPoints(N);
+        var verts = [], uvs = [], uv1s = [], idx = [];
+        var half = pd.width * 0.5;
+        for (var k = 0; k <= N; k++) {
+          var p = pts[k];
+          var pa = pts[Math.max(0, k - 1)], pb = pts[Math.min(N, k + 1)];
+          var tx = pb.x - pa.x, tz = pb.z - pa.z, tl = Math.hypot(tx, tz) || 1;
+          var nx = -tz / tl, nz = tx / tl;
+          var s = k / N;
+          for (var j = 0; j < 3; j++) {
+            var off = (j - 1) * half;
+            var vx = p.x + nx * off, vz = p.z + nz * off;
+            var crown = (j === 1 ? 0.045 : 0.0);
+            verts.push(vx, C.terrainH(vx, vz) + 0.028 + crown, vz);
+            uvs.push((off + half) / (pd.width) * (pd.width / 2.6), s * len / 2.6);
+            uv1s.push((off + half) / pd.width, s);
+          }
+          if (k < N) {
+            var a0 = k * 3, b0 = (k + 1) * 3;
+            idx.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0);
+            idx.push(a0 + 1, a0 + 2, b0 + 1, a0 + 2, b0 + 2, b0 + 1);
+          }
+        }
+        var pg = new T.BufferGeometry();
+        pg.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
+        pg.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+        pg.setAttribute('uv1', new T.Float32BufferAttribute(uv1s, 2));
+        pg.setIndex(idx); pg.computeVertexNormals();
+        var pm = new T.Mesh(pg, pmat); pm.receiveShadow = true; pm.renderOrder = 2; pm.frustumCulled = false; pm.name = 'path-' + pd.id;
+        scene.add(pm);
+      });
+
+      /* ---- cobble plaza disc ---- */
+      plazaAlphaTex = alphaCanvas(function (u, v) {
+        var dx = u - 0.5, dy = v - 0.5, d = Math.sqrt(dx * dx + dy * dy) * 2.0; /* 0 center .. 1 edge */
+        var n = 0.10 * (vnoise(u * 8.0 + 5.2, v * 8.0 + 1.4) - 0.5) + 0.045 * (vnoise(u * 21.0, v * 21.0) - 0.5);
+        return 1.0 - C.smoothstep(0.885 + n, 0.995 + n, d);
+      });
+      var PZ = C.plaza, r = PZ.r;
+      var cgeo = new T.CircleGeometry(r, 72, 0, Math.PI * 2);
+      var rings = 12;
+      cgeo = new T.RingGeometry(0.0001, r, 72, rings);
+      cgeo.rotateX(-Math.PI / 2);
+      var cpos = cgeo.attributes.position;
+      var cuv = new Float32Array(cpos.count * 2), cuv1 = new Float32Array(cpos.count * 2);
+      for (var c2 = 0; c2 < cpos.count; c2++) {
+        var px = cpos.getX(c2) + PZ.x, pz = cpos.getZ(c2) + PZ.z, py = C.terrainH(px, pz) + 0.03;
+        cpos.setY(c2, py);
+        cuv[c2 * 2] = px / PZ.tile; cuv[c2 * 2 + 1] = pz / PZ.tile;
+        cuv1[c2 * 2] = (cpos.getX(c2) / r) * 0.5 + 0.5; cuv1[c2 * 2 + 1] = (cpos.getZ(c2) / r) * 0.5 + 0.5;
+      }
+      cgeo.setAttribute('uv', new T.BufferAttribute(cuv, 2));
+      cgeo.setAttribute('uv1', new T.BufferAttribute(cuv1, 2));
+      cgeo.computeVertexNormals();
+      var cmat = new T.MeshStandardMaterial({
+        map: t[6], normalMap: t[7], roughnessMap: t[8], roughness: 1.0, metalness: 0.0,
+        transparent: true, alphaMap: plazaAlphaTex, envMapIntensity: 0.42, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, color: 0xd6cec0
+      });
+      if (cmat.normalMap) cmat.normalScale = new T.Vector2(1.1, 1.1);
+      plazaAlphaTex.channel = 1;
+      tuneMat(cmat);
+      var cmesh = new T.Mesh(cgeo, cmat); cmesh.position.set(PZ.x, 0, PZ.z); cmesh.receiveShadow = true; cmesh.renderOrder = 3; cmesh.name = 'plaza';
+      scene.add(cmesh);
+      return true;
     });
-    // densify path samples for distance queries
-    pathSamples.sort(function () { return 0; });
+  })();
+
+  /* =====================================================================
+     SCATTER — Poly Haven PBR GLBs, pick-able kit pieces, Box3 colliders
+     ===================================================================== */
+  var scatterRoot = new T.Group(); scatterRoot.name = 'scenery'; scene.add(scatterRoot);
+  var collisionRoot = new T.Group(); collisionRoot.name = 'colliders'; scene.add(collisionRoot);
+  var unitBox = new T.BoxGeometry(1, 1, 1);
+  var colliderMat = new T.MeshBasicMaterial({ visible: false });
+  var colliders = [];
+  var colliderMeshes = [];
+  var scatterPlaced = 0;
+  var scatterStats = { tris: 0 };
+
+  function pushBox(box, kind, label) {
+    var c = { minX: box.min.x, minY: box.min.y, minZ: box.min.z, maxX: box.max.x, maxY: box.max.y, maxZ: box.max.z, kind: kind, label: label };
+    colliders.push(c);
+    var sx = Math.max(0.03, c.maxX - c.minX), sy = Math.max(0.03, c.maxY - c.minY), sz = Math.max(0.03, c.maxZ - c.minZ);
+    var m = new T.Mesh(unitBox, colliderMat);
+    m.position.set((c.minX + c.maxX) / 2, (c.minY + c.maxY) / 2, (c.minZ + c.maxZ) / 2);
+    m.scale.set(sx, sy, sz); m.visible = false; m.matrixAutoUpdate = false;
+    m.updateMatrix(); m.updateMatrixWorld(true);
+    m.userData.collider = c;
+    collisionRoot.add(m); colliderMeshes.push(m);
+    return c;
   }
-  function distToPath(x, z) {
-    var best = 1e9;
-    for (var i = 0; i < pathSamples.length; i++) {
-      var s = pathSamples[i];
-      var dx = x - s.x, dz = z - s.z;
-      var d = Math.sqrt(dx * dx + dz * dz) - s.hw;
-      if (d < best) best = d;
+  function pushTrunkBox(cx, cz, gy, r, h, label) {
+    pushBox(new T.Box3(V3(cx - r, gy, cz - r), V3(cx + r, gy + h, cz + r)), 'trunk', label);
+  }
+  function addCarvedCollider(box, spec, ry, label) {
+    var min = box.min, max = box.max, cx = (min.x + max.x) / 2, cz = (min.z + max.z) / 2, h = max.y - min.y;
+    /* this kit's arch pieces run along their local Z axis (long axis = Z);
+       after rotation ry the long axis lies along world Z when |cos ry| is large */
+    var spanZ = Math.abs(Math.cos(ry)) > 0.7;
+    if (!spanZ) {
+      var hw = (max.x - min.x) * spec.halfW, topY = min.y + h * spec.top;
+      pushBox(new T.Box3(V3(min.x, min.y, min.z), V3(cx - hw, max.y, max.z)), 'arch-leg', label);
+      pushBox(new T.Box3(V3(cx + hw, min.y, min.z), V3(max.x, max.y, max.z)), 'arch-leg', label);
+      pushBox(new T.Box3(V3(cx - hw, topY, min.z), V3(cx + hw, max.y, max.z)), 'arch-lintel', label);
+    } else {
+      var hwz = (max.z - min.z) * spec.halfW, topYz = min.y + h * spec.top;
+      pushBox(new T.Box3(V3(min.x, min.y, min.z), V3(max.x, max.y, cz - hwz)), 'arch-leg', label);
+      pushBox(new T.Box3(V3(min.x, min.y, cz + hwz), V3(max.x, max.y, max.z)), 'arch-leg', label);
+      pushBox(new T.Box3(V3(min.x, topYz, cz - hwz), V3(max.x, max.y, cz + hwz)), 'arch-lintel', label);
     }
-    return best;
   }
 
-  /* ============================ 4. Models ============================ */
-  function prepTemplate(g) {
-    var root = g.scene; root.updateMatrixWorld(true);
-    var box = new T.Box3().setFromObject(root);
-    root.traverse(function (o) {
-      if (o.isMesh) {
-        o.castShadow = true; o.receiveShadow = true;
-        var m = o.material;
-        if (m && m.isMeshStandardMaterial) {
-          if (m.map) m.map.anisotropy = maxAniso;
-          m.metalness = 0.04;
-          m.roughness = Math.max(0.72, m.roughness || 0.72);
-          m.envMapIntensity = 0.6;
+  function loadGLTF(url) {
+    return new Promise(function (res, rej) {
+      var ld = new T.GLTFLoader();
+      ld.load(url, res, undefined, function (e) { rej(e || new Error('gltf load failed: ' + url)); });
+    });
+  }
+
+  function placeGroup(g, gltfScene) {
+    var src = gltfScene;
+    if (g.pick) {
+      var n = gltfScene.getObjectByName(g.pick);
+      if (!n) { console.warn('[meadow] pick missing', g.pick); return; }
+      src = n;
+    }
+    /* measure in clean local space */
+    var probe = new T.Group();
+    var inner0 = src.clone(true);
+    inner0.position.set(0, 0, 0); inner0.quaternion.identity(); inner0.scale.set(1, 1, 1);
+    probe.add(inner0); probe.updateMatrixWorld(true);
+    var bb = new T.Box3().setFromObject(probe);
+    if (bb.isEmpty()) return;
+    var c = bb.getCenter(V3(0, 0, 0)), size = bb.getSize(V3(0, 0, 0));
+
+    /* style once per material */
+    var styled = new Set();
+    src.traverse(function (o) {
+      if (!o.isMesh) return;
+      var m = o.material;
+      if (!m || styled.has(m)) return;
+      styled.add(m);
+      var meshMats = Array.isArray(m) ? m : [m];
+      meshMats.forEach(function (mm) {
+        if (g.tint !== undefined) mm.color = new T.Color(g.tint);
+        if (g.rough !== undefined) mm.roughness = clamp((mm.roughness === undefined ? 1 : mm.roughness) * g.rough, 0.05, 1.4);
+        if (g.env !== undefined) mm.envMapIntensity = g.env;
+        if (g.double) mm.side = T.DoubleSide;
+        tuneMat(mm);
+      });
+    });
+    var castOn = !!(g.cast && !g.noCast);
+    src.traverse(function (o) { if (o.isMesh) { o.castShadow = castOn; o.receiveShadow = true; o.frustumCulled = true; } });
+
+    /* ---- InstancedMesh path (dense foliage): one draw call per mesh ---- */
+    if (g.instanced) {
+      var probeI = new T.Group();
+      var innerI = src.clone(true);
+      innerI.position.set(-c.x, -bb.min.y, -c.z); innerI.quaternion.identity(); innerI.scale.set(1, 1, 1);
+      probeI.add(innerI); probeI.updateMatrixWorld(true);
+      var meshList = [];
+      innerI.traverse(function (o) { if (o.isMesh) meshList.push(o); });
+      var dummy = new T.Object3D(); dummy.rotation.order = 'YXZ';
+      var mtx = new T.Matrix4();
+      var live = g.instances.filter(function (it) { return (it.s === undefined ? 1 : it.s) > 0.001; });
+      meshList.forEach(function (mo) {
+        var rel = mo.matrixWorld.clone();
+        var im = new T.InstancedMesh(mo.geometry, mo.material, live.length);
+        im.castShadow = castOn; im.receiveShadow = true; im.frustumCulled = false;
+        var tm = 0; if (mo.geometry.index) tm = mo.geometry.index.count / 3; else tm = mo.geometry.attributes.position.count / 3;
+        for (var k = 0; k < live.length; k++) {
+          var it = live[k], sc = it.s === undefined ? 1 : it.s;
+          var gy = C.terrainH(it.x || 0, it.z || 0);
+          dummy.position.set(it.x || 0, gy + (it.y || 0), it.z || 0);
+          dummy.rotation.set(it.rx || 0, it.ry || 0, it.rz || 0);
+          dummy.scale.setScalar(sc);
+          dummy.updateMatrix();
+          mtx.multiplyMatrices(dummy.matrix, rel);
+          im.setMatrixAt(k, mtx);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        im.name = 'inst|' + (g.pick || g.url) + '|' + scatterPlaced;
+        scatterRoot.add(im); scatterPlaced++;
+        scatterStats.tris += tm * live.length;
+      });
+      return;
+    }
+
+    g.instances.forEach(function (it) {
+      var s = it.s === undefined ? 1 : it.s;
+      if (!(s > 0.001)) return;
+      var wrap = new T.Group();
+      var inner = src.clone(true);
+      inner.position.set(-c.x, -bb.min.y, -c.z);
+      inner.quaternion.identity(); inner.scale.set(1, 1, 1);
+      wrap.add(inner);
+      wrap.scale.setScalar(s);
+      wrap.rotation.order = 'YXZ';
+      wrap.rotation.set(it.rx || 0, it.ry || 0, it.rz || 0);
+      var gy = C.terrainH(it.x || 0, it.z || 0);
+      wrap.position.set(it.x || 0, gy + (it.y || 0), it.z || 0);
+      wrap.name = 'sc|' + (g.url || '') + '|' + scatterPlaced;
+      wrap.updateMatrixWorld(true);
+      scatterRoot.add(wrap);
+      scatterPlaced++;
+      if (!it.noCol && !g.noCol) {
+        if (g.trunk !== undefined) {
+          var hy = Math.min(size.y * s, 2.4);
+          pushTrunkBox(wrap.position.x, wrap.position.z, gy, Math.max(0.22, g.trunk * s), hy, g.url);
+        } else {
+          var box = new T.Box3().setFromObject(wrap);
+          if (!box.isEmpty()) {
+            if (g.carve) addCarvedCollider(box, g.carve, it.ry || 0, g.url); else pushBox(box, 'prop', g.url);
+          }
         }
       }
+      /* triangle count bookkeeping */
+      var tris = 0;
+      inner.traverse(function (o) { if (o.isMesh && o.geometry && o.geometry.index) tris += o.geometry.index.count / 3; else if (o.isMesh && o.geometry) tris += o.geometry.attributes.position.count / 3; });
+      scatterStats.tris += tris * s * s * 0 + tris;
     });
-    return { scene: root, box: box, size: box.getSize(new T.Vector3()), animations: g.animations || [] };
   }
 
-  function loadModels(progress) {
-    var loader = new T.GLTFLoader();
-    var keys = Object.keys(V.models);
-    var done = 0;
-    return Promise.all(keys.map(function (k) {
+  var scatterReady = (function () {
+    var list = C.scatter || [];
+    var cache = {};
+    return Promise.all(list.map(function (g) {
+      var p = cache[g.url] || (cache[g.url] = loadGLTF(g.url));
+      return p.then(function (gltf) { placeGroup(g, gltf.scene); }).catch(function (e) { console.warn('[meadow] scatter fail', g.url, e); });
+    })).then(function () { return true; });
+  })();
+
+  /* =====================================================================
+     LIGHTS — sun aligned to HDRI sun + hemi + bounce + point lights
+     ===================================================================== */
+  var sunDir = V3(C.sky.sunDir[0], C.sky.sunDir[1], C.sky.sunDir[2]).normalize();
+  var hemi = new T.HemisphereLight(C.hemi.sky, C.hemi.ground, C.hemi.intensity); scene.add(hemi);
+  var sunLight = new T.DirectionalLight(C.sun.color, C.sun.intensity); scene.add(sunLight); scene.add(sunLight.target);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(C.sun.shadowSize || 2048, C.sun.shadowSize || 2048);
+  var SR = C.sun.shadowRange || 32;
+  sunLight.shadow.camera.near = 4; sunLight.shadow.camera.far = 120;
+  sunLight.shadow.camera.left = -SR; sunLight.shadow.camera.right = SR; sunLight.shadow.camera.top = SR; sunLight.shadow.camera.bottom = -SR;
+  sunLight.shadow.bias = C.sun.bias || -0.0008; sunLight.shadow.normalBias = C.sun.normalBias || 0.035; sunLight.shadow.radius = C.sun.radius || 2.0;
+  var bounceLight = new T.DirectionalLight(C.bounce.color, C.bounce.intensity); bounceLight.position.set(-sunDir.x * 20, 8, -sunDir.z * 20); scene.add(bounceLight); scene.add(bounceLight.target);
+
+  var pointLights = [];
+  (C.pointLights || []).forEach(function (pl, i) {
+    var l = new T.PointLight(pl.color, pl.intensity, pl.dist, pl.decay);
+    l.position.set(pl.pos[0], pl.pos[1], pl.pos[2]); l.userData = { base: pl.intensity, flicker: pl.flicker || 0, seed: i * 1.73, key: pl.key };
+    scene.add(l); pointLights.push(l);
+  });
+
+  /* =====================================================================
+     VFX — Kenney CC0 sprites (glow · spark · smoke_a · leaf_atlas)
+     ===================================================================== */
+  var vfxTex = {};
+  var vfxReady = (function () {
+    var files = (C.vfx && C.vfx.files) || {};
+    var tl = new T.TextureLoader();
+    return Promise.all(Object.keys(files).map(function (k) {
       return new Promise(function (res) {
-        loader.load('vendor/models/' + V.models[k], function (g) {
-          var tpl = prepTemplate(g);
-          MODELS[k] = tpl;
-          PARTS[k] = null;
-          done++; progress(done / keys.length);
-          res();
-        }, undefined, function (e) {
-          console.warn('[village] model failed', k, e);
-          world.errors.push('model load failed: ' + k);
-          done++; progress(done / keys.length); res();
-        });
+        tl.load(C.vfx.base + files[k], function (t) { t.colorSpace = T.SRGBColorSpace; t.anisotropy = Math.min(4, MAX_ANISO); t.needsUpdate = true; vfxTex[k] = t; res(true); }, undefined, function () { console.warn('[meadow] vfx missing', k); res(false); });
       });
-    }));
-  }
+    })).then(function () { return true; });
+  })();
 
-  function getParts(key) {
-    if (PARTS[key]) return PARTS[key];
-    var tpl = MODELS[key]; if (!tpl) return [];
-    tpl.scene.updateMatrixWorld(true);
-    var parts = [];
-    tpl.scene.traverse(function (o) {
-      if (o.isMesh) parts.push({ geometry: o.geometry, material: o.material, matrix: o.matrixWorld.clone() });
-    });
-    PARTS[key] = parts;
-    return parts;
-  }
-
-  function placeProp(p) {
-    var tpl = MODELS[p.m]; if (!tpl) return null;
-    var g = tpl.scene.clone(true);
-    var y = V.terrainH(p.x, p.z) + (p.dy || 0);
-    g.position.set(p.x, y, p.z);
-    g.rotation.y = p.ry || 0;
-    g.scale.setScalar(p.s || 1);
-    g.updateMatrixWorld(true);
-    scene.add(g);
-    p._obj = g; p._y = y;
-    if (p.landmark) { /* landmark click roots registered below */ }
-    // collider (OBB: local half-extents × scale, rotated by ry)
-    if (p.col === 'box') {
-      var b = tpl.box, k = p.shrink === undefined ? 0.94 : p.shrink, sc = p.s || 1, ry = p.ry || 0;
-      var hx = (b.max.x - b.min.x) / 2 * k * sc, hz = (b.max.z - b.min.z) / 2 * k * sc;
-      var lcx = (b.min.x + b.max.x) / 2 * sc, lcz = (b.min.z + b.max.z) / 2 * sc;
-      var cosR = Math.cos(ry), sinR = Math.sin(ry);
-      var cx = p.x + lcx * cosR + lcz * sinR;
-      var cz = p.z - lcx * sinR + lcz * cosR;
-      var col = { cx: cx, cz: cz, hx: hx, hz: hz, cos: cosR, sin: sinR, minY: y + b.min.y * sc, maxY: y + b.max.y * sc, label: p.m, kind: 'prop' };
-      colliders.push(col); p._box = col;
-    } else if (p.col === 'trunk') {
-      var r = 0.34 * (p.s || 1);
-      var col2 = { cx: p.x, cz: p.z, hx: r, hz: r, cos: 1, sin: 0, minY: y - 0.2, maxY: y + 3.0 * (p.s || 1), label: p.m, kind: 'trunk' };
-      colliders.push(col2); p._box = col2;
-    }
-    return g;
-  }
-
-  /* ============================ 5. Scatter / Instancing ============================ */
-  var scatterInfo = { trees: [], rocks: [], bushes: [] };
-
-  function inAnyBox(x, z, pad) {
-    for (var i = 0; i < colliders.length; i++) {
-      var c = colliders[i];
-      var dx = x - c.cx, dz = z - c.cz;
-      var lx = dx * c.cos - dz * c.sin, lz = dx * c.sin + dz * c.cos;
-      if (Math.abs(lx) < c.hx + pad && Math.abs(lz) < c.hz + pad) return true;
-    }
-    return false;
-  }
-  function inRectR(rect, x, z, pad) {
-    return rect && x > rect.x0 - pad && x < rect.x1 + pad && z > rect.z0 - pad && z < rect.z1 + pad;
-  }
-
-  function buildInstances(key, list, opts) {
-    // list: [{x,y,z,ry,s, sy(optional)}]
-    if (!list.length) return null;
-    var parts = getParts(key);
-    if (!parts.length) return null;
-    var group = new T.Group(), meshes = [];
-    var mat = opts && opts.patchMaterial ? opts.patchMaterial : null;
-    parts.forEach(function (pt) {
-      var m = pt.material;
-      if (opts && opts.wind) m = applyWindToMaterial(m, opts.wind, key);
-      var im = new T.InstancedMesh(pt.geometry, m, list.length);
-      im.castShadow = opts && opts.castShadow !== undefined ? opts.castShadow : true;
-      im.receiveShadow = opts && opts.receiveShadow !== undefined ? opts.receiveShadow : true;
-      im.frustumCulled = false;
-      var mat4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), po = new T.Vector3(), e = new T.Euler();
-      for (var i = 0; i < list.length; i++) {
-        var it = list[i];
-        e.set(0, it.ry || 0, 0); q.setFromEuler(e);
-        sc.set(it.s, (it.sy === undefined ? it.s : it.sy), it.s);
-        po.set(it.x, it.y, it.z);
-        mat4.compose(po, q, sc);
-        mat4.multiply(pt.matrix);
-        im.setMatrixAt(i, mat4);
-      }
-      im.instanceMatrix.needsUpdate = true;
-      group.add(im); meshes.push(im);
-    });
-    scene.add(group);
-    return meshes;
-  }
-
-  function applyWindToMaterial(mat, wind, key) {
-    // clone once per (material,key) so uniform uTime is shared per template
-    if (mat.userData.__windPatched) return mat;
-    var m = mat.clone();
-    m.userData.__windPatched = true;
-    m.onBeforeCompile = function (shader) {
-      shader.uniforms.uTime = { value: 0 };
-      shader.uniforms.uWindAmp = { value: wind.amp };
-      shader.uniforms.uWindFreq = { value: wind.freq };
-      shader.uniforms.uWindDir = { value: new T.Vector2(wind.dx, wind.dz) };
-      shader.vertexShader = 'uniform float uTime; uniform float uWindAmp; uniform float uWindFreq; uniform vec2 uWindDir;\n' + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', [
-        '#include <begin_vertex>',
-        '#ifdef USE_INSTANCING',
-        '  vec3 wpos = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;',
-        '#else',
-        '  vec3 wpos = vec3(0.0);',
-        '#endif',
-        '  float hgt = max(position.y, 0.0);',
-        '  float ph = wpos.x * 0.35 + wpos.z * 0.27;',
-        '  float sw = sin(uTime * uWindFreq + ph) * 0.55 + sin(uTime * uWindFreq * 1.9 + ph * 1.7) * 0.28;',
-        '  transformed.x += uWindDir.x * sw * uWindAmp * hgt;',
-        '  transformed.z += uWindDir.y * sw * uWindAmp * hgt;'
-      ].join('\n'));
-      grassMats.push({ shader: shader });
-    };
-    m.customProgramCacheKey = function () { return 'wind_' + key; };
-    return m;
-  }
-
-  function buildScatter() {
-    var S = V.scatter, rnd = mulberry32(S.seed);
-    var plazaR = 11.9;
-
-    // --- grass tufts ---
-    var grassLists = {};
-    S.grassTemplates.forEach(function (k) { grassLists[k] = []; });
-    var tries = 0, placed = 0;
-    while (placed < S.grassCount && tries < S.grassCount * 12) {
-      tries++;
-      var a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * S.grassRadius;
-      var x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-      if (rr < plazaR) continue;
-      if (distToPath(x, z) < 0.55) continue;
-      if (inAnyBox(x, z, 0.35)) continue;
-      if (inRectR(S.wheatField, x, z, 0.2) || inRectR(S.garden, x, z, 0.2)) continue;
-      // density falls off with radius a bit
-      if (rr > 46 && rnd() < 0.55) continue;
-      var k = S.grassTemplates[Math.floor(rnd() * S.grassTemplates.length)];
-      var s = 0.60 + rnd() * 0.62;
-      grassLists[k].push({ x: x, y: V.terrainH(x, z) - 0.02, z: z, ry: rnd() * Math.PI * 2, s: s });
-      placed++;
-    }
-    Object.keys(grassLists).forEach(function (k) {
-      buildInstances(k, grassLists[k], { wind: { amp: 0.16, freq: 1.85, dx: 0.93, dz: 0.36 }, castShadow: false, receiveShadow: true });
-    });
-
-    // --- flowers (patches) ---
-    var flowerLists = {};
-    S.flowerTemplates.forEach(function (k) { flowerLists[k] = []; });
-    S.flowerPatches.forEach(function (pt) {
-      var cx = pt[0], cz = pt[1], rad = pt[2];
-      for (var i = 0; i < S.flowerPerPatch; i++) {
-        var a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * rad;
-        var x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
-        if (Math.hypot(x, z) < plazaR + 0.5) continue;
-        if (distToPath(x, z) < 0.6) continue;
-        if (inAnyBox(x, z, 0.35)) continue;
-        if (inRectR(S.wheatField, x, z, 0.2) || inRectR(S.garden, x, z, 0.2)) continue;
-        var k = S.flowerTemplates[Math.floor(rnd() * S.flowerTemplates.length)];
-        var s = 0.95 + rnd() * 0.75;
-        flowerLists[k].push({ x: x, y: V.terrainH(x, z) - 0.01, z: z, ry: rnd() * Math.PI * 2, s: s });
-      }
-    });
-    Object.keys(flowerLists).forEach(function (k) {
-      buildInstances(k, flowerLists[k], { wind: { amp: 0.09, freq: 2.0, dx: 0.93, dz: 0.36 }, castShadow: false, receiveShadow: true });
-    });
-
-    // --- wheat field ---
-    var wheatLists = {}; S.wheatTemplates.forEach(function (k) { wheatLists[k] = []; });
-    var WF = S.wheatField;
-    for (var z = WF.z0; z <= WF.z1; z += WF.stepZ) {
-      for (var x = WF.x0; x <= WF.x1; x += WF.stepX) {
-        var jx = x + (rnd() - 0.5) * 0.34, jz = z + (rnd() - 0.5) * 0.34;
-        // keep off east path
-        if (distToPath(jx, jz) < 0.7) continue;
-        if (Math.hypot(jx, jz) < plazaR) continue;
-        var k = S.wheatTemplates[Math.floor(rnd() * S.wheatTemplates.length)];
-        wheatLists[k].push({ x: jx, y: V.terrainH(jx, jz), z: jz, ry: rnd() * Math.PI * 2, s: 1.15 + rnd() * 0.45 });
-      }
-    }
-    Object.keys(wheatLists).forEach(function (k) {
-      buildInstances(k, wheatLists[k], { wind: { amp: 0.15, freq: 1.7, dx: 0.93, dz: 0.36 }, castShadow: false, receiveShadow: true });
-    });
-
-    // --- garden rows ---
-    var G = S.garden, gl = { pumpkin: [], carrot: [], lettuce: [], corn: [] };
-    var veg = ['carrot', 'lettuce', 'corn', 'pumpkin'];
-    var rowIdx = 0;
-    for (var gz = G.z0; gz <= G.z1; gz += 0.9) {
-      var kind = veg[rowIdx % veg.length]; rowIdx++;
-      for (var gx = G.x0; gx <= G.x1; gx += 0.95) {
-        var px = gx + (rnd() - 0.5) * 0.18, pz = gz + (rnd() - 0.5) * 0.18;
-        if (distToPath(px, pz) < 0.7) continue;
-        gl[kind].push({ x: px, y: V.terrainH(px, pz), z: pz, ry: rnd() * 6.28, s: kind === 'corn' ? 0.85 + rnd() * 0.2 : 1.25 + rnd() * 0.4 });
-      }
-    }
-    ['pumpkin', 'carrot', 'lettuce', 'corn'].forEach(function (k) {
-      buildInstances(k, gl[k], { wind: k === 'corn' ? { amp: 0.14, freq: 1.8, dx: 0.93, dz: 0.36 } : null, castShadow: true, receiveShadow: true });
-    });
-
-    // --- trees inner / outer ---
-    var treeLists = {}; S.treeTemplates.forEach(function (k) { treeLists[k] = []; });
-    function tryTree(x, z, s, inner) {
-      var k = S.treeTemplates[Math.floor(rnd() * S.treeTemplates.length)];
-      // prefer Deciduous/Birch near village, Pine on outer ridge
-      if (!inner && Math.hypot(x, z) > 66 && rnd() < 0.45) k = rnd() < 0.5 ? 'pt1' : 'pt2';
-      var it = { x: x, y: V.terrainH(x, z) - 0.05, z: z, ry: rnd() * Math.PI * 2, s: s, key: k };
-      treeLists[k].push(it);
-      scatterInfo.trees.push(it);
-      if (inner) {
-        var r = 0.36 * s;
-        colliders.push({ cx: x, cz: z, hx: r, hz: r, cos: 1, sin: 0, minY: it.y - 0.2, maxY: it.y + 3.0 * s, label: 'tree', kind: 'trunk' });
-      }
-    }
-    var inner = [], tries = 0;
-    while (inner.length < S.treesInner && tries < 4000) {
-      tries++;
-      var a = rnd() * Math.PI * 2, rr = 19 + Math.sqrt(rnd()) * 38;
-      var x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-      if (Math.hypot(x, z) > 57) continue;
-      if (distToPath(x, z) < 2.4) continue;
-      if (inAnyBox(x, z, 1.6)) continue;
-      if (inRectR(S.wheatField, x, z, 2.0) || inRectR(S.garden, x, z, 2.0)) continue;
-      var ok = true;
-      for (var i = 0; i < inner.length; i++) { if (Math.hypot(inner[i].x - x, inner[i].z - z) < 5.2) { ok = false; break; } }
-      if (!ok) continue;
-      inner.push({ x: x, z: z }); tryTree(x, z, 1.75 + rnd() * 0.85, true);
-    }
-    var outer = 0; tries = 0;
-    while (outer < S.treesOuter && tries < 6000) {
-      tries++;
-      var a = rnd() * Math.PI * 2, rr = 60 + Math.sqrt(rnd()) * 36;
-      var x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-      if (Math.hypot(x, z) > 100) continue;
-      if (distToPath(x, z) < 2.2) continue;
-      var ok2 = true;
-      for (var i = 0; i < scatterInfo.trees.length; i++) { if (Math.hypot(scatterInfo.trees[i].x - x, scatterInfo.trees[i].z - z) < 4.2) { ok2 = false; break; } }
-      if (!ok2) continue;
-      outer++; tryTree(x, z, 1.9 + rnd() * 0.95, false);
-    }
-    Object.keys(treeLists).forEach(function (k) {
-      buildInstances(k, treeLists[k], { wind: { amp: 0.035, freq: 1.1, dx: 0.93, dz: 0.36 }, castShadow: true, receiveShadow: true });
-    });
-
-    // --- bushes ---
-    var bushLists = {}; S.bushTemplates.forEach(function (k) { bushLists[k] = []; });
-    var bc = 0; tries = 0;
-    while (bc < S.bushes && tries < 3000) {
-      tries++;
-      var a = rnd() * Math.PI * 2, rr = 13 + Math.sqrt(rnd()) * 42;
-      var x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-      if (distToPath(x, z) < 1.1) continue;
-      if (inAnyBox(x, z, 0.7)) continue;
-      if (inRectR(S.wheatField, x, z, 1.2) || inRectR(S.garden, x, z, 1.2)) continue;
-      var k = S.bushTemplates[Math.floor(rnd() * S.bushTemplates.length)];
-      var s = 1.25 + rnd() * 0.8;
-      bushLists[k].push({ x: x, y: V.terrainH(x, z) - 0.03, z: z, ry: rnd() * 6.28, s: s });
-      scatterInfo.bushes.push({ x: x, z: z });
-      bc++;
-    }
-    Object.keys(bushLists).forEach(function (k) {
-      buildInstances(k, bushLists[k], { castShadow: true, receiveShadow: true });
-    });
-
-    // --- rocks ---
-    var rockLists = {}; S.rockTemplates.forEach(function (k) { rockLists[k] = []; });
-    var rc = 0; tries = 0;
-    while (rc < S.rocks && tries < 3000) {
-      tries++;
-      var a = rnd() * Math.PI * 2, rr = 15 + Math.sqrt(rnd()) * 42;
-      var x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-      if (distToPath(x, z) < 1.5) continue;
-      if (inAnyBox(x, z, 0.9)) continue;
-      if (inRectR(S.wheatField, x, z, 1.2) || inRectR(S.garden, x, z, 1.2)) continue;
-      var k = S.rockTemplates[Math.floor(rnd() * S.rockTemplates.length)];
-      var s = Math.hypot(x, z) > 34 ? 1.1 + rnd() * 1.3 : 0.75 + rnd() * 0.75;
-      rockLists[k].push({ x: x, y: V.terrainH(x, z) - 0.05, z: z, ry: rnd() * 6.28, s: s });
-      scatterInfo.rocks.push({ x: x, z: z, s: s });
-      if (s > 1.0) {
-        var half = 0.5 * s;
-        colliders.push({ cx: x, cz: z, hx: half, hz: half, cos: 1, sin: 0, minY: V.terrainH(x, z) - 0.3, maxY: V.terrainH(x, z) + 1.2 * s, label: 'rock', kind: 'rock' });
-      }
-      rc++;
-    }
-    Object.keys(rockLists).forEach(function (k) {
-      buildInstances(k, rockLists[k], { castShadow: true, receiveShadow: true });
+  var glows = [];
+  function buildGlows() {
+    (C.glows || []).forEach(function (g, i) {
+      var m = new T.SpriteMaterial({ map: vfxTex.glow || null, color: g.color, transparent: true, opacity: g.opacity, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false });
+      var s = new T.Sprite(m);
+      s.position.set(g.pos[0], g.pos[1], g.pos[2]); s.scale.setScalar(g.scale);
+      s.userData = { baseScale: g.scale, baseOp: g.opacity, seed: i * 1.37, key: g.key };
+      s.renderOrder = 6; scene.add(s); glows.push(s);
     });
   }
 
-  /* ============================ 6. Hero + Retarget ============================ */
-  var heroGroup, heroModel, heroMixer, heroActions = {}, heroAO;
-  var HERO = { speed: 0, dotMin: 2, dotFrames: 0, backWalk: 0, weights: { idle: 1, walk: 0, run: 0 } };
-
-  function boneChildDir(b) {
-    for (var i = 0; i < b.children.length; i++) {
-      var c = b.children[i];
-      if (c.isBone) { var v = c.position.clone(); if (v.lengthSq() > 1e-10) return v.normalize(); }
-    }
-    return null;
-  }
-  function boneByName(root, name) { var r = null; root.traverse(function (o) { if (o.isBone && o.name === name) r = o; }); return r; }
-  function wq(o) { return o.getWorldQuaternion(new T.Quaternion()); }
-
-  var RETARGET_MAP = {
-    Hips: 'Hips', Spine: 'Abdomen', Chest: 'Chest', Neck: 'Neck', Head: 'Head',
-    LeftUpperArm: 'UpperArmL', LeftLowerArm: 'LowerArmL', LeftHand: 'HandL',
-    RightUpperArm: 'UpperArmR', RightLowerArm: 'LowerArmR', RightHand: 'HandR',
-    LeftUpperLeg: 'UpperLegL', LeftLowerLeg: 'LowerLegL', LeftFoot: 'FootL',
-    RightUpperLeg: 'UpperLegR', RightLowerLeg: 'LowerLegR', RightFoot: 'FootR'
-  };
-
-  function bakeRetargetedClips(srcGltf, dstRoot) {
-    var srcRoot = srcGltf.scene;
-    var srcKeyByDst = {}; Object.keys(RETARGET_MAP).forEach(function (k) { srcKeyByDst[RETARGET_MAP[k]] = k; });
-    var srcBones = {}; Object.keys(RETARGET_MAP).forEach(function (k) { srcBones[k] = boneByName(srcRoot, k); });
-    srcRoot.updateMatrixWorld(true); dstRoot.updateMatrixWorld(true);
-    var dstBonesAll = []; (function walk(o) { if (o.isBone) dstBonesAll.push(o); o.children.forEach(walk); })(dstRoot);
-    var dstRestLocal = {}, dstParentRestW = {};
-    dstBonesAll.forEach(function (b) {
-      dstRestLocal[b.name] = b.quaternion.clone();
-      dstParentRestW[b.name] = b.parent ? wq(b.parent).clone() : new T.Quaternion();
-    });
-    // per-bone local axis correction R: target limb-local (+Y) -> source limb-local direction
-    var R = {};
-    Object.keys(RETARGET_MAP).forEach(function (k) {
-      var tName = RETARGET_MAP[k], sb = srcBones[k], tb = boneByName(dstRoot, tName);
-      if (!sb || !tb) return;
-      var ds = boneChildDir(sb), dt = boneChildDir(tb);
-      if (ds && dt) R[tName] = new T.Quaternion().setFromUnitVectors(dt, ds);
-      else {
-        var pk = Object.keys(RETARGET_MAP).find(function (kk) { return RETARGET_MAP[kk] === tb.parent.name; });
-        R[tName] = pk && R[RETARGET_MAP[pk]] ? R[RETARGET_MAP[pk]].clone() : new T.Quaternion();
-      }
-    });
-    var names = ['idle-a', 'walk', 'jog'], out = {};
-    names.forEach(function (n) {
-      var clip = T.AnimationClip.findByName(srcGltf.animations, n);
-      if (!clip) return;
-      var srcMixer = new T.AnimationMixer(srcRoot);
-      var action = srcMixer.clipAction(clip); action.reset(); action.play();
-      var dur = clip.duration, fps = 30, N = Math.max(2, Math.ceil(dur * fps) + 1);
-      var times = [], acc = {};
-      dstBonesAll.forEach(function (b) { if (srcKeyByDst[b.name]) acc[b.name] = []; });
-      for (var i = 0; i < N; i++) {
-        var t = Math.min(dur, i / fps);
-        srcMixer.setTime(t); srcRoot.updateMatrixWorld(true);
-        times.push(t);
-        var Wt = {};
-        dstBonesAll.forEach(function (b) {
-          var k = srcKeyByDst[b.name];
-          if (k && srcBones[k] && R[b.name]) {
-            Wt[b.name] = R[b.name].clone().multiply(wq(srcBones[k]));
-          } else {
-            var pW = (b.parent && b.parent.isBone && Wt[b.parent.name]) ? Wt[b.parent.name] : dstParentRestW[b.name];
-            Wt[b.name] = pW.clone().multiply(dstRestLocal[b.name]);
-          }
-        });
-        dstBonesAll.forEach(function (b) {
-          if (!acc[b.name]) return;
-          var pW = (b.parent && b.parent.isBone && Wt[b.parent.name]) ? Wt[b.parent.name] : dstParentRestW[b.name];
-          var local = pW.clone().invert().multiply(Wt[b.name]);
-          acc[b.name].push(local.x, local.y, local.z, local.w);
-        });
-      }
-      srcMixer.stopAllAction(); srcMixer.uncacheRoot(srcRoot);
-      var tracks = Object.keys(acc).map(function (bn) { return new T.QuaternionKeyframeTrack(bn + '.quaternion', times, acc[bn]); });
-      out[n] = new T.AnimationClip('village_' + n, dur, tracks);
-    });
-    return out;
-  }
-
-  function buildHero() {
-    var heroTpl = MODELS.hero, srcTpl = MODELS.animSrc;
-    if (!heroTpl) { world.errors.push('hero missing'); return; }
-    heroModel = heroTpl.scene;
-    heroModel.updateMatrixWorld(true);
-    heroModel.traverse(function (o) {
-      if (o.isSkinnedMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; }
-      if (o.isMesh && o.material) {
-        var hm = o.material;
-        if (hm.color) hm.color.multiplyScalar(1.45);
-        hm.metalness = 0.02; hm.roughness = 0.84; hm.envMapIntensity = 0.7;
-      }
-    });
-    heroGroup = new T.Group();
-    heroGroup.add(heroModel);
-    scene.add(heroGroup);
-
-    var clips = {};
-    if (srcTpl) clips = bakeRetargetedClips(srcTpl, heroModel);
-    heroMixer = new T.AnimationMixer(heroModel);
-    ['idle-a', 'walk', 'jog'].forEach(function (n) {
-      var clip = clips[n];
-      if (!clip) return;
-      var a = heroMixer.clipAction(clip);
-      a.play(); a.setEffectiveWeight(n === 'idle-a' ? 1 : 0); a.setEffectiveTimeScale(1);
-      heroActions[n] = a;
-    });
-    world.info.retargetedClips = Object.keys(clips);
-
-    // contact AO blob (Kenney glow.png tinted dark)
-    var aoTex = new T.TextureLoader().load('vendor/vfx/glow.png');
-    aoTex.colorSpace = T.SRGBColorSpace;
-    var aoMat = new T.SpriteMaterial({ map: aoTex, color: 0x10240f, transparent: true, opacity: 0.42, depthWrite: false });
-    heroAO = new T.Sprite(aoMat);
-    heroAO.scale.set(2.1, 2.1, 1);
-    scene.add(heroAO);
-  }
-
-  /* ============================ 7. VFX (Kenney CC0 PNG) ============================ */
-  var vfx = { leafCloud: null, pollenCloud: null, smokeClouds: [], targetRing: null, markerPulse: 0 };
-
-  function loadTex(url) {
-    return new Promise(function (res) { new T.TextureLoader().load(url, function (t) { t.colorSpace = T.SRGBColorSpace; res(t); }, undefined, function () { res(null); }); });
-  }
-
-  function makeCloud(opt) {
-    // Generic GPU point-sprite cloud that wraps inside a box around the hero.
-    var N = opt.count;
+  /* generic sprite-point drift field (smoke plume / motes) */
+  var driftFields = [];
+  function createDriftField(cfg) {
+    var count = cfg.count || 40;
     var geo = new T.BufferGeometry();
-    var pos = new Float32Array(N * 3), rnd = new Float32Array(N * 4), col = new Float32Array(N * 3);
-    var R = mulberry32(opt.seed);
-    for (var i = 0; i < N; i++) {
-      pos[i * 3] = (R() * 2 - 1) * opt.range;
-      pos[i * 3 + 1] = opt.y0 + R() * (opt.y1 - opt.y0);
-      pos[i * 3 + 2] = (R() * 2 - 1) * opt.range;
-      rnd[i * 4] = 0.55 + R() * 0.9;       // speed
-      rnd[i * 4 + 1] = R() * 6.283;         // phase
-      rnd[i * 4 + 2] = opt.cells ? Math.floor(R() * opt.cells) : 0; // atlas cell
-      rnd[i * 4 + 3] = 0.65 + R() * 0.75;   // size factor
-      var c = opt.colors[Math.floor(R() * opt.colors.length)];
-      col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+    var pos = new Float32Array(count * 3), seed = new Float32Array(count * 4), size = new Float32Array(count);
+    var b = cfg.box;
+    for (var i = 0; i < count; i++) {
+      pos[i * 3] = lerp(b.x[0], b.x[1], Math.random());
+      pos[i * 3 + 1] = lerp(b.y[0], b.y[1], Math.random());
+      pos[i * 3 + 2] = lerp(b.z[0], b.z[1], Math.random());
+      seed[i * 4] = Math.random(); seed[i * 4 + 1] = Math.random(); seed[i * 4 + 2] = Math.random(); seed[i * 4 + 3] = Math.random();
+      size[i] = 0.6 + Math.random() * 0.8;
     }
     geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-    geo.setAttribute('aRnd', new T.BufferAttribute(rnd, 4));
-    geo.setAttribute('aCol', new T.BufferAttribute(col, 3));
+    geo.setAttribute('aSeed', new T.BufferAttribute(seed, 4));
+    geo.setAttribute('aSize', new T.BufferAttribute(size, 1));
+    geo.boundingSphere = new T.Sphere(V3(0, 2, 0), 200);
     var mat = new T.ShaderMaterial({
       uniforms: {
-        uTex: { value: opt.tex }, uTime: { value: 0 }, uHero: { value: new T.Vector3() },
-        uRange: { value: opt.range }, uSize: { value: opt.size }, uWind: { value: new T.Vector2(0.93, 0.36) },
-        uOpacity: { value: opt.opacity }, uCells: { value: opt.cells > 1 ? 2 : 1 }, uAdd: { value: opt.additive ? 1 : 0 },
-        uFogColor: { value: new T.Color(0xd2e7f3) }, uFogDensity: { value: 0.004 }
+        uTime: { value: 0 }, uProjScale: { value: 900 }, uSize: { value: cfg.size || 0.1 }, uMaxPx: { value: cfg.maxPx || 180 },
+        uSwirl: { value: cfg.swirl === undefined ? 0.25 : cfg.swirl }, uFreq: { value: cfg.freq === undefined ? 1.2 : cfg.freq },
+        uWind: { value: new T.Vector3().fromArray(cfg.wind || [0, 0, 0]) },
+        uBoxMin: { value: new T.Vector3(b.x[0], b.y[0], b.z[0]) }, uBoxSize: { value: new T.Vector3(Math.max(0.01, b.x[1] - b.x[0]), Math.max(0.01, b.y[1] - b.y[0]), Math.max(0.01, b.z[1] - b.z[0])) },
+        uTex: { value: vfxTex[cfg.tex] || null }, uColor: { value: new T.Color(cfg.color === undefined ? 0xffffff : cfg.color) },
+        uOpacity: { value: cfg.opacity === undefined ? 0.6 : cfg.opacity }, uTwinkle: { value: cfg.twinkle ? 1 : 0 }, uHDR: { value: cfg.hdr || 1.0 }
       },
       vertexShader: [
-        'attribute vec4 aRnd; attribute vec3 aCol;',
-        'uniform float uTime; uniform vec3 uHero; uniform float uRange; uniform float uSize; uniform vec2 uWind;',
-        'varying float vAlpha; varying vec3 vCol; varying float vCell; varying float vDepth;',
+        'uniform float uTime, uProjScale, uSize, uMaxPx, uSwirl, uFreq;',
+        'uniform vec3 uWind, uBoxMin, uBoxSize;',
+        'attribute vec4 aSeed; attribute float aSize;',
+        'varying vec4 vSeed; varying float vFade;',
         'void main(){',
-        '  float R = uRange;',
-        '  vec3 p = position;',
-        '  float sp = aRnd.x;',
-        '  p.x += uWind.x * uTime * sp * ' + opt.windSpeed.toFixed(2) + ' + sin(uTime*0.7 + aRnd.y)*' + (opt.sway || 0.8).toFixed(2) + ';',
-        '  p.z += uWind.y * uTime * sp * ' + opt.windSpeed.toFixed(2) + ' + cos(uTime*0.6 + aRnd.y*1.3)*' + (opt.sway || 0.8).toFixed(2) + ';',
-        '  p.y += sin(uTime*0.9*sp + aRnd.y*2.0)*' + (opt.bob || 0.6).toFixed(2) + ';',
-        '  // wrap around hero so the field is endless',
-        '  p.x = mod(p.x - uHero.x + R, 2.0*R) - R + uHero.x;',
-        '  p.z = mod(p.z - uHero.z + R, 2.0*R) - R + uHero.z;',
-        '  vec4 mv = viewMatrix * vec4(p, 1.0);',
+        '  vec3 p = position; float t = uTime; vec4 sd = aSeed;',
+        '  vec3 q = p + uWind * t * (0.65 + sd.y * 0.7);',
+        '  vec3 f = (q - uBoxMin) / uBoxSize; f = fract(f); q = uBoxMin + f * uBoxSize;',
+        '  float ph = sd.x * 6.28318; float sp = uFreq * (0.55 + sd.y * 0.9);',
+        '  q.x += sin(t * sp + ph + p.z * 0.33) * uSwirl;',
+        '  q.y += sin(t * sp * 0.83 + ph * 1.7 + p.x * 0.27) * uSwirl * 0.6;',
+        '  q.z += cos(t * sp * 0.71 + ph * 0.6 + p.y * 0.23) * uSwirl * 0.7;',
+        '  vFade = smoothstep(0.0, 0.10, f.y) * (1.0 - smoothstep(0.72, 1.0, f.y))',
+        '        * smoothstep(0.0, 0.08, f.x) * (1.0 - smoothstep(0.92, 1.0, f.x))',
+        '        * smoothstep(0.0, 0.08, f.z) * (1.0 - smoothstep(0.92, 1.0, f.z));',
+        '  vec4 mv = modelViewMatrix * vec4(q, 1.0);',
         '  gl_Position = projectionMatrix * mv;',
-        '  float dist = -mv.z;',
-        '  gl_PointSize = uSize * aRnd.w * (140.0 / max(dist, 1.0)) * ' + (opt.sizeScale || 1.0).toFixed(2) + ';',
-        '  // fade at wrap edges + near/far',
-        '  vec2 rel = abs(p.xz - uHero.xz);',
-        '  float edge = 1.0 - smoothstep(R*0.72, R*0.98, max(rel.x, rel.y));',
-        '  float farF = 1.0 - smoothstep(R*0.7, R, dist);',
-        '  vAlpha = edge * farF * (0.55 + 0.45*sin(uTime*1.3 + aRnd.y*3.0));',
-        '  vCol = aCol; vCell = aRnd.z; vDepth = dist;',
+        '  float dist = max(0.3, -mv.z);',
+        '  vSeed = vec4(sd.x, sd.y, sd.w * 6.28318 + t * (sd.z - 0.5) * 0.9, sd.z);',
+        '  gl_PointSize = clamp(uSize * aSize * uProjScale / dist, 1.0, uMaxPx);',
         '}'
       ].join('\n'),
       fragmentShader: [
-        'uniform sampler2D uTex; uniform float uOpacity; uniform float uCells; uniform float uAdd;',
-        'varying float vAlpha; varying vec3 vCol; varying float vCell; varying float vDepth;',
+        'uniform sampler2D uTex; uniform vec3 uColor; uniform float uOpacity, uTwinkle, uTime, uHDR;',
+        'varying vec4 vSeed; varying float vFade;',
         'void main(){',
-        '  vec2 uv = gl_PointCoord;',
-        '  if(uCells > 1.5){ float cx = mod(vCell, 2.0); float cy = floor(vCell / 2.0); uv = (uv + vec2(cx, cy)) * 0.5; uv.y = 1.0 - (1.0 - uv.y); }',
-        '  vec4 t = texture2D(uTex, uv);',
-        '  float a = t.a * uOpacity * vAlpha;',
-        '  if(a < 0.01) discard;',
-        '  gl_FragColor = vec4(vCol * t.rgb, a);',
+        '  vec2 uv = gl_PointCoord - 0.5;',
+        '  float c = cos(vSeed.z), s = sin(vSeed.z);',
+        '  uv = vec2(c * uv.x - s * uv.y, s * uv.x + c * uv.y) + 0.5;',
+        '  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;',
+        '  vec4 tx = texture2D(uTex, uv);',
+        '  float tw = 1.0;',
+        '  if (uTwinkle > 0.5) tw = 0.35 + 0.65 * pow(abs(sin(uTime * (1.4 + vSeed.x * 3.3) + vSeed.y * 23.0)), 2.5);',
+        '  float a = tx.a * uOpacity * vFade * tw;',
+        '  if (a < 0.002) discard;',
+        '  gl_FragColor = vec4(uColor * tx.rgb * uHDR, a);',
         '}'
       ].join('\n'),
-      transparent: true, depthWrite: false, blending: opt.additive ? T.AdditiveBlending : T.NormalBlending
+      transparent: true, depthWrite: false, depthTest: true, toneMapped: false,
+      blending: cfg.additive ? T.AdditiveBlending : T.NormalBlending
     });
-    var pts = new T.Points(geo, mat);
-    pts.frustumCulled = false;
-    scene.add(pts);
-    return { points: pts, mat: mat, opt: opt };
+    var pts = new T.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = cfg.renderOrder || 6;
+    scene.add(pts); driftFields.push({ pts: pts, mat: mat });
+  }
+
+  /* leaf_atlas (2x2 Kenney leaves) — wind-blown leaves across the meadow */
+  var leafFields = [];
+  function createLeafField(cfg) {
+    var count = cfg.count || 40, b = cfg.box;
+    var geo = new T.BufferGeometry();
+    var pos = new Float32Array(count * 3), seed = new Float32Array(count * 4), size = new Float32Array(count);
+    for (var i = 0; i < count; i++) {
+      pos[i * 3] = lerp(b.x[0], b.x[1], Math.random()); pos[i * 3 + 1] = lerp(b.y[0], b.y[1], Math.random()); pos[i * 3 + 2] = lerp(b.z[0], b.z[1], Math.random());
+      seed[i * 4] = Math.random(); seed[i * 4 + 1] = Math.random(); seed[i * 4 + 2] = Math.random(); seed[i * 4 + 3] = Math.random();
+      size[i] = 0.7 + Math.random() * 0.7;
+    }
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    geo.setAttribute('aSeed', new T.BufferAttribute(seed, 4));
+    geo.setAttribute('aSize', new T.BufferAttribute(size, 1));
+    geo.boundingSphere = new T.Sphere(V3(0, 2, 0), 200);
+    var mat = new T.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 }, uProjScale: { value: 900 }, uSize: { value: cfg.size || 0.12 }, uMaxPx: { value: 64 },
+        uWind: { value: new T.Vector3().fromArray(cfg.wind || [1.2, 0.06, 0.3]) },
+        uBoxMin: { value: new T.Vector3(b.x[0], b.y[0], b.z[0]) }, uBoxSize: { value: new T.Vector3(b.x[1] - b.x[0], b.y[1] - b.y[0], b.z[1] - b.z[0]) },
+        uTex: { value: vfxTex.leaf || null }, uOpacity: { value: cfg.opacity === undefined ? 0.85 : cfg.opacity },
+        uColorA: { value: new T.Color(0xc7d06a) }, uColorB: { value: new T.Color(0xe0a94a) }
+      },
+      vertexShader: [
+        'uniform float uTime, uProjScale, uSize; uniform vec3 uWind, uBoxMin, uBoxSize;',
+        'attribute vec4 aSeed; attribute float aSize;',
+        'varying vec4 vSeed; varying float vFade; varying float vMix;',
+        'void main(){',
+        '  float t = uTime; vec4 sd = aSeed; vec3 p = position;',
+        '  vec3 q = p + uWind * t * (0.6 + sd.y * 0.8);',
+        '  vec3 f = (q - uBoxMin) / uBoxSize; f = fract(f); q = uBoxMin + f * uBoxSize;',
+        '  float ph = sd.x * 6.28318; float sp = 1.1 * (0.6 + sd.w * 0.8);',
+        '  q.x += sin(t * sp + ph) * 0.42; q.y += sin(t * sp * 1.3 + ph * 1.7) * 0.30 - f.y * 0.0; q.z += cos(t * sp * 0.9 + ph) * 0.34;',
+        '  vFade = smoothstep(0.0, 0.06, f.x) * (1.0 - smoothstep(0.94, 1.0, f.x)) * smoothstep(0.0, 0.12, f.y) * (1.0 - smoothstep(0.75, 1.0, f.y)) * smoothstep(0.0, 0.06, f.z) * (1.0 - smoothstep(0.94, 1.0, f.z));',
+        '  float dist = max(0.5, -(modelViewMatrix * vec4(q, 1.0)).z);',
+        '  gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.0);',
+        '  vSeed = vec4(sd.x, sd.y, sd.w * 6.28318 + t * (sd.z - 0.5) * 2.4, floor(sd.w * 3.999));',
+        '  vMix = fract(sd.z * 7.13);',
+        '  gl_PointSize = clamp(uSize * aSize * uProjScale / dist, 2.0, 44.0);',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform sampler2D uTex; uniform float uOpacity; uniform vec3 uColorA, uColorB;',
+        'varying vec4 vSeed; varying float vFade; varying float vMix;',
+        'void main(){',
+        '  vec2 uv = gl_PointCoord - 0.5; float c = cos(vSeed.z), s = sin(vSeed.z);',
+        '  uv = vec2(c * uv.x - s * uv.y, s * uv.x + c * uv.y) + 0.5;',
+        '  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) discard;',
+        '  float idx = vSeed.w; float col = mod(idx, 2.0); float row = floor(idx / 2.0);',
+        '  vec2 auv = (uv + vec2(col, 1.0 - row)) * 0.5;',
+        '  vec4 tx = texture2D(uTex, auv);',
+        '  float a = tx.a * uOpacity * vFade;',
+        '  if (a < 0.01) discard;',
+        '  vec3 col3 = mix(uColorA, uColorB, vMix);',
+        '  gl_FragColor = vec4(tx.rgb * col3 * 1.35, a);',
+        '}'
+      ].join('\n'),
+      transparent: true, depthWrite: false, depthTest: true, toneMapped: false, blending: T.NormalBlending, side: T.DoubleSide
+    });
+    var pts = new T.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 8;
+    scene.add(pts); leafFields.push({ pts: pts, mat: mat });
   }
 
   function buildVfx() {
-    var texLeaf = null, texGlow = null, texSpark = null, texSmoke = null;
-    return Promise.all([
-      loadTex('vendor/vfx/leaf_atlas.png'), loadTex('vendor/vfx/glow.png'),
-      loadTex('vendor/vfx/spark.png'), loadTex('vendor/vfx/smoke_a.png')
-    ]).then(function (tx) {
-      texLeaf = tx[0]; texGlow = tx[1]; texSpark = tx[2]; texSmoke = tx[3];
-      // 1) 바람에 날리는 꽃잎 · 잎 (restrained density)
-      vfx.leafCloud = makeCloud({
-        tex: texLeaf, count: 96, seed: 11, range: 46, y0: 0.4, y1: 7.5, size: 0.5, sizeScale: 1.0,
-        windSpeed: 4.6, sway: 1.0, bob: 0.7, opacity: 0.92, cells: 4, additive: false,
-        colors: [[0.78, 0.94, 0.52], [0.97, 0.86, 0.55], [0.98, 0.98, 0.96], [0.72, 0.88, 0.46], [0.95, 0.72, 0.74]]
-      });
-      // 2) 햇빛 속 꽃가루 (glow.png, subtle additive)
-      vfx.pollenCloud = makeCloud({
-        tex: texGlow, count: 110, seed: 23, range: 34, y0: 0.5, y1: 4.2, size: 0.34, sizeScale: 1.0,
-        windSpeed: 1.5, sway: 0.5, bob: 0.5, opacity: 0.42, cells: 0, additive: true,
-        colors: [[1.0, 0.96, 0.76], [1.0, 1.0, 0.9], [0.95, 1.0, 0.82]]
-      });
-      // 3) 모닥불 · 대장간 연기 (smoke_a.png)
-      vfx.smokeClouds.push(makeSmokeEmitter(texSmoke, { x: 6.7, y: 0.55, z: -1.1, count: 10, seed: 31, spread: 0.3, rise: 1.5, scale: 1.0, opacity: 0.5 }));
-      // blacksmith chimney position (model local (-0.62, 3.05, 0) scaled 2.1, rotY -2.35 at (9.0, 0, 12.8))
-      var bs = (function () {
-        var ry = -2.35, s = 2.1, lx = -0.62 * s, lz = 0;
-        return { x: 9.0 + lx * Math.cos(ry) + lz * Math.sin(ry), z: 12.8 - lx * Math.sin(ry) + lz * Math.cos(ry), y: V.terrainH(9.0, 12.8) + 3.05 * s };
-      })();
-      vfx.smokeClouds.push(makeSmokeEmitter(texSmoke, { x: bs.x, y: bs.y, z: bs.z, count: 11, seed: 47, spread: 0.22, rise: 1.9, scale: 1.25, opacity: 0.45 }));
+    var fx = C.fire.x, fy = C.fire.y, fz = C.fire.z;
+    /* rising smoke wisp from the hearth (restrained: 9 puffs) */
+    createDriftField({ box: { x: [fx - 0.10, fx + 0.10], y: [fy + 0.62, fy + 3.1], z: [fz - 0.10, fz + 0.10] }, count: 6, size: 0.62, swirl: 0.08, freq: 0.5, wind: [0.32, 0.55, 0.07], tex: 'smoke', color: 0xe9e6e0, opacity: 0.115, hdr: 0.95, additive: false, maxPx: 150, renderOrder: 5 });
+    /* embers */
+    createDriftField({ box: { x: [fx - 0.10, fx + 0.10], y: [fy + 0.15, fy + 1.9], z: [fz - 0.10, fz + 0.10] }, count: 14, size: 0.045, swirl: 0.16, freq: 1.4, wind: [0.16, 0.5, 0.04], tex: 'spark', color: 0xffa451, opacity: 0.85, hdr: 2.4, additive: true, twinkle: true, maxPx: 26, renderOrder: 9 });
+    /* pollen / seed motes drifting over the plaza & meadow */
+    createDriftField({ box: { x: [-22, 22], y: [0.35, 2.6], z: [-22, 22] }, count: 36, size: 0.055, swirl: 0.30, freq: 0.55, wind: [0.32, 0.04, 0.1], tex: 'glow', color: 0xfff2c4, opacity: 0.5, hdr: 1.5, additive: true, twinkle: true, maxPx: 22, renderOrder: 9 });
+    /* wind-blown leaves from the west */
+    createLeafField({ box: { x: [-24, 24], y: [0.25, 4.2], z: [-20, 24] }, count: 30, size: 0.075, wind: [1.25, 0.05, 0.28], opacity: 0.62 });
+  }
 
-      // 4) 클릭 이동 목표 링 (glow.png)
-      var ringMat = new T.MeshBasicMaterial({ map: texGlow, color: 0xffe08a, transparent: true, opacity: 0.9, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
-      var ring = new T.Mesh(new T.PlaneGeometry(1, 1), ringMat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.visible = false; ring.renderOrder = 5;
-      scene.add(ring);
-      vfx.targetRing = ring;
-      return true;
+  /* =====================================================================
+     HEROINE — rigged GLB (facing +Z), built-in clips idle-a / walk / jog
+     ===================================================================== */
+  var H = C.hero;
+  var heroRoot = new T.Group(); heroRoot.rotation.order = 'YXZ'; scene.add(heroRoot);
+  var heroModel = null, mixer = null, actIdle = null, actWalk = null, actRun = null;
+  var heroPos = { x: C.spawn.x, z: C.spawn.z };
+  var heroY = C.terrainH(heroPos.x, heroPos.z);
+  var heroYaw = C.spawn.yaw, curSpeed = 0, animSpeed = 0;
+  var wI = 1, wW = 0, wR = 0;
+  var heroInfo = { clips: [], height: 1.62, facing: H.facingAxis };
+  var heroReady = loadGLTF(H.url).then(function (gltf) {
+    heroModel = gltf.scene;
+    heroModel.traverse(function (o) {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false;
+      if (o.material) { o.material.envMapIntensity = 1.0; tuneMat(o.material); }
+      if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+    });
+    heroRoot.add(heroModel);
+    heroRoot.position.set(heroPos.x, heroY, heroPos.z); heroRoot.rotation.y = heroYaw;
+    heroModel.updateMatrixWorld(true);
+    var bb = new T.Box3().setFromObject(heroModel);
+    heroInfo.height = +(bb.max.y - bb.min.y).toFixed(3);
+    heroInfo.width = +(bb.max.x - bb.min.x).toFixed(3);
+    heroInfo.depth = +(bb.max.z - bb.min.z).toFixed(3);
+    heroInfo.minY = +bb.min.y.toFixed(3);
+    mixer = new T.AnimationMixer(heroModel);
+    var map = {};
+    gltf.animations.forEach(function (c) { map[c.name.toLowerCase()] = c; heroInfo.clips.push(c.name); });
+    var pick = function (n) { return map[String(n).toLowerCase()] || null; };
+    var cI = pick(H.clipIdle), cW = pick(H.clipWalk), cR = pick(H.clipRun);
+    actIdle = cI ? mixer.clipAction(cI) : null;
+    actWalk = cW ? mixer.clipAction(cW) : null;
+    actRun = cR ? mixer.clipAction(cR) : null;
+    [actIdle, actWalk, actRun].forEach(function (a) { if (a) { a.play(); a.setEffectiveWeight(0); a.setEffectiveTimeScale(1); } });
+    if (actIdle) actIdle.setEffectiveWeight(1);
+    wI = 1; wW = 0; wR = 0;
+    return true;
+  });
+
+  /* =====================================================================
+     RECORDS — Raycaster proxy boxes, halo sprites, floating pins, drawer
+     ===================================================================== */
+  var recordProxies = [], recordHalos = [], recordMarkers = [];
+  var recordRoot = new T.Group(); recordRoot.name = 'records'; scene.add(recordRoot);
+  var hoverIdx = -1, activeIdx = -1;
+  var ui = {};
+  var discovered = {};
+  var state = { hoverLm: null, discovered: discovered };
+
+  function buildRecords() {
+    (C.records || []).forEach(function (r, i) {
+      var pr = r.proxy;
+      var pm = new T.Mesh(unitBox, new T.MeshBasicMaterial({ visible: false }));
+      pm.position.set(pr.x, pr.y, pr.z); pm.scale.set(pr.w, pr.h, pr.d);
+      pm.updateMatrixWorld(true); pm.userData.recordIndex = i;
+      recordRoot.add(pm); recordProxies.push(pm);
+
+      var hmat = new T.SpriteMaterial({ map: vfxTex.glow || null, color: r.haloColor || 0xffd28a, transparent: true, opacity: 0.22, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false });
+      var hs = new T.Sprite(hmat);
+      hs.position.set(r.halo[0], r.halo[1], r.halo[2]); hs.scale.setScalar(r.haloScale || 2.4); hs.renderOrder = 7;
+      hs.userData = { baseScale: r.haloScale || 2.4, seed: i * 1.9 };
+      scene.add(hs); recordHalos.push(hs);
+
+      var b = doc.createElement('button');
+      b.type = 'button'; b.className = 'pin'; b.dataset.id = r.id;
+      b.setAttribute('aria-label', r.tag + ' ' + r.title);
+      b.innerHTML = '<span class="pin-dot"><b>' + r.num + '</b></span><span class="pin-lbl">' + r.title + '</span>';
+      b.addEventListener('click', function (ev) { ev.stopPropagation(); if (W.mode === 'explore' || W.mode === 'intro') openDrawer(i); });
+      b.addEventListener('pointerenter', function () { hoverIdx = i; });
+      b.addEventListener('pointerleave', function () { if (hoverIdx === i) hoverIdx = -1; });
+      ui.pins.appendChild(b); recordMarkers.push(b);
     });
   }
 
-  function makeSmokeEmitter(tex, cfg) {
-    var N = cfg.count;
-    var geo = new T.BufferGeometry();
-    var pos = new Float32Array(N * 3), life = new Float32Array(N), rnd = new Float32Array(N * 4);
-    var R = mulberry32(cfg.seed);
-    for (var i = 0; i < N; i++) {
-      life[i] = R(); // staggered life 0..1
-      rnd[i * 4] = R() * 6.283; rnd[i * 4 + 1] = 0.7 + R() * 0.5; rnd[i * 4 + 2] = 0.7 + R() * 0.6; rnd[i * 4 + 3] = R();
-      pos[i * 3] = cfg.x; pos[i * 3 + 1] = cfg.y; pos[i * 3 + 2] = cfg.z;
-    }
-    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-    geo.setAttribute('aLife', new T.BufferAttribute(life, 1));
-    geo.setAttribute('aRnd', new T.BufferAttribute(rnd, 4));
-    var mat = new T.ShaderMaterial({
-      uniforms: { uTex: { value: tex }, uSize: { value: cfg.scale } },
-      vertexShader: [
-        'attribute float aLife; attribute vec4 aRnd;',
-        'uniform float uSize; varying float vA;',
-        'void main(){',
-        '  vec4 mv = viewMatrix * vec4(position, 1.0);',
-        '  gl_Position = projectionMatrix * mv;',
-        '  float grow = 0.35 + aLife * 1.5;',
-        '  gl_PointSize = uSize * 130.0 * grow * aRnd.z / max(-mv.z, 1.0);',
-        '  vA = smoothstep(0.0, 0.12, aLife) * (1.0 - smoothstep(0.55, 1.0, aLife));',
-        '}'
-      ].join('\n'),
-      fragmentShader: [
-        'uniform sampler2D uTex; varying float vA;',
-        'void main(){ vec4 t = texture2D(uTex, gl_PointCoord); float a = t.a * vA * ' + cfg.opacity.toFixed(2) + '; if(a < 0.008) discard; gl_FragColor = vec4(vec3(0.96, 0.97, 0.98), a); }'
-      ].join('\n'),
-      transparent: true, depthWrite: false
-    });
-    var pts = new T.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
-    return { points: pts, geo: geo, cfg: cfg, mat: mat };
+  function openDrawer(idx) {
+    var i = typeof idx === 'number' ? idx : -1;
+    if (i < 0) { for (var k = 0; k < C.records.length; k++) if (C.records[k].id === idx) i = k; }
+    var r = C.records[i]; if (!r) return;
+    activeIdx = i; hoverIdx = i;
+    var facts = [['[위치]', r.area], ['[번호]', '[기록 ' + r.num + ' · ' + C.records.length + '곳 중]'], ['[에셋]', r.meta]];
+    ui.drawerBody.innerHTML =
+      '<p class="d-kick"><i></i>' + r.tag + '</p>' +
+      '<h2 class="d-title">' + r.title + '</h2>' +
+      '<p class="d-en">' + (r.en || r.area) + '</p>' +
+      '<p class="d-body">' + r.desc + '</p>' +
+      (r.points || []).map(function (p) { return '<p class="d-body d-body--soft">' + p + '</p>'; }).join('') +
+      '<dl class="d-facts">' + facts.map(function (f) { return '<div><dt>' + f[0] + '</dt><dd>' + f[1] + '</dd></div>'; }).join('') + '</dl>' +
+      '<p class="d-hint">' + (r.lore || '') + '</p>' +
+      '<p class="d-hint">' + C.copy.drawer.hint + '</p>';
+    ui.drawer.classList.add('is-open');
+    ui.drawer.setAttribute('aria-hidden', 'false');
+    doc.body.classList.add('drawer-open');
+    discovered[r.id] = true;
+    updateProgress();
+    recordMarkers.forEach(function (m, k) { m.classList.toggle('is-active', k === i); m.classList.toggle('is-seen', !!discovered[m.dataset.id]); });
+  }
+  function closeDrawer() {
+    activeIdx = -1;
+    if (ui.drawer) { ui.drawer.classList.remove('is-open'); ui.drawer.setAttribute('aria-hidden', 'true'); }
+    doc.body.classList.remove('drawer-open');
+    recordMarkers.forEach(function (m) { m.classList.remove('is-active'); });
+  }
+  function updateProgress() {
+    var n = Object.keys(discovered).length;
+    if (ui.discovered) ui.discovered.textContent = n + ' / ' + C.records.length;
   }
 
-  function updateVfx(dt, t) {
-    var hx = state.hero.x, hz = state.hero.z;
-    if (vfx.leafCloud) {
-      vfx.leafCloud.mat.uniforms.uTime.value = t;
-      vfx.leafCloud.mat.uniforms.uHero.value.set(hx, 0, hz);
-      var windNow = windSpeed(t);
-      vfx.leafCloud.mat.uniforms.uWind.value.set(0.93 * windNow / 3.1, 0.36 * windNow / 3.1);
-    }
-    if (vfx.pollenCloud) {
-      vfx.pollenCloud.mat.uniforms.uTime.value = t;
-      vfx.pollenCloud.mat.uniforms.uHero.value.set(hx, 0, hz);
-    }
-    // smoke emitters (CPU)
-    var wx = 0.93 * (0.35 + windSpeed(t) * 0.09), wz = 0.36 * (0.35 + windSpeed(t) * 0.09);
-    vfx.smokeClouds.forEach(function (sm) {
-      var cfg = sm.cfg, pos = sm.geo.attributes.position.array, life = sm.geo.attributes.aLife.array, rnd = sm.geo.attributes.aRnd.array;
-      for (var i = 0; i < cfg.count; i++) {
-        life[i] += dt * 0.16 * rnd[i * 4 + 1];
-        if (life[i] > 1) life[i] -= 1;
-        var lf = life[i];
-        var ang = rnd[i * 4] + t * 0.25;
-        var spread = cfg.spread * (0.4 + lf * 2.2);
-        var y = cfg.y + lf * cfg.rise * 2.6;
-        pos[i * 3] = cfg.x + Math.cos(ang) * spread + wx * lf * cfg.rise * 1.9;
-        pos[i * 3 + 1] = y;
-        pos[i * 3 + 2] = cfg.z + Math.sin(ang) * spread + wz * lf * cfg.rise * 1.9;
+  /* =====================================================================
+     INPUT — keys, pointer orbit, hover Raycaster, floor click-to-move, wheel
+     ===================================================================== */
+  var keys = { w: 0, a: 0, s: 0, d: 0, run: 0 };
+  var orbit = { theta: C.camera.theta, phi: C.camera.phi, dist: C.camera.dist };
+  var dest = null;
+  var destMarker = null;
+  var raycaster = new T.Raycaster();
+  var pointer = { x: 0, y: 0, down: false, dragging: false, id: -1, startX: 0, startY: 0, lastX: 0, lastY: 0, type: 'mouse' };
+  var ndc = new T.Vector2();
+
+  function setDest(p) {
+    dest = p;
+    if (destMarker) destMarker.visible = !!p;
+    if (p && destMarker) destMarker.position.set(p.x, C.terrainH(p.x, p.z) + 0.09, p.z);
+  }
+  function inBounds(x, z) { return x * x + z * z <= (C.bounds.radius) * (C.bounds.radius); }
+  function clampBounds(x, z) {
+    var r = Math.sqrt(x * x + z * z), R = C.bounds.radius;
+    if (r > R) { x = x / r * R; z = z / r * R; }
+    return { x: x, z: z };
+  }
+  function setPointerFromEvent(e) {
+    var r = canvas.getBoundingClientRect();
+    pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top;
+    ndc.x = (pointer.x / r.width) * 2 - 1; ndc.y = -(pointer.y / r.height) * 2 + 1;
+  }
+  function pickRecord() {
+    if (!recordProxies.length) return -1;
+    raycaster.setFromCamera(ndc, camera);
+    raycaster.far = 140;
+    var hits = raycaster.intersectObjects(recordProxies, false);
+    return hits.length ? hits[0].object.userData.recordIndex : -1;
+  }
+  function pickGround() {
+    raycaster.setFromCamera(ndc, camera);
+    var o = raycaster.ray.origin, d = raycaster.ray.direction;
+    if (d.y > -0.02) return null;
+    var t = -o.y / d.y; if (t < 0 || t > 140) return null;
+    var px = o.x + d.x * t, pz = o.z + d.z * t;
+    var cb = clampBounds(px, pz); px = cb.x; pz = cb.z;
+    if (!blockedAt(px, pz, 0.42)) return { x: px, z: pz };
+    for (var rr = 0.6; rr <= 2.0; rr += 0.4) {
+      for (var k = 0; k < 10; k++) {
+        var a = k / 10 * Math.PI * 2;
+        var qx = px + Math.cos(a) * rr, qz = pz + Math.sin(a) * rr;
+        if (inBounds(qx, qz) && !blockedAt(qx, qz, 0.42)) return { x: qx, z: qz };
       }
-      sm.geo.attributes.position.needsUpdate = true;
-      sm.geo.attributes.aLife.needsUpdate = true;
-    });
-    // target ring
-    var ring = vfx.targetRing;
-    if (ring) {
-      if (state.moveTarget && !state.moveTarget.hidden) {
-        ring.visible = true;
-        ring.position.set(state.moveTarget.x, V.terrainH(state.moveTarget.x, state.moveTarget.z) + 0.12, state.moveTarget.z);
-        var pulse = 1.7 + 0.45 * Math.sin(t * 4.2);
-        ring.scale.setScalar(pulse);
-        ring.material.opacity = 0.55 + 0.3 * Math.sin(t * 4.2 + 1.0);
-      } else ring.visible = false;
-    }
-    // wind grass shader time
-    for (var i = 0; i < grassMats.length; i++) grassMats[i].shader.uniforms.uTime.value = t;
-  }
-
-  function windSpeed(t) { return 3.1 + 0.5 * Math.sin(t * 0.35) + 0.28 * Math.sin(t * 0.9 + 1.3); }
-
-  /* ============================ 8. Collision / Movement / Camera ============================ */
-  function collidesAt(x, z, rad) {
-    for (var i = 0; i < colliders.length; i++) {
-      var c = colliders[i];
-      var dx = x - c.cx, dz = z - c.cz;
-      var lx = dx * c.cos - dz * c.sin, lz = dx * c.sin + dz * c.cos;
-      if (Math.abs(lx) < c.hx + rad && Math.abs(lz) < c.hz + rad) return c;
     }
     return null;
   }
-  function resolveMove(nx, nz, rad) {
-    for (var k = 0; k < 4; k++) {
-      var col = collidesAt(nx, nz, rad);
-      if (!col) break;
-      var dx = nx - col.cx, dz = nz - col.cz;
-      var lx = dx * col.cos - dz * col.sin, lz = dx * col.sin + dz * col.cos;
-      var penX = (col.hx + rad) - Math.abs(lx);
-      var penZ = (col.hz + rad) - Math.abs(lz);
-      if (penX < penZ) lx += (lx >= 0 ? penX : -penX);
-      else lz += (lz >= 0 ? penZ : -penZ);
-      nx = col.cx + lx * col.cos + lz * col.sin;
-      nz = col.cz - lx * col.sin + lz * col.cos;
+
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.button === 2) return;
+    if (W.mode === 'loading') return;
+    setPointerFromEvent(e);
+    pointer.down = true; pointer.dragging = false; pointer.id = e.pointerId; pointer.type = e.pointerType || 'mouse';
+    pointer.startX = pointer.lastX = e.clientX; pointer.startY = pointer.lastY = e.clientY;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    setPointerFromEvent(e);
+    if (pointer.down && e.pointerId === pointer.id) {
+      var dx = e.clientX - pointer.lastX, dy = e.clientY - pointer.lastY;
+      pointer.lastX = e.clientX; pointer.lastY = e.clientY;
+      if (!pointer.dragging && Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY) > 6) pointer.dragging = true;
+      if (pointer.dragging && W.mode === 'explore') {
+        orbit.theta -= dx * 0.0052;
+        orbit.phi = clamp(orbit.phi + dy * 0.0036, C.camera.minPhi, C.camera.maxPhi);
+      }
+    } else if (W.mode === 'explore') {
+      var idx = pickRecord();
+      hoverIdx = idx;
+      canvas.style.cursor = idx >= 0 ? 'pointer' : (pointer.down ? 'grabbing' : 'grab');
     }
-    return { x: nx, z: nz };
+  });
+  function endPointer(e) {
+    if (!pointer.down || e.pointerId !== pointer.id) return;
+    var moved = Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY);
+    var wasDrag = pointer.dragging || moved > 8;
+    pointer.down = false; pointer.dragging = false; pointer.id = -1;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (wasDrag || W.mode !== 'explore') return;
+    setPointerFromEvent(e);
+    var idx = pickRecord();
+    if (idx >= 0) { openDrawer(idx); return; }
+    if (activeIdx >= 0) { closeDrawer(); }
+    var g = pickGround();
+    if (g) setDest(g);
   }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', function () { pointer.down = false; pointer.dragging = false; pointer.id = -1; });
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    if (W.mode !== 'explore') return;
+    orbit.dist = clamp(orbit.dist + e.deltaY * 0.0026, C.camera.minDist, C.camera.maxDist);
+  }, { passive: false });
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-  function insideBox(col, x, y, z, inset) {
-    var dx = x - col.cx, dz = z - col.cz;
-    var lx = dx * col.cos - dz * col.sin, lz = dx * col.sin + dz * col.cos;
-    return Math.abs(lx) < col.hx - inset && Math.abs(lz) < col.hz - inset && y > col.minY && y < col.maxY;
-  }
+  window.addEventListener('keydown', function (e) {
+    var k = e.key.toLowerCase();
+    if (W.mode !== 'explore') return;
+    if (k === 'w' || k === 'arrowup') { keys.w = 1; e.preventDefault(); }
+    else if (k === 's' || k === 'arrowdown') { keys.s = 1; e.preventDefault(); }
+    else if (k === 'a' || k === 'arrowleft') { keys.a = 1; e.preventDefault(); }
+    else if (k === 'd' || k === 'arrowright') { keys.d = 1; e.preventDefault(); }
+    else if (k === 'shift') keys.run = 1;
+    else if (k === 'escape') closeDrawer();
+    else if (k >= '1' && k <= '5' && !e.metaKey && !e.ctrlKey && !e.altKey) { var i = parseInt(k, 10) - 1; if (C.records[i]) openDrawer(i); }
+  });
+  window.addEventListener('keyup', function (e) {
+    var k = e.key.toLowerCase();
+    if (k === 'w' || k === 'arrowup') keys.w = 0;
+    else if (k === 's' || k === 'arrowdown') keys.s = 0;
+    else if (k === 'a' || k === 'arrowleft') keys.a = 0;
+    else if (k === 'd' || k === 'arrowright') keys.d = 0;
+    else if (k === 'shift') keys.run = 0;
+  });
+  window.addEventListener('blur', function () { keys.w = keys.s = keys.a = keys.d = keys.run = 0; });
 
-  function rayBoxDist(ox, oy, oz, dx, dy, dz, maxD) {
-    // nearest positive t of ray vs any collider OBB, or maxD if none
-    var best = maxD;
+  /* =====================================================================
+     PHYSICS — sliding Box3 collision, facing-aligned movement, anim blend
+     ===================================================================== */
+  function blockedAt(px, pz, rad) {
+    var r = rad === undefined ? H.radius : rad;
+    var yLo = heroY + 0.05, yHi = heroY + 1.55;
     for (var i = 0; i < colliders.length; i++) {
       var c = colliders[i];
-      var dxo = ox - c.cx, dzo = oz - c.cz;
-      var lox = dxo * c.cos - dzo * c.sin, loz = dxo * c.sin + dzo * c.cos;
-      var ldx = dx * c.cos - dz * c.sin, ldz = dx * c.sin + dz * c.cos;
-      var tmin = 0, tmax = best;
-      if (Math.abs(ldx) < 1e-8) { if (lox < -c.hx || lox > c.hx) continue; }
-      else { var t1 = (-c.hx - lox) / ldx, t2 = (c.hx - lox) / ldx; if (t1 > t2) { var tmp = t1; t1 = t2; t2 = tmp; } tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); if (tmin > tmax) continue; }
-      if (Math.abs(dy) < 1e-8) { if (oy < c.minY || oy > c.maxY) continue; }
-      else { var t3 = (c.minY - oy) / dy, t4 = (c.maxY - oy) / dy; if (t3 > t4) { var tmp2 = t3; t3 = t4; t4 = tmp2; } tmin = Math.max(tmin, t3); tmax = Math.min(tmax, t4); if (tmin > tmax) continue; }
-      if (Math.abs(ldz) < 1e-8) { if (loz < -c.hz || loz > c.hz) continue; }
-      else { var t5 = (-c.hz - loz) / ldz, t6 = (c.hz - loz) / ldz; if (t5 > t6) { var tmp3 = t5; t5 = t6; t6 = tmp3; } tmin = Math.max(tmin, t5); tmax = Math.min(tmax, t6); if (tmin > tmax) continue; }
-      if (tmin >= 0 && tmin < best) best = tmin;
+      if (c.maxY < yLo || c.minY > yHi) continue;
+      if (px > c.minX - r && px < c.maxX + r && pz > c.minZ - r && pz < c.maxZ + r) return true;
+    }
+    return false;
+  }
+  function penetrationOf(px, pz, rad) {
+    var r = rad === undefined ? H.radius : rad, best = 0;
+    var yLo = heroY + 0.05, yHi = heroY + 1.55;
+    for (var i = 0; i < colliders.length; i++) {
+      var c = colliders[i];
+      if (c.maxY < yLo || c.minY > yHi) continue;
+      var ox = Math.min(px + r, c.maxX) - Math.max(px - r, c.minX);
+      var oz = Math.min(pz + r, c.maxZ) - Math.max(pz - r, c.minZ);
+      if (ox > 0 && oz > 0) { var d = Math.min(ox, oz); if (d > best) best = d; }
     }
     return best;
   }
 
-  function heroForwardWorld() { return new T.Vector3(Math.sin(state.hero.yaw), 0, Math.cos(state.hero.yaw)); }
+  var metrics = { active: false, penPlaces: [], camPlaces: [], steps: 0, dotMin: 1, dotCount: 0, backCount: 0, penCount: 0, penMax: 0, weightDevMax: 0, weightMin: 9, weightMax: 0, camInside: 0, camMinClear: 99, camPullFrames: 0, camMinArm: 99, travel: 0, maxSpeed: 0, groundClamp: 0 };
 
-  function stepHero(dt, cmd, audit) {
-    // cmd: {dirX, dirZ, run, moving}
-    var H = V.hero, h = state.hero;
-    var targetSpeed = 0;
-    if (cmd.moving) {
-      var targetYaw = Math.atan2(cmd.dirX, cmd.dirZ);
-      var dy = wrapAngle(targetYaw - h.yaw);
-      var maxTurn = H.turnRate * dt;
-      var turned = clamp(dy, -maxTurn, maxTurn);
-      h.yaw += turned;
-      var align = Math.cos(wrapAngle(targetYaw - h.yaw));
-      var f = clamp((align - 0.15) / 0.6, 0, 1);
-      targetSpeed = (cmd.run ? H.runSpeed : H.walkSpeed) * f;
+  function simulate(dt, wishX, wishZ, wantRun) {
+    var wl = Math.hypot(wishX, wishZ);
+    var hasWish = wl > 1e-4;
+    if (hasWish) { wishX /= wl; wishZ /= wl; }
+    var targetSpeed = hasWish ? (wantRun ? H.runSpeed : H.walkSpeed) : 0;
+    if (hasWish) {
+      var targetYaw = Math.atan2(wishX, wishZ);
+      var diff = angDiff(targetYaw - heroYaw);
+      var maxStep = H.turnRate * dt;
+      heroYaw += clamp(diff, -maxStep, maxStep);
+      heroYaw = angDiff(heroYaw);
+      var alignAfter = Math.cos(angDiff(targetYaw - heroYaw));
+      targetSpeed *= T.MathUtils.smoothstep(alignAfter, 0.30, 0.92);
     }
-    var accel = targetSpeed > h.speed ? H.accel : H.decel;
-    h.speed = approach(h.speed, targetSpeed, accel * dt);
-    if (h.speed < 0.001) h.speed = 0;
+    var rate = targetSpeed > curSpeed ? H.accel : H.decel;
+    curSpeed = damp(curSpeed, targetSpeed, rate, dt);
+    if (curSpeed < 0.005 && targetSpeed === 0) curSpeed = 0;
 
-    var fx = Math.sin(h.yaw), fz = Math.cos(h.yaw);
-    var vx = fx * h.speed, vz = fz * h.speed;
-    var px = h.x, pz = h.z;
-    // sweep + push-out resolution against OBB colliders (slides along rotated walls)
-    var targetX = h.x + vx * dt, targetZ = h.z + vz * dt;
-    var solved = resolveMove(targetX, targetZ, H.radius);
-    var wasBlocked = Math.abs(solved.x - targetX) > 1e-6 || Math.abs(solved.z - targetZ) > 1e-6;
-    h.x = solved.x; h.z = solved.z;
-    // boundary
-    var r = Math.hypot(h.x, h.z);
-    if (r > V.bounds.radius) { h.x *= V.bounds.radius / r; h.z *= V.bounds.radius / r; }
-    h.y = V.terrainH(h.x, h.z);
+    var fx = Math.sin(heroYaw), fz = Math.cos(heroYaw);
+    var ox = heroPos.x, oz = heroPos.z;
+    var step = curSpeed * dt;
+    if (dest && step > 0) {
+      var toD = Math.hypot(dest.x - ox, dest.z - oz);
+      if (toD < 0.30) { setDest(null); step = 0; curSpeed = 0; }
+      else if (step > toD) step = toD;
+    }
+    var nx = ox + fx * step, nz = oz + fz * step;
+    var rx = ox, rz = oz;
+    if (step > 0) {
+      if (!blockedAt(nx, oz)) rx = nx;
+      if (!blockedAt(rx, nz)) rz = nz;
+      if (rx === ox && rz === oz && !blockedAt(nx, nz)) { rx = nx; rz = nz; }
+      if ((rx === ox && rz === oz) && curSpeed > 0.4) curSpeed *= 0.82;
+    }
+    var cb = clampBounds(rx, rz); rx = cb.x; rz = cb.z;
+    heroPos.x = rx; heroPos.z = rz;
+    heroY = C.terrainH(rx, rz);
 
-    var dx = h.x - px, dz = h.z - pz;
-    var moved = Math.hypot(dx, dz);
-    // sliding along a wall: turn the body toward actual displacement so facing ↔ motion stays aligned
-    if (wasBlocked && moved > 0.0004) {
-      var slideYawT = Math.atan2(dx, dz);
-      var sdy = wrapAngle(slideYawT - h.yaw);
-      var slideRate = H.turnRate * 4 * dt;
-      h.yaw += clamp(sdy, -slideRate, slideRate);
-      if (Math.abs(wrapAngle(slideYawT - h.yaw)) < slideRate) h.yaw = slideYawT;
+    var mdx = rx - ox, mdz = rz - oz, moved = Math.hypot(mdx, mdz);
+    if (moved > 1e-5) {
+      var moveYaw = Math.atan2(mdx, mdz);
+      if (Math.cos(angDiff(moveYaw - heroYaw)) < 0.985) { heroYaw = angDiff(moveYaw); }
     }
-    fx = Math.sin(h.yaw); fz = Math.cos(h.yaw);
-    var expected = h.speed * dt;
-    if (expected > 1e-4 && moved < expected * 0.25) {
-      // blocked: bleed speed so we don't run in place against a wall
-      h.speed = approach(h.speed, 0, H.decel * 1.5 * dt);
+    var realSpeed = dt > 0 ? moved / dt : 0;
+    animSpeed = damp(animSpeed, realSpeed, 12, dt);
+    if (animSpeed < 0.015) animSpeed = 0;
+
+    heroRoot.position.set(heroPos.x, heroY, heroPos.z);
+    heroRoot.rotation.y = heroYaw;
+
+    if (dest && realSpeed < 0.05 && curSpeed < 0.1) {
+      if (blockedAt(heroPos.x + Math.sin(heroYaw) * 0.3, heroPos.z + Math.cos(heroYaw) * 0.3, H.radius)) setDest(null);
     }
-    // audit dot (only meaningful when actually moving)
-    var dot = 1;
-    if (moved > 0.25 * expected && moved > 0.0015) {
-      dot = (fx * dx + fz * dz) / moved;
-      if (audit) {
-        HERO.dotFrames++;
-        if (dot < HERO.dotMin) HERO.dotMin = dot;
-        if (dot < 0) HERO.backWalk++;
+
+    /* ---- Idle ↔ Walk ↔ Run normalized weights (sum === 1.0) ---- */
+    var tI = 0, tW = 0, tR = 0;
+    var s = animSpeed;
+    if (s < 0.07) { tI = 1; }
+    else if (s <= H.walkSpeed) { tW = Math.min(1, s / H.walkSpeed); tI = 1 - tW; }
+    else { var k = Math.min(1, (s - H.walkSpeed) / Math.max(0.01, H.runSpeed - H.walkSpeed)); tR = k; tW = 1 - k; }
+    wI = damp(wI, tI, 10, dt); wW = damp(wW, tW, 10, dt); wR = damp(wR, tR, 10, dt);
+    var sum = wI + wW + wR; if (!(sum > 1e-6)) { wI = 1; wW = 0; wR = 0; sum = 1; }
+    wI /= sum; wW /= sum; wR = Math.max(0, 1 - wI - wW);
+    if (actIdle) actIdle.setEffectiveWeight(wI);
+    if (actWalk) { actWalk.setEffectiveWeight(wW); actWalk.setEffectiveTimeScale(clamp(s / H.walkNatural, 0.55, 2.1)); }
+    if (actRun) { actRun.setEffectiveWeight(wR); actRun.setEffectiveTimeScale(clamp(s / H.runNatural, 0.60, 1.45)); }
+    if (actIdle) actIdle.setEffectiveTimeScale(1);
+    if (mixer) mixer.update(dt);   /* mixer.timeScale stays 1 */
+
+    if (metrics.active) {
+      metrics.steps++;
+      if (moved > 1e-5) {
+        var dot = (Math.sin(heroYaw) * mdx + Math.cos(heroYaw) * mdz) / moved;
+        if (dot < metrics.dotMin) metrics.dotMin = dot;
+        metrics.dotCount++;
+        if (dot <= 0.85) metrics.backCount++;
+        metrics.travel += moved;
       }
+      if (realSpeed > metrics.maxSpeed) metrics.maxSpeed = realSpeed;
+      var pen = penetrationOf(heroPos.x, heroPos.z);
+      if (pen > 0.01) { metrics.penCount++; if (pen > metrics.penMax) metrics.penMax = pen; if (metrics.penPlaces.length < 8) metrics.penPlaces.push([+heroPos.x.toFixed(2), +heroPos.z.toFixed(2), +pen.toFixed(2), metrics.phase || '']); }
+      var ws = (actIdle ? actIdle.getEffectiveWeight() : 0) + (actWalk ? actWalk.getEffectiveWeight() : 0) + (actRun ? actRun.getEffectiveWeight() : 0);
+      var dev = Math.abs(ws - 1);
+      if (dev > metrics.weightDevMax) metrics.weightDevMax = dev;
+      if (ws < metrics.weightMin) metrics.weightMin = ws;
+      if (ws > metrics.weightMax) metrics.weightMax = ws;
     }
-    return { dot: dot, moved: moved, speed: h.speed };
   }
 
-  function blendWeightsForSpeed(s) {
-    // returns normalized {idle, walk, run} summing to 1
-    var wIdle, wWalk, wRun;
-    var sWalk = 1.9, sRun = 4.4;
-    if (s <= 0.08) { wIdle = 1; wWalk = 0; wRun = 0; }
-    else if (s < sWalk) { var t1 = (s - 0.08) / (sWalk - 0.08); wIdle = 1 - t1; wWalk = t1; wRun = 0; }
-    else if (s < sRun) { var t2 = (s - sWalk) / (sRun - sWalk); wIdle = 0; wWalk = 1 - t2; wRun = t2; }
-    else { wIdle = 0; wWalk = 0; wRun = 1; }
-    var sum = wIdle + wWalk + wRun;
-    return { idle: wIdle / sum, walk: wWalk / sum, run: wRun / sum, sum: 1 };
+  /* =====================================================================
+     CAMERA — orbit + spring arm Raycaster (0.4 m pull, y >= terrainH + 0.85)
+     ===================================================================== */
+  var camPos = new T.Vector3(), camFocus = new T.Vector3(), _v1 = new T.Vector3(), _dir = new T.Vector3();
+  var camRay = new T.Raycaster();
+  var camState = { armLen: 0, desiredLen: 0, pulled: false, clearance: 99 };
+  var camInit = false;
+  var introT = 0;          /* 0 = intro pose, 1 = follow camera */
+  var introPos = new T.Vector3().fromArray(C.camera.intro.pos), introLook = new T.Vector3().fromArray(C.camera.intro.look);
+  var introCamPos = new T.Vector3().copy(introPos), introCamLook = new T.Vector3().copy(introLook);
+  var followLook = new T.Vector3();
+
+  function camBlocked(px, py, pz) {
+    for (var i = 0; i < colliders.length; i++) {
+      var c = colliders[i];
+      if (px > c.minX + 0.02 && px < c.maxX - 0.02 && py > c.minY + 0.02 && py < c.maxY - 0.02 && pz > c.minZ + 0.02 && pz < c.maxZ - 0.02) return true;
+    }
+    return false;
   }
 
-  function applyHeroPose(dt) {
-    var h = state.hero;
-    var w = blendWeightsForSpeed(h.speed);
-    HERO.weights = w;
-    HERO.speed = h.speed;
-    if (heroActions['idle-a']) {
-      heroActions['idle-a'].setEffectiveWeight(w.idle);
-      heroActions['idle-a'].setEffectiveTimeScale(1.0);
-    }
-    if (heroActions['walk']) {
-      heroActions['walk'].setEffectiveWeight(w.walk);
-      heroActions['walk'].setEffectiveTimeScale(clamp(h.speed / 1.75, 0.72, 1.45));
-    }
-    if (heroActions['jog']) {
-      heroActions['jog'].setEffectiveWeight(w.run);
-      heroActions['jog'].setEffectiveTimeScale(clamp(h.speed / 4.5, 0.78, 1.35));
-    }
-    // mixer.timeScale stays 1.0 (never 0)
-    if (heroMixer) heroMixer.update(dt);
-    heroGroup.position.set(h.x, h.y, h.z);
-    heroGroup.rotation.y = h.yaw;
-    if (heroAO) heroAO.position.set(h.x, h.y + 0.06, h.z);
-  }
+  function updateCamera(dt, snap) {
+    var cam = C.camera;
+    camFocus.set(heroPos.x, heroY + cam.focusH, heroPos.z);
+    var cp = Math.cos(orbit.phi), sp = Math.sin(orbit.phi);
+    _v1.set(camFocus.x + Math.sin(orbit.theta) * cp * orbit.dist, camFocus.y + sp * orbit.dist, camFocus.z + Math.cos(orbit.theta) * cp * orbit.dist);
 
-  function updateCamera(dt, snap, audit) {
-    var C = V.camera, h = state.hero;
-    var k = snap ? 1 : 1 - Math.exp(-11 * dt);
-    var fx = h.x, fy = h.y + C.focusY, fz = h.z;
-    if (snap) state.focus.set(fx, fy, fz);
+    _dir.copy(_v1).sub(camFocus);
+    var len = _dir.length(); _dir.divideScalar(len);
+    camRay.set(camFocus, _dir); camRay.near = 0.05; camRay.far = len;
+    var allowed = len, pulled = false;
+    var hits = camRay.intersectObjects(colliderMeshes, false);
+    if (hits.length) {
+      allowed = Math.max(0.18, hits[0].distance - cam.pull);
+      pulled = allowed < len - 0.02;
+    }
+    _v1.copy(camFocus).addScaledVector(_dir, allowed);
+    var minY = C.terrainH(_v1.x, _v1.z) + cam.minClear;
+    if (_v1.y < minY) { _v1.y = minY; if (metrics.active) metrics.groundClamp++; }
+    for (var tryI = 0; tryI < 16 && allowed > 0.19 && camBlocked(_v1.x, _v1.y, _v1.z); tryI++) {
+      allowed = Math.max(0.16, allowed - 0.20);
+      _v1.copy(camFocus).addScaledVector(_dir, allowed);
+      var minYt = C.terrainH(_v1.x, _v1.z) + cam.minClear;
+      if (_v1.y < minYt) _v1.y = minYt;
+    }
+    followLook.set(camFocus.x, camFocus.y + 0.10, camFocus.z);
+
+    if (W.mode === 'intro') {
+      /* slow breathing drift of the intro camera */
+      var tt = time * 0.06;
+      introCamPos.set(introPos.x + Math.sin(tt) * 0.9, introPos.y + Math.sin(tt * 0.7) * 0.12, introPos.z + Math.cos(tt) * 0.5);
+      introCamLook.copy(introLook);
+      camera.position.copy(introCamPos);
+      camera.lookAt(introCamLook);
+      camState.armLen = camera.position.distanceTo(camFocus);
+      camState.clearance = camera.position.y - C.terrainH(camera.position.x, camera.position.z);
+      if (heroRoot) heroRoot.visible = true;
+      return;
+    }
+
+    if (snap || !camInit) { camPos.copy(_v1); camInit = true; }
     else {
-      state.focus.x = lerp(state.focus.x, fx, k);
-      state.focus.y = lerp(state.focus.y, fy, k);
-      state.focus.z = lerp(state.focus.z, fz, k);
+      var k = 1 - Math.exp(-dt * cam.damp);
+      camPos.lerp(_v1, k);
+      if (camBlocked(camPos.x, camPos.y, camPos.z)) camPos.copy(_v1);
+      var minY2 = C.terrainH(camPos.x, camPos.z) + cam.minClear;
+      if (camPos.y < minY2) camPos.y = minY2;
     }
-    var cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
-    var dx = Math.sin(state.yaw) * cp, dy = sp, dz = Math.cos(state.yaw) * cp;
-    var want = state.dist;
-    // collider ray
-    var hit = rayBoxDist(state.focus.x, state.focus.y, state.focus.z, dx, dy, dz, state.dist + 0.6);
-    if (hit < state.dist + 0.4) want = clamp(hit - C.pullIn, 0.45, state.dist);
-    // terrain sampling along the arm
-    var steps = 10, armTest = want;
-    for (var i = 2; i <= steps; i++) {
-      var tt = want * i / steps;
-      var qx = state.focus.x + dx * tt, qy = state.focus.y + dy * tt, qz = state.focus.z + dz * tt;
-      var th = V.terrainH(qx, qz) + C.groundClear;
-      if (qy < th) { armTest = Math.max(C.minArm, tt - want / steps * 0.6); break; }
+    if (introT < 1) {
+      introT = Math.min(1, introT + dt / 1.1);
+      var e = introT * introT * (3 - 2 * introT);
+      camera.position.set(lerp(introCamPos.x, camPos.x, e), lerp(introCamPos.y, camPos.y, e), lerp(introCamPos.z, camPos.z, e));
+      camera.lookAt(lerp(introCamLook.x, followLook.x, e), lerp(introCamLook.y, followLook.y, e), lerp(introCamLook.z, followLook.z, e));
+    } else {
+      camera.position.copy(camPos);
+      camera.lookAt(followLook.x, followLook.y, followLook.z);
     }
-    want = armTest;
-    if (snap) state.arm = want;
-    else if (want < state.arm) state.arm = want; // pull in immediately (no clipping)
-    else state.arm += (want - state.arm) * (1 - Math.exp(-5.5 * dt));
 
-    var cx = state.focus.x + dx * state.arm, cy = state.focus.y + dy * state.arm, cz = state.focus.z + dz * state.arm;
-    var floorY = V.terrainH(cx, cz) + C.groundClear;
-    var clampedY = false;
-    if (cy < floorY) { cy = floorY; clampedY = true; }
-    // final safety: if still inside a collider (focus adjacent to wall), shorten the arm hard
-    for (var pass = 0; pass < 4; pass++) {
-      var hitCol = null;
-      for (var ck = 0; ck < colliders.length; ck++) { if (insideBox(colliders[ck], cx, cy, cz, 0.05)) { hitCol = colliders[ck]; break; } }
-      if (!hitCol || state.arm <= 0.46) break;
-      state.arm = Math.max(0.45, state.arm * 0.45);
-      cx = state.focus.x + dx * state.arm; cy = state.focus.y + dy * state.arm; cz = state.focus.z + dz * state.arm;
-      var fy2 = V.terrainH(cx, cz) + C.groundClear; if (cy < fy2) { cy = fy2; clampedY = true; }
-    }
-    camera.position.set(cx, cy, cz);
-    camera.lookAt(state.focus.x, state.focus.y + 0.12, state.focus.z);
-    // audit
-    if (audit) {
-      audit.camSamples++;
-      var minClear = cy - V.terrainH(cx, cz);
-      if (minClear < C.groundClear - 1e-3) audit.camViolations.push('ground ' + minClear.toFixed(2));
-      if (clampedY) audit.camClamped.push(1);
-      for (var ci = 0; ci < colliders.length; ci++) {
-        if (insideBox(colliders[ci], cx, cy, cz, 0.0)) { audit.camViolations.push('inside ' + colliders[ci].label); break; }
-      }
+    camState.armLen = camPos.distanceTo(camFocus);
+    camState.desiredLen = len;
+    camState.pulled = pulled;
+    camState.clearance = camPos.y - C.terrainH(camPos.x, camPos.z);
+    if (heroRoot) heroRoot.visible = camState.armLen > 0.62;
+
+    if (metrics.active) {
+      if (pulled) metrics.camPullFrames++;
+      if (allowed < metrics.camMinArm) metrics.camMinArm = allowed;
+      if (camBlocked(camera.position.x, camera.position.y, camera.position.z)) { metrics.camInside++; if (metrics.camPlaces.length < 8) metrics.camPlaces.push([+heroPos.x.toFixed(1), +heroPos.z.toFixed(1), +orbit.theta.toFixed(2), +orbit.phi.toFixed(2), +orbit.dist.toFixed(1), +camera.position.x.toFixed(2), +camera.position.y.toFixed(2), +camera.position.z.toFixed(2), +camState.armLen.toFixed(2)]); }
+      if (camState.clearance < metrics.camMinClear) metrics.camMinClear = camState.clearance;
     }
   }
 
-  /* ============================ 9. Input ============================ */
-  var keys = {};
-  var raycaster = new T.Raycaster();
-  var ndc = new T.Vector2();
+  /* =====================================================================
+     UI — pins, compass, minimap, wind chip, intro/loader
+     ===================================================================== */
+  var mm = { base: null, size: 320, span: 54 };
+  var _pv = new T.Vector3(), _camDir = new T.Vector3();
 
-  function getInputCommand() {
-    var f = 0, r = 0;
-    if (keys['KeyW'] || keys['ArrowUp']) f += 1;
-    if (keys['KeyS'] || keys['ArrowDown']) f -= 1;
-    if (keys['KeyD'] || keys['ArrowRight']) r += 1;
-    if (keys['KeyA'] || keys['ArrowLeft']) r -= 1;
-    if (f !== 0 || r !== 0) {
-      var cy = state.yaw;
-      var fwdX = -Math.sin(cy), fwdZ = -Math.cos(cy);
-      var rgtX = Math.cos(cy), rgtZ = -Math.sin(cy);
-      var dx = fwdX * f + rgtX * r, dz = fwdZ * f + rgtZ * r;
-      var l = Math.hypot(dx, dz) || 1;
-      return { moving: true, dirX: dx / l, dirZ: dz / l, run: !keys['ShiftLeft'] && !keys['ShiftRight'] };
-    }
-    if (state.moveTarget) {
-      var mx = state.moveTarget.x - state.hero.x, mz = state.moveTarget.z - state.hero.z;
-      var md = Math.hypot(mx, mz);
-      if (md < 0.38) { state.moveTarget = null; return { moving: false }; }
-      return { moving: true, dirX: mx / md, dirZ: mz / md, run: md > 7.0 };
-    }
-    return { moving: false };
-  }
-
-  function pickLandmark(clientX, clientY) {
-    var rect = canvas.getBoundingClientRect();
-    ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(ndc, camera);
-    // 1) anchor spheres (generous, reliable)
-    var best = null, bestD = 1e9;
-    var ray = raycaster.ray;
-    for (var i = 0; i < landmarkList.length; i++) {
-      var lm = landmarkList[i];
-      var d2 = ray.distanceSqToPoint(lm.center);
-      if (d2 < lm.def.hitRadius * lm.def.hitRadius) {
-        var t = ray.origin.distanceTo(lm.center);
-        if (t < bestD) { bestD = t; best = lm; }
-      }
-    }
-    if (best) return best;
-    // 2) mesh raycast fallback
-    if (clickRoots.length) {
-      var hits = raycaster.intersectObjects(clickRoots, true);
-      if (hits.length) {
-        var o = hits[0].object;
-        while (o && !o.userData.landmarkId) o = o.parent;
-        if (o) for (var j = 0; j < landmarkList.length; j++) if (landmarkList[j].def.id === o.userData.landmarkId) return landmarkList[j];
-      }
-    }
-    return null;
-  }
-
-  function pickGround(clientX, clientY) {
-    var rect = canvas.getBoundingClientRect();
-    ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(ndc, camera);
-    if (!terrainMesh) return null;
-    var hits = raycaster.intersectObject(terrainMesh, false);
-    if (hits.length) return hits[0].point;
-    return null;
-  }
-
-  function bindInput() {
-    window.addEventListener('keydown', function (e) {
-      keys[e.code] = true;
-      if (e.code === 'Escape') closeDrawer();
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) >= 0) e.preventDefault();
-      if (e.code === 'Enter' && world.mode === 'intro') dismissIntro();
-    });
-    window.addEventListener('keyup', function (e) { keys[e.code] = false; });
-    window.addEventListener('blur', function () { keys = {}; });
-
-    canvas.addEventListener('pointerdown', function (e) {
-      state.pointerDown = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId };
-      state.dragging = true;
-      canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointermove', function (e) {
-      if (state.dragging && state.pointerDown) {
-        var dx = e.clientX - state.pointerDown.x, dy = e.clientY - state.pointerDown.y;
-        state.pointerDown.x = e.clientX; state.pointerDown.y = e.clientY;
-        state.pointerDown.moved += Math.abs(dx) + Math.abs(dy);
-        if (world.mode === 'intro') return; // intro camera is fixed
-        state.yaw -= dx * 0.0052;
-        state.pitch = clamp(state.pitch + dy * 0.0038, V.camera.pitchMin, V.camera.pitchMax);
-      } else {
-        // hover cursor
-        var lm = world.mode === 'explore' ? pickLandmark(e.clientX, e.clientY) : null;
-        state.hoverLm = lm ? lm.def.id : null;
-        canvas.style.cursor = lm ? 'pointer' : 'grab';
-      }
-    });
-    function endPointer(e) {
-      if (!state.dragging) return;
-      state.dragging = false;
-      var moved = state.pointerDown ? state.pointerDown.moved : 0;
-      var wasClick = moved < 6;
-      state.pointerDown = null;
-      if (!wasClick || world.mode !== 'explore') { canvas.style.cursor = 'grab'; return; }
-      var lm = pickLandmark(e.clientX, e.clientY);
-      if (lm) { openDrawer(lm.def.id); return; }
-      var pt = pickGround(e.clientX, e.clientY);
-      if (pt) {
-        var r = Math.hypot(pt.x, pt.z);
-        if (r > V.bounds.radius) { pt.x *= V.bounds.radius / r; pt.z *= V.bounds.radius / r; }
-        if (!collidesAt(pt.x, pt.z, V.hero.radius + 0.25)) {
-          state.moveTarget = { x: pt.x, z: pt.z };
-        } else {
-          state.moveTarget = null;
-        }
-      }
-    }
-    canvas.addEventListener('pointerup', endPointer);
-    canvas.addEventListener('pointercancel', function () { state.dragging = false; state.pointerDown = null; });
-    canvas.addEventListener('wheel', function (e) {
-      e.preventDefault();
-      if (world.mode === 'intro') return;
-      state.dist = clamp(state.dist + Math.sign(e.deltaY) * 0.9, V.camera.distMin, V.camera.distMax);
-    }, { passive: false });
-  }
-
-  /* ============================ 10. UI ============================ */
-  var ui = {};
-  function bindUi() {
-    ui.intro = $('#intro'); ui.introBtn = $('#introBtn');
-    ui.drawer = $('#drawer'); ui.drawerBody = $('#drawerBody'); ui.drawerClose = $('#drawerClose');
-    ui.loader = $('#loader'); ui.loaderBar = $('#loaderBar'); ui.loaderTip = $('#loaderTip');
-    ui.pins = $('#pins'); ui.hud = $('#hud');
-    ui.discovered = $('#discovered'); ui.windVal = $('#windVal');
-    ui.compass = $('#compass'); ui.minimap = $('#minimap');
-    ui.introBtn.addEventListener('click', dismissIntro);
-    ui.drawerClose.addEventListener('click', closeDrawer);
-  }
-
-  function buildPinsUi() {
-    ui.pins.innerHTML = '';
-    landmarkList.forEach(function (lm) {
-      var b = doc.createElement('button');
-      b.className = 'pin'; b.type = 'button';
-      b.dataset.id = lm.def.id;
-      b.setAttribute('aria-label', lm.def.kicker + ' ' + lm.def.title);
-      b.innerHTML = '<span class="pin-dot"><b>' + lm.def.num + '</b></span><span class="pin-lbl">' + lm.def.title + '</span>';
-      b.addEventListener('click', function (ev) { ev.stopPropagation(); if (world.mode === 'explore') openDrawer(lm.def.id); });
-      ui.pins.appendChild(b);
-      lm.pin = b;
-    });
-    updateProgressUi();
-  }
-
-  function updateProgressUi() {
-    var n = Object.keys(state.discovered).length;
-    if (ui.discovered) ui.discovered.textContent = n + ' / ' + landmarkList.length;
-    landmarkList.forEach(function (lm) { if (lm.pin) lm.pin.classList.toggle('is-seen', !!state.discovered[lm.def.id]); });
-  }
-
-  function dismissIntro() {
-    if (world.mode !== 'intro') return;
-    world.mode = 'explore';
-    doc.body.dataset.mode = 'explore';
-    ui.intro.classList.add('is-hidden');
-    var c = V.camera;
-    state.focus.set(state.hero.x, state.hero.y + c.focusY, state.hero.z);
-    // start in normal camera, then snap via lerp
-  }
-
-  function openDrawer(id) {
-    var lm = null;
-    for (var i = 0; i < landmarkList.length; i++) if (landmarkList[i].def.id === id) lm = landmarkList[i];
-    if (!lm) return;
-    var d = lm.def;
-    ui.drawerBody.innerHTML =
-      '<p class="d-kick"><i></i>' + d.kicker + '</p>' +
-      '<h2 class="d-title">' + d.title + '</h2>' +
-      '<p class="d-en">' + d.en + '</p>' +
-      '<p class="d-body">' + d.body + '</p>' +
-      '<p class="d-body d-body--soft">' + d.body2 + '</p>' +
-      '<dl class="d-facts">' + d.facts.map(function (f) { return '<div><dt>' + f[0] + '</dt><dd>' + f[1] + '</dd></div>'; }).join('') + '</dl>' +
-      '<p class="d-hint">' + V.copy.drawer.hint + '</p>';
-    ui.drawer.classList.add('is-open');
-    ui.drawer.setAttribute('aria-hidden', 'false');
-    doc.body.classList.add('drawer-open');
-    state.discovered[id] = true;
-    updateProgressUi();
-    if (lm.pin) lm.pin.classList.add('is-active');
-    landmarkList.forEach(function (o) { if (o !== lm && o.pin) o.pin.classList.remove('is-active'); });
-  }
-  function closeDrawer() {
-    if (!ui.drawer) return;
-    ui.drawer.classList.remove('is-open');
-    ui.drawer.setAttribute('aria-hidden', 'true');
-    doc.body.classList.remove('drawer-open');
-    landmarkList.forEach(function (o) { if (o.pin) o.pin.classList.remove('is-active'); });
-  }
-
-  function updatePinsAndHud() {
-    // project pins
-    var v = new T.Vector3();
-    for (var i = 0; i < landmarkList.length; i++) {
-      var lm = landmarkList[i], pin = lm.pin;
-      if (!pin) continue;
-      v.copy(lm.center).applyMatrix4(camera.matrixWorldInverse);
-      var visible = v.z < -0.3 && world.mode !== 'loading';
-      if (visible) { v.copy(lm.center).project(camera); }
-      if (!visible) { pin.style.opacity = '0'; pin.style.pointerEvents = 'none'; continue; }
-      var x = (v.x * 0.5 + 0.5) * window.innerWidth;
-      var y = (-v.y * 0.5 + 0.5) * window.innerHeight;
-      pin.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
-      pin.style.opacity = world.mode === 'intro' ? '0' : '1';
-      pin.style.pointerEvents = world.mode === 'intro' ? 'none' : 'auto';
-      pin.classList.toggle('is-hover', state.hoverLm === lm.def.id);
-    }
-    // wind chip
-    if (ui.windVal) {
-      var ws = windSpeed(clock.t);
-      ui.windVal.textContent = ws.toFixed(1) + ' m/s';
-      var vane = $('#windVane');
-      if (vane) vane.style.transform = 'rotate(' + (18 + Math.sin(clock.t * 0.9) * 14).toFixed(1) + 'deg)';
-    }
-    drawCompass();
-    drawMinimap();
-  }
-
-  /* ---------- compass ---------- */
   function drawCompass() {
     var cv = ui.compass; if (!cv) return;
     var ctx = cv.getContext('2d');
-    var W = cv.width, Hh = cv.height, dpr = W / 168;
-    ctx.clearRect(0, 0, W, Hh);
-    var vx = -Math.sin(state.yaw), vz = -Math.cos(state.yaw);
-    var bearing = Math.atan2(vx, -vz) * 180 / Math.PI; // 0 = north(-Z), +90 = east(+X)
-    var pxPerDeg = (W / dpr) / 105;
-    var labels = [[0, V.copy.compass.n], [90, V.copy.compass.e], [180, V.copy.compass.s], [270, V.copy.compass.w]];
+    var Wd = cv.width, Hh = cv.height, dpr = Wd / 168;
+    ctx.clearRect(0, 0, Wd, Hh);
+    var yaw = orbit.theta;
+    var vx = -Math.sin(yaw), vz = -Math.cos(yaw);
+    var bearing = Math.atan2(vx, -vz) * 180 / Math.PI;
+    var pxPerDeg = (Wd / dpr) / 105;
+    var labels = [[0, C.copy.compass.n], [90, C.copy.compass.e], [180, C.copy.compass.s], [270, C.copy.compass.w]];
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (var deg = 0; deg < 360; deg += 15) {
       var diff = ((deg - bearing + 540) % 360) - 180;
-      var x = (W / 2) + diff * pxPerDeg * dpr;
-      if (x < 6 || x > W - 6) continue;
-      var isCard = deg % 90 === 0;
-      var isMid = deg % 45 === 0;
-      ctx.globalAlpha = clamp(1 - Math.abs(diff) / 56, 0.08, 1);
+      var x = (Wd / 2) + diff * pxPerDeg * dpr;
+      if (x < 6 || x > Wd - 6) continue;
+      var isCard = deg % 90 === 0, isMid = deg % 45 === 0;
+      ctx.globalAlpha = clamp(1.15 - Math.abs(diff) / 62, 0.10, 1);
       ctx.strokeStyle = isCard ? 'rgba(28,70,49,0.75)' : 'rgba(28,70,49,0.35)';
       ctx.lineWidth = (isCard ? 2 : 1) * dpr;
-      var tickH = (isCard ? 9 : isMid ? 6 : 3.5) * dpr;
+      var tickH = (isCard ? 15 : isMid ? 10 : 5) * dpr;
       ctx.beginPath(); ctx.moveTo(x, Hh - 2 * dpr - tickH); ctx.lineTo(x, Hh - 2 * dpr); ctx.stroke();
       if (isCard) {
-        var lab = labels.find(function (L) { return L[0] === deg; });
-        if (lab) {
+        for (var l = 0; l < labels.length; l++) if (labels[l][0] === deg) {
           ctx.font = '600 ' + (11 * dpr) + 'px Pretendard, sans-serif';
           ctx.fillStyle = deg === 0 ? '#c9772a' : '#1c4631';
-          ctx.fillText(lab[1], x, 13 * dpr);
+          ctx.fillText(labels[l][1], x, 13 * dpr);
         }
       }
     }
-    // center needle
     ctx.globalAlpha = 1;
+    /* center needle */
     ctx.fillStyle = '#e9a23b';
-    ctx.beginPath(); ctx.moveTo(W / 2, Hh - 2 * dpr); ctx.lineTo(W / 2 - 4 * dpr, Hh + 2 * dpr); ctx.lineTo(W / 2 + 4 * dpr, Hh + 2 * dpr); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(Wd / 2, Hh - 2 * dpr); ctx.lineTo(Wd / 2 - 5 * dpr, Hh + 1 * dpr); ctx.lineTo(Wd / 2 + 5 * dpr, Hh + 1 * dpr); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#1c4631';
+    ctx.fillRect(Wd / 2 - 1.5 * dpr, Hh - 2 * dpr - 22 * dpr, 3 * dpr, 20 * dpr);
   }
 
-  /* ---------- minimap ---------- */
-  var mm = { base: null, size: 320, span: 72 };
   function buildMinimapBase() {
     var c = doc.createElement('canvas'); c.width = mm.size; c.height = mm.size;
     var g = c.getContext('2d');
-    var S = mm.size, span = mm.span, N = 128;
+    var S = mm.size, span = mm.span;
     var img = g.createImageData(S, S);
     for (var py = 0; py < S; py++) {
       for (var px = 0; px < S; px++) {
         var wx = (px / S - 0.5) * 2 * span, wz = (py / S - 0.5) * 2 * span;
-        var h = V.terrainH(wx, wz);
+        var h = C.terrainH(wx, wz);
         var e = 1.4;
-        var hx = V.terrainH(wx + e, wz) - V.terrainH(wx - e, wz);
-        var hz = V.terrainH(wx, wz + e) - V.terrainH(wx, wz - e);
+        var hx = C.terrainH(wx + e, wz) - C.terrainH(wx - e, wz);
+        var hz = C.terrainH(wx, wz + e) - C.terrainH(wx, wz - e);
         var shade = clamp(1 - (hx * 0.5 + hz * 0.5) * 0.16, 0.72, 1.15);
-        var t = clamp(h / 16, 0, 1);
-        var r = lerp(116, 178, t) * shade, gg = lerp(170, 208, t) * shade, b = lerp(96, 128, t) * shade;
-        // subtle meadow patches
+        var t = clamp(h / 14, 0, 1);
+        var r = lerp(120, 176, t) * shade, gg = lerp(168, 206, t) * shade, b = lerp(96, 126, t) * shade;
         var patch = Math.sin(wx * 0.18 + 1.2) * Math.sin(wz * 0.15 - 0.5);
         r += patch * 7; gg += patch * 6; b += patch * 3;
         var i = (py * S + px) * 4;
@@ -1386,353 +1218,383 @@
     }
     g.putImageData(img, 0, 0);
     var toPx = function (x) { return (x / (2 * span) + 0.5) * S; };
-    // wheat field & garden tint
-    g.fillStyle = 'rgba(214,190,96,0.75)';
-    var WF = V.scatter.wheatField;
-    g.fillRect(toPx(WF.x0), toPx(WF.z0), (WF.x1 - WF.x0) / (2 * span) * S, (WF.z1 - WF.z0) / (2 * span) * S);
-    var GD = V.scatter.garden;
-    g.fillStyle = 'rgba(150,180,96,0.85)';
-    g.fillRect(toPx(GD.x0), toPx(GD.z0), (GD.x1 - GD.x0) / (2 * span) * S, (GD.z1 - GD.z0) / (2 * span) * S);
-    // paths
+    /* paths */
     g.lineCap = 'round'; g.lineJoin = 'round';
-    V.paths.forEach(function (p) {
-      g.strokeStyle = 'rgba(226,208,168,0.95)';
+    (C.paths || []).forEach(function (p) {
+      g.strokeStyle = 'rgba(226,208,168,0.92)';
       g.lineWidth = Math.max(2.5, p.width / (2 * span) * S);
       g.beginPath();
-      var curve = new T.CatmullRomCurve3(p.pts.map(function (q) { return new T.Vector3(q[0], 0, q[1]); }), false, 'catmullrom', 0.4);
+      var curve = new T.CatmullRomCurve3(p.pts.map(function (q) { return new T.Vector3(q[0], 0, q[1]); }), false, 'catmullrom', 0.35);
       curve.getSpacedPoints(40).forEach(function (pt, i) { var x = toPx(pt.x), y = toPx(pt.z); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); });
       g.stroke();
     });
-    // plaza
-    g.fillStyle = 'rgba(205,188,164,0.95)';
-    g.beginPath(); g.arc(toPx(0), toPx(0), 11.5 / (2 * span) * S, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(176,158,136,0.9)';
-    g.beginPath(); g.arc(toPx(0), toPx(0), 6.5 / (2 * span) * S, 0, Math.PI * 2); g.fill();
-    // trees dots
-    g.fillStyle = 'rgba(52,108,64,0.85)';
-    scatterInfo.trees.forEach(function (tr) { g.beginPath(); g.arc(toPx(tr.x), toPx(tr.z), 1.5 + (tr.s || 2) * 0.6, 0, Math.PI * 2); g.fill(); });
-    // buildings
-    colliders.forEach(function (c2) {
-      if (c2.kind === 'prop' && c2.maxY - c2.minY > 1.0) {
-        var ex = Math.abs(c2.cos) * c2.hx + Math.abs(c2.sin) * c2.hz;
-        var ez = Math.abs(c2.sin) * c2.hx + Math.abs(c2.cos) * c2.hz;
-        var x = toPx(c2.cx - ex), y = toPx(c2.cz - ez), w = ex * 2 / (2 * span) * S, h = ez * 2 / (2 * span) * S;
-        g.fillStyle = 'rgba(122,86,62,0.96)'; g.strokeStyle = 'rgba(255,250,238,0.9)'; g.lineWidth = 1.2;
-        g.beginPath(); g.rect(x, y, w, h); g.fill(); g.stroke();
-      }
-    });
+    /* plaza */
+    g.fillStyle = 'rgba(210,196,172,0.94)';
+    g.beginPath(); g.arc(toPx(C.plaza.x), toPx(C.plaza.z), C.plaza.r / (2 * span) * S, 0, Math.PI * 2); g.fill();
+    /* colliders (walls / tower / props) */
+    g.fillStyle = 'rgba(140,96,66,0.95)'; g.strokeStyle = 'rgba(255,250,238,0.85)'; g.lineWidth = 1;
+    for (var k = 0; k < colliders.length; k++) {
+      var cc = colliders[k];
+      var w = cc.maxX - cc.minX, d = cc.maxZ - cc.minZ;
+      if (cc.maxY - cc.minY < 1.1 || w < 0.35 || d < 0.35) continue;
+      if (w > 16 || d > 16) continue;
+      g.beginPath(); g.rect(toPx(cc.minX), toPx(cc.minZ), Math.max(2, w / (2 * span) * S), Math.max(2, d / (2 * span) * S)); g.fill();
+    }
     mm.base = c;
   }
 
   function drawMinimap() {
     var cv = ui.minimap; if (!cv || !mm.base) return;
-    var ctx = cv.getContext('2d'), S = cv.width;
-    var span = mm.span;
+    var ctx = cv.getContext('2d'), S = cv.width, span = mm.span;
     var toPx = function (x, s) { return (x / (2 * span) + 0.5) * s; };
     ctx.clearRect(0, 0, S, S);
     ctx.drawImage(mm.base, 0, 0, S, S);
-    // view cone
-    var vx = -Math.sin(state.yaw), vz = -Math.cos(state.yaw);
+    /* view cone */
+    var yaw = orbit.theta;
+    var vx = -Math.sin(yaw), vz = -Math.cos(yaw);
     var ang = Math.atan2(vz, vx);
-    var hx = toPx(state.hero.x, S), hy = toPx(state.hero.z, S);
+    var hx = toPx(heroPos.x, S), hy = toPx(heroPos.z, S);
     var grad = ctx.createRadialGradient(hx, hy, 0, hx, hy, S * 0.30);
-    grad.addColorStop(0, 'rgba(255,255,255,0.55)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+    grad.addColorStop(0, 'rgba(255,255,255,0.5)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = grad;
     ctx.beginPath(); ctx.moveTo(hx, hy); ctx.arc(hx, hy, S * 0.30, ang - 0.55, ang + 0.55); ctx.closePath(); ctx.fill();
-    // landmark markers
-    landmarkList.forEach(function (lm) {
-      var x = toPx(lm.def.anchor[0], S), y = toPx(lm.def.anchor[2], S);
-      var seen = !!state.discovered[lm.def.id];
+    /* records */
+    C.records.forEach(function (r, i) {
+      var x = toPx(r.anchor[0], S), y = toPx(r.anchor[2], S);
+      var seen = !!discovered[r.id];
       ctx.beginPath(); ctx.arc(x, y, S * 0.034, 0, Math.PI * 2);
-      ctx.fillStyle = seen ? '#e9a23b' : '#ffffff';
-      ctx.fill();
+      ctx.fillStyle = seen ? '#e9a23b' : '#ffffff'; ctx.fill();
       ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(28,70,49,0.85)'; ctx.stroke();
       ctx.fillStyle = seen ? '#3a2606' : '#1c4631';
-      ctx.font = '700 ' + Math.round(S * 0.042) + 'px Pretendard, sans-serif';
+      ctx.font = '700 ' + Math.round(S * 0.040) + 'px Pretendard, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(lm.def.num, x, y + 0.5);
+      ctx.fillText(r.num, x, y + 0.5);
     });
-    // hero arrow
-    var ha = Math.atan2(Math.cos(state.hero.yaw), Math.sin(state.hero.yaw));
-    ctx.save();
-    ctx.translate(hx, hy); ctx.rotate(ha);
+    /* hero arrow */
+    var ha = Math.atan2(Math.cos(heroYaw), Math.sin(heroYaw));
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(ha);
     ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#1c4631'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(S * 0.055, 0); ctx.lineTo(-S * 0.032, S * 0.034); ctx.lineTo(-S * 0.016, 0); ctx.lineTo(-S * 0.032, -S * 0.034); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.restore();
+    ctx.fill(); ctx.stroke(); ctx.restore();
   }
 
-  /* ============================ 11. Boot / Loop ============================ */
-  function resize() {
-    var w = window.innerWidth, h = window.innerHeight;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
-  }
-  window.addEventListener('resize', resize);
+  function windSpeed(t) { return 3.1 + 0.5 * Math.sin(t * 0.35) + 0.28 * Math.sin(t * 0.9 + 1.3); }
 
-  function setLoader(p, msg) {
-    if (ui.loaderBar) ui.loaderBar.style.width = Math.round(p * 100) + '%';
-    if (msg && ui.loaderTip) ui.loaderTip.textContent = msg;
+  var pinRay = new T.Raycaster();
+  var _pinDir = new T.Vector3();
+  function pinOccluded(ax, ay, az) {
+    _pinDir.set(ax - camera.position.x, ay - camera.position.y, az - camera.position.z);
+    var len = _pinDir.length();
+    if (len < 0.5) return false;
+    _pinDir.divideScalar(len);
+    pinRay.set(camera.position, _pinDir); pinRay.near = 0.05; pinRay.far = len - 0.9;
+    var hits = pinRay.intersectObjects(colliderMeshes, false);
+    return hits.length > 0;
   }
-
-  function boot() {
-    doc.body.dataset.mode = 'loading';
-    bindUi();
-    var tips = V.copy.loading.tips;
-    if (ui.loaderTip) ui.loaderTip.textContent = tips[Math.floor(Math.random() * tips.length)];
-    var texLoader = new T.TextureLoader();
-    var skyP = loadSky();
-    var texP = Promise.all([
-      loadTex3D(texLoader, { diff: 'vendor/tex/grass_diff.jpg', nor: 'vendor/tex/grass_nor.jpg', arm: 'vendor/tex/grass_arm.jpg' }),
-      loadTex3D(texLoader, { diff: 'vendor/tex/cobble_diff.jpg', nor: 'vendor/tex/cobble_nor.jpg', arm: 'vendor/tex/cobble_arm.jpg' }),
-      loadTex3D(texLoader, { diff: 'vendor/tex/path_diff.jpg', nor: 'vendor/tex/path_nor.jpg', arm: 'vendor/tex/path_arm.jpg' })
-    ]);
-    var modelP = loadModels(function (p) { setLoader(p * 0.86, V.copy.loading.msg); });
-    Promise.all([skyP, texP, modelP]).then(function (res) {
-      setLoader(0.9, '[언덕과 마을을 세우는 중…]');
-      buildTerrain(res[1][0]);
-      buildPlaza(res[1][1]);
-      buildPaths(res[1][2]);
-      // place fixed props
-      V.props.forEach(placeProp);
-      // link landmarks
-      V.landmarks.forEach(function (def) {
-        var hit = null;
-        for (var i = 0; i < V.props.length; i++) if (V.props[i].landmark === def.id) { hit = V.props[i]; break; }
-        var anchorWorld = new T.Vector3(def.anchor[0], V.terrainH(def.anchor[0], def.anchor[2]) + def.anchor[1], def.anchor[2]);
-        var lm = { def: def, root: hit ? hit._obj : null, center: anchorWorld };
-        if (hit && hit._obj) { hit._obj.userData.landmarkId = def.id; clickRoots.push(hit._obj); }
-        // mill / special hooks
-        if (hit && hit.millBlades) {
-          hit._obj.traverse(function (o) { if (o.name === 'Mill_Blades') millBlades = o; });
-        }
-        landmarkList.push(lm);
-      });
-      buildScatter();
-      buildMinimapBase();
-      buildPinsUi();
-      buildHero();
-      return buildVfx();
-    }).then(function () {
-      setLoader(1, '[바람을 불러오는 중…]');
-      state.hero.y = V.terrainH(state.hero.x, state.hero.z);
-      state.focus.set(state.hero.x, state.hero.y + V.camera.focusY, state.hero.z);
-      bindInput();
-      window.__world.landmarks = V.landmarks;
-      window.__world.colliders = colliders;
-      window.__world.props = V.props;
-      window.__world.state = state;
-      window.__world.cam = camera;
-      window.__world.scene = scene;
-      window.__world.heroGroup = heroGroup;
-      window.__world.gl = renderer;
-      // intro camera pose
-      applyIntroCamera(true);
-      renderer.compile(scene, camera);
-      world.mode = 'intro';
-      doc.body.dataset.mode = 'intro';
-      if (ui.loader) ui.loader.classList.add('is-hidden');
-      // first frame
-      renderFrame(0.016);
-      world.ready = true;
-      requestAnimationFrame(loop);
-      // auto exposure of audit API
-      exposeTestApi();
-    }).catch(function (e) {
-      console.error('[village] boot failed', e);
-      world.errors.push(String(e));
-      if (ui.loaderTip) ui.loaderTip.textContent = '[불러오기 실패: ' + String(e) + ']';
-      exposeTestApi();
-    });
-  }
-
-  var lastT = 0, introCamPos = new T.Vector3(), introCamLook = new T.Vector3(), introBlend = 0;
-  function applyIntroCamera(snap) {
-    var I = V.camera.intro;
-    introCamPos.set(I.pos[0], I.pos[1], I.pos[2]);
-    introCamLook.set(I.look[0], I.look[1], I.look[2]);
-  }
-
-  function updateIntroCamera(dt) {
-    var I = V.camera.intro, t = clock.t;
-    // gentle drift
-    var dx = Math.sin(t * 0.22) * 0.5, dy = Math.sin(t * 0.31 + 1) * 0.16;
-    camera.position.set(I.pos[0] + dx, I.pos[1] + dy, I.pos[2]);
-    camera.lookAt(I.look[0], I.look[1], I.look[2]);
-  }
-
-  function renderFrame(dt) {
-    if (heroGroup) applyHeroPose(dt);
-    updateVfx(dt, clock.t);
-    // windmill blades
-    if (millBlades) millBlades.rotateY(dt * (0.55 + windSpeed(clock.t) * 0.18));
-    // sun follows hero for crisp shadows
-    var h = state.hero;
-    sun.position.set(h.x + sunDir.x * 58, h.y + sunDir.y * 58, h.z + sunDir.z * 58);
-    sun.target.position.set(h.x, h.y, h.z);
-    sun.target.updateMatrixWorld();
-    renderer.render(scene, camera);
-  }
-
-  function loop(ts) {
-    requestAnimationFrame(loop);
-    var now = ts / 1000, dt = Math.min(0.05, Math.max(0.001, now - lastT || 0.016));
-    lastT = now; clock.t += dt;
-    if (world.mode === 'intro') {
-      updateIntroCamera(dt);
-      heroGroup.position.set(state.hero.x, state.hero.y, state.hero.z);
-      heroGroup.rotation.y = state.hero.yaw;
-    } else if (world.mode === 'explore') {
-      var cmd = getInputCommand();
-      stepHero(dt, cmd, false);
-      updateCamera(dt, false, null);
-    } else {
-      return;
+  function updatePins() {
+    var Wv = window.innerWidth, Hv = window.innerHeight;
+    camera.getWorldDirection(_camDir);
+    for (var i = 0; i < C.records.length; i++) {
+      var r = C.records[i], el = recordMarkers[i]; if (!el) continue;
+      _pv.set(r.anchor[0], r.anchor[1], r.anchor[2]);
+      var dx = _pv.x - camera.position.x, dy = _pv.y - camera.position.y, dz = _pv.z - camera.position.z;
+      var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      var front = (dx * _camDir.x + dy * _camDir.y + dz * _camDir.z) > 0.5;
+      _pv.project(camera);
+      var hd = Math.hypot(heroPos.x - r.anchor[0], heroPos.z - r.anchor[2]);
+      var vis = front && _pv.z < 1 && _pv.z > -1 && dist < 46 && dist > 1.0 && hd < 26 && W.mode === 'explore' && !pinOccluded(r.anchor[0], r.anchor[1], r.anchor[2]);
+      if (vis) {
+        var sx = (_pv.x * 0.5 + 0.5) * Wv, sy = (-_pv.y * 0.5 + 0.5) * Hv;
+        el.style.transform = 'translate3d(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px,0)';
+        el.style.opacity = String(clamp(1.35 - hd / 30, 0.45, 1));
+      } else el.style.opacity = '0';
+      el.classList.toggle('is-visible', vis);
+      el.classList.toggle('is-hover', hoverIdx === i || activeIdx === i);
+      el.classList.toggle('is-active', activeIdx === i);
+      el.classList.toggle('is-seen', !!discovered[r.id]);
+      el.style.pointerEvents = vis ? 'auto' : 'none';
     }
-    renderFrame(dt);
-    updatePinsAndHud();
+    if (ui.windVal) {
+      var ws = windSpeed(time);
+      ui.windVal.textContent = ws.toFixed(1) + ' m/s';
+      var vane = doc.getElementById('windVane');
+      if (vane) vane.style.transform = 'rotate(' + (18 + Math.sin(time * 0.9) * 14).toFixed(1) + 'deg)';
+    }
+    drawCompass();
+    var mmT = 0;
+    drawMinimap();
   }
 
-  /* ============================ 12. Verification API ============================ */
-  function exposeTestApi() {
-    world.setOrbit = function (yaw, pitch, dist) { state.yaw = yaw; if (pitch !== undefined) state.pitch = pitch; if (dist !== undefined) state.dist = dist; };
-    world.teleport = function (x, z, yaw) {
-      state.hero.x = x; state.hero.z = z; state.hero.y = V.terrainH(x, z);
-      if (yaw !== undefined) state.hero.yaw = yaw;
-      state.hero.speed = 0; state.moveTarget = null;
-      state.focus.set(x, state.hero.y + V.camera.focusY, z);
-      updateCamera(0.016, true, null);
-    };
-    world.dismissIntro = dismissIntro;
-    world.openLandmark = openDrawer;
-    world.closeDrawer = closeDrawer;
-    world.resume = function () { if (world.mode === 'intro') dismissIntro(); };
-    world.pause = function () { world._paused = true; };
-
-    world.audit = function () {
-      var H = V.hero, R = H.radius;
-      var out = { collision: {}, camera: {}, heading: {}, weights: {}, model: {} };
-      // ---- 1) collision + heading audit through waypoint route (simulated, no rendering) ----
-      var auditCtx = { camSamples: 0, camViolations: [], camClamped: [] };
-      // reset hero on route start
-      var route = [[0.2, 27.5], [0, 22], [0, 14], [0.9, 8.2], [-0.6, 8.8], [-4.8, 8.1], [-5.4, 5.4], [-4.5, 2.0], [-4.3, -0.6], [-2.2, -5.2], [-1.2, -8.6], [0.5, -12.6], [1.0, -20], [0.6, -29], [0, -35.2], [3.8, -37.4], [6.8, -37.0], [4.2, -33], [1.2, -22], [1.5, -11], [4.8, -4.4], [8.0, -1.6], [8.0, 2.6], [8.4, 6.4], [14, 6.4], [19, 3.8], [24, 2.6], [29.5, 5.4], [33.5, 8.2], [29.6, 13.5], [29.5, 18], [29, 24], [24, 26], [18, 22], [12, 18], [7, 22], [2, 25], [0.4, 27.5]];
-      var h0 = { x: state.hero.x, z: state.hero.z, y: state.hero.y, yaw: state.hero.yaw, speed: state.hero.speed };
-      state.hero.x = route[0][0]; state.hero.z = route[0][1]; state.hero.y = V.terrainH(state.hero.x, state.hero.z); state.hero.yaw = Math.PI; state.hero.speed = 0;
-      HERO.dotMin = 2; HERO.dotFrames = 0; HERO.backWalk = 0;
-      var steps = 0, penetrations = 0, wp = 1, stuck = 0;
-      var simT = 0, maxSim = 160;
-      var dt = 1 / 60;
-      var debugStuck = null;
-      while (wp < route.length && simT < maxSim) {
-        var tx = route[wp][0], tz = route[wp][1];
-        var ddx = tx - state.hero.x, ddz = tz - state.hero.z, dd = Math.hypot(ddx, ddz);
-        if (dd < 0.42) { wp++; continue; }
-        var cmd = { moving: true, dirX: ddx / dd, dirZ: ddz / dd, run: dd > 7.0 };
-        var res = stepHero(dt, cmd, true);
-        steps++; simT += dt;
-        // penetration check: hero center must never enter any collider footprint
-        for (var ci = 0; ci < colliders.length; ci++) {
-          var cc = colliders[ci];
-          var ddx2 = state.hero.x - cc.cx, ddz2 = state.hero.z - cc.cz;
-          var lx2 = ddx2 * cc.cos - ddz2 * cc.sin, lz2 = ddx2 * cc.sin + ddz2 * cc.cos;
-          if (Math.abs(lx2) < cc.hx - 0.02 && Math.abs(lz2) < cc.hz - 0.02) { penetrations++; break; }
-        }
-        if (simT * 60 % 30 === 0) updateCamera(dt, false, auditCtx);
-      }
-      debugStuck = { wp: wp, x: +state.hero.x.toFixed(2), z: +state.hero.z.toFixed(2), speed: +state.hero.speed.toFixed(2), yaw: +state.hero.yaw.toFixed(2), block: (collidesAt(state.hero.x + Math.sin(state.hero.yaw) * 0.5, state.hero.z + Math.cos(state.hero.yaw) * 0.5, H.radius) || {}).label || null };
-      // wall-slide probe: from open plaza push diagonally into the inn corner (sliding along the wall)
-      state.hero.x = 5.2; state.hero.z = -3.6; state.hero.yaw = Math.atan2(10.6 - 5.2, -9.6 + 3.6); state.hero.speed = 0;
-      var slideStart = { x: state.hero.x, z: state.hero.z };
-      var slidePen = 0;
-      var slideYaw = Math.atan2(10.6 - 5.2, -9.6 + 3.6);
-      for (var st = 0; st < 240; st++) {
-        stepHero(dt, { moving: true, dirX: Math.sin(slideYaw), dirZ: Math.cos(slideYaw), run: true }, false);
-        for (var cj = 0; cj < colliders.length; cj++) {
-          var cc2 = colliders[cj];
-          var sdx = state.hero.x - cc2.cx, sdz = state.hero.z - cc2.cz;
-          var slx = sdx * cc2.cos - sdz * cc2.sin, slz = sdx * cc2.sin + sdz * cc2.cos;
-          if (Math.abs(slx) < cc2.hx - 0.02 && Math.abs(slz) < cc2.hz - 0.02) { slidePen++; break; }
-        }
-      }
-      var slideMoved = Math.hypot(state.hero.x - slideStart.x, state.hero.z - slideStart.z);
-      out.collision = {
-        routeSteps: steps, routePenetrations: penetrations, routeSeconds: +(simT).toFixed(1), waypointsReached: wp - 1, waypointsTotal: route.length,
-        slidePenetrations: slidePen, slideMoved: +slideMoved.toFixed(2), colliders: colliders.length,
-        debugStuck: debugStuck, slideStartBlock: (collidesAt(slideStart.x, slideStart.z, H.radius) || {}).label || null
-      };
-      out.heading = { frames: HERO.dotFrames, minDot: +HERO.dotMin.toFixed(4), backwardWalkFrames: HERO.backWalk };
-
-      // ---- 2) camera audit over hero positions × yaw × pitch ----
-      var camAudit = { camSamples: 0, camViolations: [], camClamped: [] };
-      var posListAll = [[0.2, 27.5], [0, 12], [0, 6], [-2.4, -1.8], [7.5, 2.6], [12.5, -3.2], [1.2, -12.8], [0, -33], [33.5, 8.0], [-28.5, 0.5], [-6.5, 16.5], [15.5, 8.5], [-8.5, -4.0], [4.5, -7.5]];
-      var posList = posListAll.filter(function (q) { return !collidesAt(q[0], q[1], R + 0.05); });
-      for (var pi = 0; pi < posList.length; pi++) {
-        var px = posList[pi][0], pz = posList[pi][1];
-        for (var yi = 0; yi < 12; yi++) {
-          for (var pj = 0; pj < 3; pj++) {
-            state.hero.x = px; state.hero.z = pz; state.hero.y = V.terrainH(px, pz);
-            state.focus.set(px, state.hero.y + V.camera.focusY, pz);
-            state.yaw = yi / 12 * Math.PI * 2;
-            state.pitch = [V.camera.pitchMin, 0.4, 0.95][pj];
-            state.dist = [5.0, 8.6, 14.0][pj];
-            state.arm = state.dist;
-            updateCamera(dt, true, camAudit);
-          }
-        }
-      }
-      var clampedCount = camAudit.camClamped.length;
-      out.camera = {
-        samples: camAudit.camSamples, violations: camAudit.camViolations.length,
-        sampleViolations: camAudit.camViolations.slice(0, 4), groundClampedFrames: clampedCount
-      };
-
-      // ---- 3) weights normalization table ----
-      out.weights = { samples: [], maxSumError: 0, monotonic: true };
-      var prevW = -1;
-      [0, 0.4, 1.0, 1.6, 2.2, 3.0, 3.8, 4.4, 5.0].forEach(function (sp) {
-        var w = blendWeightsForSpeed(sp);
-        var sum = w.idle + w.walk + w.run;
-        out.weights.samples.push({ speed: sp, idle: +w.idle.toFixed(3), walk: +w.walk.toFixed(3), run: +w.run.toFixed(3), sum: +sum.toFixed(4) });
-        out.weights.maxSumError = Math.max(out.weights.maxSumError, Math.abs(sum - 1));
-        if (w.run < prevW - 1e-6) out.weights.monotonic = false;
-        prevW = w.run;
-      });
-
-      // ---- 4) model orientation measurement ----
-      heroGroup.updateMatrixWorld(true);
-      var fwd = heroForwardWorld();
-      var headB = boneByName(heroModel, 'Head'), footL = boneByName(heroModel, 'FootL'), chest = boneByName(heroModel, 'Chest');
-      var hw = new T.Vector3(), fw = new T.Vector3(), cw = new T.Vector3();
-      if (headB) headB.getWorldPosition(hw);
-      if (footL) footL.getWorldPosition(fw);
-      if (chest) chest.getWorldPosition(cw);
-      out.model = {
-        forwardAxis: '+Z', forwardWorldAtYaw0: [0, 0, 1],
-        dotForwardVsMoveFeet: null, footForwardZ: fw.z !== undefined ? +(fw.z - cw.z).toFixed(3) : null,
-        mixerTimeScale: heroMixer ? heroMixer.timeScale : null,
-        clips: Object.keys(heroActions)
-      };
-
-      // restore hero state
-      state.hero.x = h0.x; state.hero.z = h0.z; state.hero.y = V.terrainH(h0.x, h0.z); state.hero.yaw = h0.yaw; state.hero.speed = 0;
-      state.focus.set(h0.x, state.hero.y + V.camera.focusY, h0.z);
-      state.yaw = V.camera.yaw; state.pitch = V.camera.pitch; state.dist = V.camera.dist;
-      updateCamera(dt, true, null);
-      out.liveWeights = blendWeightsForSpeed(state.hero.speed);
-      out.counts = { models: Object.keys(MODELS).length, colliders: colliders.length, landmarks: landmarkList.length, trees: scatterInfo.trees.length, grass: V.scatter.grassCount };
-      return out;
-    };
-
-    world.stats = function () {
-      return {
-        mode: world.mode, ready: world.ready, errors: world.errors,
-        colliders: colliders.length, landmarks: landmarkList.length,
-        heroSpeed: state.hero.speed, weights: HERO.weights, info: world.info
-      };
-    };
+  function dismissIntro() {
+    if (W.mode !== 'intro') return;
+    W.mode = 'explore';
+    doc.body.dataset.mode = 'explore';
+    if (ui.intro) ui.intro.classList.add('is-hidden');
+    introT = 0;
+    updateCamera(0.016, false);
   }
 
-  /* start */
-  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  /* =====================================================================
+     MAIN LOOP
+     ===================================================================== */
+  var time = 0, frameCount = 0, lastNow = 0;
+  var _tmpSize = new T.Vector2();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!W.ready) return;
+    var dt = lastNow ? Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000)) : 0.016;
+    lastNow = now;
+    time += dt;
+    tick(dt);
+    renderFrame();
+    frameCount++; W.frames = frameCount;
+  }
+
+  function tick(dt) {
+    var wx = 0, wz = 0;
+    if (W.mode === 'explore') {
+      var f = (keys.w ? 1 : 0) - (keys.s ? 1 : 0), rgt = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+      if (f || rgt) {
+        if (dest) setDest(null);
+        var fx = -Math.sin(orbit.theta), fz = -Math.cos(orbit.theta);
+        var rx = Math.cos(orbit.theta), rz = -Math.sin(orbit.theta);
+        wx = fx * f + rx * rgt; wz = fz * f + rz * rgt;
+      } else if (dest) {
+        var ddx = dest.x - heroPos.x, ddz = dest.z - heroPos.z, dl = Math.hypot(ddx, ddz);
+        if (dl > 0.02) { wx = ddx / dl; wz = ddz / dl; }
+      }
+    } else { curSpeed = 0; }
+    simulate(dt, wx, wz, !!keys.run);
+    updateCamera(dt, false);
+
+    /* lights: sun follows hero for crisp shadows */
+    sunLight.position.set(heroPos.x + sunDir.x * 60, heroY + sunDir.y * 60, heroPos.z + sunDir.z * 60);
+    sunLight.target.position.set(heroPos.x, heroY, heroPos.z);
+    sunLight.target.updateMatrixWorld();
+    bounceLight.target.position.set(heroPos.x, heroY + 1, heroPos.z); bounceLight.target.updateMatrixWorld();
+
+    for (var i = 0; i < pointLights.length; i++) {
+      var l = pointLights[i], u = l.userData;
+      var fl = 1 + u.flicker * (0.12 * Math.sin(time * 5.3 + u.seed) + 0.07 * Math.sin(time * 11.7 + u.seed * 2.1));
+      l.intensity = u.base * fl;
+      if (u.key === 'fire') { l.position.x = C.fire.x + Math.sin(time * 7.1) * 0.05; l.position.y = C.fire.y + 0.55 + Math.sin(time * 9.3) * 0.04; l.position.z = C.fire.z + Math.cos(time * 6.3) * 0.04; }
+    }
+    for (var g = 0; g < glows.length; g++) {
+      var sp = glows[g], ud = sp.userData;
+      var puls = 0.86 + 0.10 * Math.sin(time * 4.1 + ud.seed) + 0.05 * Math.sin(time * 9.7 + ud.seed * 1.7);
+      sp.material.opacity = clamp(ud.baseOp * puls, 0, 1);
+      sp.scale.setScalar(ud.baseScale * (0.96 + 0.06 * Math.sin(time * 3.3 + ud.seed)));
+    }
+    for (var h = 0; h < recordHalos.length; h++) {
+      var hs = recordHalos[h], hud = hs.userData;
+      var act = (h === hoverIdx || h === activeIdx);
+      var pulse = 1 + 0.05 * Math.sin(time * 2.1 + hud.seed);
+      hs.scale.setScalar(hud.baseScale * pulse * (act ? 1.16 : 1));
+      hs.material.opacity = (act ? 0.36 : 0.15) * (0.9 + 0.1 * Math.sin(time * 2.7 + hud.seed));
+    }
+    var bufSize = renderer.getDrawingBufferSize(_tmpSize);
+    for (var d = 0; d < driftFields.length; d++) {
+      var df = driftFields[d]; df.mat.uniforms.uTime.value = time;
+      df.mat.uniforms.uProjScale.value = bufSize.y * 0.5 / Math.tan((camera.fov || 46) * Math.PI / 360);
+    }
+    for (var lf = 0; lf < leafFields.length; lf++) {
+      var lfm = leafFields[lf].mat; lfm.uniforms.uTime.value = time;
+      lfm.uniforms.uProjScale.value = bufSize.y * 0.5 / Math.tan((camera.fov || 46) * Math.PI / 360);
+    }
+    if (destMarker && destMarker.visible) {
+      destMarker.material.opacity = 0.55 + 0.25 * Math.sin(time * 5.2);
+      destMarker.scale.setScalar(0.85 + 0.12 * Math.sin(time * 5.2));
+    }
+    updatePins();
+  }
+
+  /* =====================================================================
+     BOOT & API
+     ===================================================================== */
+  var destMarkerMat = null;
+  function afterReady() {
+    destMarkerMat = new T.SpriteMaterial({ map: vfxTex.glow || null, color: 0x8fe6db, transparent: true, opacity: 0.65, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false });
+    destMarker = new T.Sprite(destMarkerMat); destMarker.scale.setScalar(0.9); destMarker.visible = false; destMarker.renderOrder = 6; scene.add(destMarker);
+    buildGlows(); buildRecords(); buildVfx();
+    buildMinimapBase();
+
+    updateCamera(0.016, true);
+    tick(0.016);
+    renderFrame();
+
+    W.ready = true; W.frames = 0;
+    W.info.world = { colliders: colliders.length, scatter: scatterPlaced, glows: glows.length, pointLights: pointLights.length, tris: Math.round(scatterStats.tris) };
+    W.mode = 'intro';
+    doc.body.dataset.mode = 'intro';
+    if (ui.loader) ui.loader.classList.add('is-hidden');
+    if (ui.intro) ui.intro.classList.remove('is-hidden');
+    lastNow = 0;
+    requestAnimationFrame(frame);
+  }
+
+  function bindUi() {
+    ui.intro = qs('#intro'); ui.introBtn = qs('#introBtn');
+    ui.drawer = qs('#drawer'); ui.drawerBody = qs('#drawerBody'); ui.drawerClose = qs('#drawerClose');
+    ui.loader = qs('#loader'); ui.loaderBar = qs('#loaderBar'); ui.loaderTip = qs('#loaderTip');
+    ui.pins = qs('#pins'); ui.hud = qs('#hud'); ui.discovered = qs('#discovered'); ui.windVal = qs('#windVal');
+    ui.compass = qs('#compass'); ui.minimap = qs('#minimap');
+    if (ui.introBtn) ui.introBtn.addEventListener('click', dismissIntro);
+    if (ui.drawerClose) ui.drawerClose.addEventListener('click', closeDrawer);
+    if (ui.intro) {
+      var tips = C.copy.loading.tips;
+      if (ui.loaderTip) ui.loaderTip.textContent = tips[Math.floor(Math.random() * tips.length)];
+    }
+    updateProgress();
+  }
+
+  bindUi();
+  Promise.all([skyReady, groundReady, scatterReady, vfxReady, heroReady]).then(function () {
+    afterReady();
+  }).catch(function (e) {
+    console.error('[meadow] boot failed', e);
+    W.error = String(e && e.message || e);
+    if (ui.loaderTip) ui.loaderTip.textContent = '[불러오기 오류: ' + W.error + ']';
+  });
+
+  window.addEventListener('resize', function () {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, C.dprMax || 1.75));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    camera.aspect = window.innerWidth / window.innerHeight; applyFov();
+    sizePost();
+  });
+
+  /* ---------- verification / scripting API ---------- */
+  W.camera = camera; W.scene = scene; W.gl = renderer; W.colliders = colliders;
+  W.teleport = function (x, z, yaw) {
+    var cb = clampBounds(x, z);
+    heroPos.x = cb.x; heroPos.z = cb.z;
+    if (yaw !== undefined) heroYaw = yaw;
+    heroY = C.terrainH(heroPos.x, heroPos.z); curSpeed = 0; animSpeed = 0;
+    heroRoot.position.set(heroPos.x, heroY, heroPos.z); heroRoot.rotation.y = heroYaw;
+    updateCamera(0.016, true); tick(0.016);
+  };
+  W.setOrbit = function (theta, phi, dist) {
+    if (theta !== undefined) orbit.theta = theta;
+    if (phi !== undefined) orbit.phi = clamp(phi, C.camera.minPhi, C.camera.maxPhi);
+    if (dist !== undefined) orbit.dist = clamp(dist, C.camera.minDist, C.camera.maxDist);
+    updateCamera(0.016, true); tick(0.016);
+  };
+  W.dismissIntro = dismissIntro;
+  W.finishIntro = function () {
+    if (W.mode === 'intro') { W.mode = 'explore'; doc.body.dataset.mode = 'explore'; if (ui.intro) ui.intro.classList.add('is-hidden'); }
+    introT = 1; updateCamera(0.016, true); tick(0.016); renderFrame();
+  };
+  W.triStats = function () {
+    var out = {}; var sn = scatterRoot.children;
+    for (var i = 0; i < sn.length; i++) {
+      var o = sn[i], nm = (o.name || '').split('|')[1] || '?'; var t = 0, m = 1;
+      if (o.isInstancedMesh) { m = o.count; t = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }
+      else o.traverse(function (q) { if (q.isMesh && q.geometry) t += (q.geometry.index ? q.geometry.index.count : q.geometry.attributes.position.count) / 3; });
+      out[nm] = (out[nm] || 0) + t * m;
+    }
+    return out;
+  };
+  W.openDrawer = openDrawer; W.openRecord = openDrawer; W.closeDrawer = closeDrawer; W.closeRecord = closeDrawer;
+  W.finishDrawer = function () { if (!ui.drawer) return; var tr = ui.drawer.style.transition; ui.drawer.style.transition = 'none'; ui.drawer.classList.add('is-open'); void ui.drawer.offsetWidth; ui.drawer.style.transition = tr; };
+  W.state = function () {
+    return { x: heroPos.x, y: heroY, z: heroPos.z, yaw: heroYaw, speed: curSpeed, animSpeed: animSpeed, orbit: { theta: orbit.theta, phi: orbit.phi, dist: orbit.dist }, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, weights: [wI, wW, wR], activeIdx: activeIdx, hoverIdx: hoverIdx, dest: dest ? { x: dest.x, z: dest.z } : null, mode: W.mode };
+  };
+  W.heroInfo = function () { return heroInfo; };
+  W.screenOf = function (i) {
+    var r = C.records[i]; _pv.set(r.anchor[0], r.anchor[1], r.anchor[2]); _pv.project(camera);
+    return { x: (_pv.x * 0.5 + 0.5) * window.innerWidth, y: (-_pv.y * 0.5 + 0.5) * window.innerHeight, z: _pv.z };
+  };
+  W.hoverAt = function (clientX, clientY) {
+    var r = canvas.getBoundingClientRect();
+    ndc.x = ((clientX - r.left) / r.width) * 2 - 1; ndc.y = -((clientY - r.top) / r.height) * 2 + 1;
+    return pickRecord();
+  };
+  W.simulateInput = function (wishX, wishZ, run, seconds) {
+    var steps = Math.round(seconds * 60), dt = 1 / 60;
+    for (var i = 0; i < steps; i++) { simulate(dt, wishX, wishZ, run); updateCamera(dt, false); }
+    tick(0.016); renderFrame();
+  };
+  W.audit = function () {
+    var saved = { x: heroPos.x, z: heroPos.z, yaw: heroYaw, theta: orbit.theta, phi: orbit.phi, dist: orbit.dist, mode: W.mode };
+    var wasMode = W.mode; W.mode = 'explore';
+    W.teleport(C.spawn.x, C.spawn.z, C.spawn.yaw); orbit.theta = C.camera.theta; orbit.phi = C.camera.phi; orbit.dist = C.camera.dist;
+    updateCamera(0.016, true); introT = 1;
+    metrics.steps = 0; metrics.dotMin = 1; metrics.dotCount = 0; metrics.backCount = 0; metrics.penCount = 0; metrics.penMax = 0;
+    metrics.weightDevMax = 0; metrics.weightMin = 9; metrics.weightMax = 0; metrics.camInside = 0; metrics.camMinClear = 99; metrics.camPullFrames = 0; metrics.camMinArm = 99; metrics.travel = 0; metrics.maxSpeed = 0; metrics.groundClamp = 0; metrics.penPlaces = []; metrics.camPlaces = [];
+    metrics.active = true;
+    var dt = 1 / 60;
+    var waypoints = [
+      [0.2, 20.0], [0.0, 16.5], [0.0, 12.0], [0.0, 8.0], [-2.6, 5.2], [-4.6, 2.8], [-4.4, -1.8], [-3.6, -5.2], [-4.4, -8.6], [-1.4, -10.2], [0.0, -12.0],
+      [0.0, -16.0], [0.2, -21.0], [0.0, -24.6], [0.0, -18.0], [0.0, -12.2], [1.8, -7.4], [3.4, -3.6], [3.6, 0.6], [4.2, 4.6], [4.3, 7.8], [0.9, 10.4], [0.0, 12.0], [0.0, 16.0], [0.2, 20.5], [0.2, 23.5]
+    ];
+    function goto(tx, tz, run, maxSteps) {
+      for (var i = 0; i < maxSteps; i++) {
+        var dx = tx - heroPos.x, dz = tz - heroPos.z, dl = Math.hypot(dx, dz);
+        if (dl < 0.42) return true;
+        simulate(dt, dx / dl, dz / dl, run);
+        updateCamera(dt, false);
+      }
+      return false;
+    }
+    var wpReached = 0, wpTotal = waypoints.length, stuck = null;
+    metrics.phase = 'route';
+    waypoints.forEach(function (w, wi) {
+      var ok = goto(w[0], w[1], Math.hypot(w[0], w[1]) > 18, 900);
+      if (ok) wpReached++; else if (!stuck) stuck = { index: wi, x: +heroPos.x.toFixed(2), z: +heroPos.z.toFixed(2) };
+    });
+    /* explicit wall pushes (must never penetrate) */
+    var pushes = [
+      { from: [-1.8, 15.2], to: [-1.8, 12.0] },
+      { from: [1.8, 15.2], to: [1.8, 12.0] },
+      { from: [-10.4, 8.4], to: [-12.0, 8.4] },
+      { from: [10.4, 6.0], to: [12.0, 6.0] },
+      { from: [0.2, 1.8], to: [0.3, -0.5] },
+      { from: [-5.6, 2.0], to: [-7.3, 2.0] },
+      { from: [5.8, 1.7], to: [7.5, 1.7] },
+      { from: [-5.6, -8.5], to: [-7.7, -8.5] },
+      { from: [0.2, -24.4], to: [-0.4, -30.6] }
+    ];
+    var slideMoved = 0, slidePen = 0;
+    metrics.phase = 'push';
+    pushes.forEach(function (p, pi) {
+      metrics.phase = 'push' + pi;
+      W.teleport(p.from[0], p.from[1], 0);
+      for (var i = 0; i < 240; i++) {
+        var dx = p.to[0] - heroPos.x, dz = p.to[1] - heroPos.z, dl = Math.hypot(dx, dz) || 1;
+        if (dl < 0.28) break;
+        simulate(dt, dx / dl, dz / dl, true); updateCamera(dt, false);
+        var pn = penetrationOf(heroPos.x, heroPos.z); if (pn > 0.01) slidePen++;
+      }
+    });
+    /* slide along the west wall: push diagonally into the wall */
+    metrics.phase = 'slide';
+    W.teleport(10.3, 2.0, 0);
+    var sx0 = heroPos.x, sz0 = heroPos.z;
+    for (var s = 0; s < 300; s++) { simulate(dt, 0.8, 0.6, false); updateCamera(dt, false); var pn2 = penetrationOf(heroPos.x, heroPos.z); if (pn2 > 0.01) slidePen++; }
+    slideMoved = Math.hypot(heroPos.x - sx0, heroPos.z - sz0);
+    /* orbit sweep near walls: camera never clips or drops under terrain + 0.85 */
+    var spots = [[0.0, 11.4, 0, 2.0], [0.0, 8.6, 0, 2.5], [-3.0, 9.0, 0, 2.2], [1.6, 8.6, 0, 2.2], [-9.0, 8.6, 0, 2.4], [9.0, 8.8, 0, 2.4], [-4.8, -8.6, 0, 2.4], [0.0, -10.6, 0, 2.4], [0.0, -24.0, 0, 2.6], [4.6, 0.0, 0, 2.0], [-5.0, -0.5, 0, 2.0]];
+    spots.forEach(function (sp) {
+      W.teleport(sp[0], sp[1], sp[2]);
+      for (var a = 0; a < 24; a++) {
+        orbit.theta = a / 24 * Math.PI * 2; orbit.phi = (a % 2 ? 0.10 : 0.42); orbit.dist = sp[3] > 2.2 ? 4.6 : 3.9;
+        updateCamera(dt, true);
+      }
+    });
+    metrics.active = false;
+    var out = {
+      routeSteps: metrics.steps, waypointsReached: wpReached, waypointsTotal: wpTotal, stuck: stuck,
+      dotMin: +metrics.dotMin.toFixed(4), dotSamples: metrics.dotCount, backWalkSamples: metrics.backCount,
+      routePenetrations: metrics.penCount, penetrationMax: +metrics.penMax.toFixed(4), slidePenetrations: slidePen, slideMoved: +slideMoved.toFixed(2),
+      weightSumMin: +metrics.weightMin.toFixed(5), weightSumMax: +metrics.weightMax.toFixed(5), weightSumMaxDev: +metrics.weightDevMax.toFixed(6),
+      camInsideCollider: metrics.camInside, camMinClearance: +metrics.camMinClear.toFixed(3), camPullFrames: metrics.camPullFrames, camMinArm: +metrics.camMinArm.toFixed(2), groundClampedFrames: metrics.groundClamp,
+      travel: +metrics.travel.toFixed(1), maxSpeed: +metrics.maxSpeed.toFixed(2), colliders: colliders.length, scatter: scatterPlaced, mixerTimeScale: mixer ? mixer.timeScale : null,
+      tris: Math.round(scatterStats.tris), penPlaces: metrics.penPlaces, camPlaces: metrics.camPlaces
+    };
+    W.lastAudit = out;
+    W.mode = wasMode;
+    W.teleport(saved.x, saved.z, saved.yaw); orbit.theta = saved.theta; orbit.phi = saved.phi; orbit.dist = saved.dist; introT = 1; updateCamera(0.016, true); tick(0.016); renderFrame();
+    return out;
+  };
 })();

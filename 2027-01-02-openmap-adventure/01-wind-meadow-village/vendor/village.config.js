@@ -1,357 +1,406 @@
 /* =====================================================================
-   World 01 — 🌾 초원 바람 마을  ·  01-wind-meadow-village  (Day 2 · Track B · 오픈맵 탐험)
-   밝은 낮 · 바람 부는 푸른 언덕 · 반목조 석조 마을 · 들판
-   로컬 전용 에셋 (런타임 외부 요청 0):
-     - 하늘/IBL : Poly Haven HDRI kloofendal_48d_partly_cloudy_puresky (CC0) → vendor/sky/sky_meadow.jpg
-     - 지형 PBR : Poly Haven leafy_grass · grassy_cobblestone · grass_path_2 (CC0) → vendor/tex/
-     - 건물·자연 : Quaternius Medieval Village Pack / Nature Pack / Crops Pack (CC0) → vendor/models/
-     - 주인공   : Quaternius Ultimate Modular Women — Medieval (CC0) + 리타게팅 클립 (mint.gg CC0 애니메이션 소스)
-     - VFX      : Kenney Particle Pack / Foliage Sprites (CC0) → vendor/vfx/
-   문구는 모두 [대괄호] 공양식 — 아래 COPY / LANDMARKS 의 [ ] 안 내용만 바꾸면 됩니다.
+   World 01 — 🌾 초원 바람 마을  ·  01-wind-meadow-village  (Round 1 · 실사 PBR 전면 리메이크)
+   밝은 낮 · 바람 부는 초원 언덕 · 옛 석조 관문과 망루가 선 마을 광장
+   ALL assets 100% Poly Haven CC0 PBR (diff / nor_gl / arm textures embedded, local bundle):
+     - 하늘/IBL : kloofendal_48d_partly_cloudy_puresky (1k HDR, CC0) → vendor/sky/sky_meadow_1k.hdr
+                  PMREMGenerator IBL + 실측 태양 방향(az 34.2°, el 48.1°) DirectionalLight + 2048 PCFSoftShadowMap
+     - 지형 PBR : leafy_grass · grass_path_2 · cobblestone_floor_08 (CC0 1.0) → vendor/tex/
+     - 건축     : modular_fort_01 (석조 성벽·관문·원형 망루 22종 키트, CC0) + large_castle_door + gothic_statue
+     - 소품     : stone_fire_pit · street_lamp_01 · round_wooden_table_01 · wooden_picnic_table · dining_table ·
+                  wooden_barrels_01 · wine_barrel_01 · wooden_crate_01/02 · wicker_basket_01 · planter_box_02 ·
+                  wooden_bucket_02 · wooden_ladder · ceramic_pot · jug_01 · wooden_bowl_01 · wooden_stool_01 ·
+                  wine_bottles_01 · food_apple_01 · food_pears_asian_01 · food_pomegranate_01 · croissant
+     - 자연     : quiver_tree_02 · shrub_02 · fern_02 · flower_gazania · periwinkle_plant · flower_empodium ·
+                  weed_plant_02 · grass_bermuda_01 · namaqualand_cliff_01 · rock_face_01/02 · namaqualand_boulder_02/04 ·
+                  rock_moss_set_01 · rock_07
+     - 주인공   : anime-gamer-girl 리깅 여성 캐릭터 (자체 내장 클립 idle-a / walk / jog, 정면 +Z, CC0)
+     - VFX      : Kenney Particle Pack / Foliage Sprites (CC0) glow · spark · smoke_a · leaf_atlas
+   문구는 모두 [대괄호] 공양식 — COPY / RECORDS 의 [ ] 안 내용만 바꾸면 됩니다.
    ===================================================================== */
 (function () {
   var V = window.VILLAGE = {};
+  var PI = Math.PI;
 
   V.id = 'wind-meadow-village';
   V.title = '[초원 바람 마을]';
+  V.exposure = 0.93;
+  V.fov = 46;
+  V.near = 0.1;
+  V.far = 420;
+  V.dprMax = 1.75;
+  V.fog = { color: 0xcfe2f2, near: 60, far: 230 };
 
   /* ---------- 공용 수학 ---------- */
   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
   function smoothstep(a, b, x) { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
   V.smoothstep = smoothstep;
-
-  /* ---------- 지형 높이 (m) — 마을 중심 r<20 평탄, 북쪽 풍차 언덕, 외곽 능선 ---------- */
-  V.terrainH = function (x, z) {
-    var r = Math.sqrt(x * x + z * z);
-    var h = 1.15 * Math.sin(x * 0.052 + 0.6) * Math.cos(z * 0.045 - 0.35)
-          + 0.52 * Math.sin((x * 0.65 + z) * 0.075 + 1.9);
-    // 북쪽 풍차 언덕 (0, -42)
-    var dn = Math.sqrt(x * x + (z + 42) * (z + 42));
-    h += 6.4 * Math.exp(-(dn * dn) / (2 * 14.5 * 14.5));
-    // 동쪽 목장 언덕 (41, 8)
-    var de = Math.sqrt((x - 41) * (x - 41) + (z - 8) * (z - 8));
-    h += 2.9 * Math.exp(-(de * de) / (2 * 13.5 * 13.5));
-    // 서쪽 꽃언덕 (-36, 0)
-    var dw = Math.sqrt((x + 36) * (x + 36) + z * z);
-    h += 2.8 * Math.exp(-(dw * dw) / (2 * 14 * 14));
-    // 남쪽 입구 완만한 오르막 (0, 54)
-    var ds = Math.sqrt(x * x + (z - 54) * (z - 54));
-    h += 2.4 * Math.exp(-(ds * ds) / (2 * 15 * 15));
-    // 외곽 구릉 능선 (자연 경계)
-    var a = Math.atan2(z, x);
-    h += 17 * smoothstep(58, 108, r)
-       + 3.6 * smoothstep(70, 104, r) * Math.sin(a * 6 + 0.8)
-       + 2.2 * smoothstep(72, 104, r) * Math.sin(a * 13 + 2.1);
-    // 마을 평탄 구역
-    var flat = smoothstep(21, 42, r);
-    return h * flat;
-  };
-
-  /* ---------- 이동 경계 ---------- */
-  V.bounds = { radius: 58 };
-
-  /* ---------- 길 (고양이 곡선) ---------- */
-  V.paths = [
-    { id: 'south', width: 3.2, pts: [[0, 66], [0.6, 52], [-0.6, 40], [0.4, 28], [0, 16], [0, 10]] },
-    { id: 'north', width: 2.5, pts: [[1.4, -8], [1.6, -14], [1.4, -21], [0.8, -28], [0.2, -34], [0, -38.6]] },
-    { id: 'east', width: 2.3, pts: [[8.5, -1.5], [15, -2.2], [22, 0.8], [29.5, 4.4], [35, 7.4]] },
-    { id: 'west', width: 2.3, pts: [[-9.5, 0.4], [-16, 0.8], [-23, 1.6], [-29.5, 1.8], [-34.5, 0.4]] }
-  ];
-
-  /* ---------- 모델 매니페스트 (vendor/models/) ---------- */
-  V.models = {
-    house1: 'medieval_village_pack_House_1.glb',
-    house2: 'medieval_village_pack_House_2.glb',
-    house3: 'medieval_village_pack_House_3.glb',
-    house4: 'medieval_village_pack_House_4.glb',
-    inn: 'medieval_village_pack_Inn.glb',
-    blacksmith: 'medieval_village_pack_Blacksmith.glb',
-    stable: 'medieval_village_pack_Stable.glb',
-    mill: 'medieval_village_pack_Mill.glb',
-    well: 'medieval_village_pack_Well.glb',
-    bell: 'medieval_village_pack_Bell_Tower.glb',
-    gazebo: 'medieval_village_pack_Gazebo.glb',
-    stall1: 'medieval_village_pack_MarketStand_1.glb',
-    stall2: 'medieval_village_pack_MarketStand_2.glb',
-    fence: 'medieval_village_pack_Fence.glb',
-    cart: 'medieval_village_pack_Cart.glb',
-    hay: 'medieval_village_pack_Hay.glb',
-    bonfire: 'medieval_village_pack_Bonfire_Lit.glb',
-    barrel: 'medieval_village_pack_Barrel.glb',
-    crate: 'medieval_village_pack_Crate.glb',
-    bench1: 'medieval_village_pack_Bench_1.glb',
-    bench2: 'medieval_village_pack_Bench_2.glb',
-    bags: 'medieval_village_pack_Bags.glb',
-    cauldron: 'medieval_village_pack_Cauldron.glb',
-    rockA: 'medieval_village_pack_Rock_1.glb',
-    rockB: 'medieval_village_pack_Rock_2.glb',
-    ct1: 'nature_pack_CommonTree_1.glb',
-    ct2: 'nature_pack_CommonTree_2.glb',
-    ct3: 'nature_pack_CommonTree_3.glb',
-    ct4: 'nature_pack_CommonTree_4.glb',
-    ct5: 'nature_pack_CommonTree_5.glb',
-    bt1: 'nature_pack_BirchTree_1.glb',
-    bt2: 'nature_pack_BirchTree_2.glb',
-    bt3: 'nature_pack_BirchTree_3.glb',
-    pt1: 'nature_pack_PineTree_1.glb',
-    pt2: 'nature_pack_PineTree_2.glb',
-    bush1: 'nature_pack_Bush_1.glb',
-    bush2: 'nature_pack_Bush_2.glb',
-    bushb1: 'nature_pack_BushBerries_1.glb',
-    stump: 'nature_pack_TreeStump.glb',
-    r1: 'nature_pack_Rock_1.glb',
-    r2: 'nature_pack_Rock_2.glb',
-    r3: 'nature_pack_Rock_3.glb',
-    r4: 'nature_pack_Rock_4.glb',
-    r5: 'nature_pack_Rock_5.glb',
-    r6: 'nature_pack_Rock_6.glb',
-    r7: 'nature_pack_Rock_7.glb',
-    rm1: 'nature_pack_Rock_Moss_1.glb',
-    rm2: 'nature_pack_Rock_Moss_2.glb',
-    rm3: 'nature_pack_Rock_Moss_3.glb',
-    rm4: 'nature_pack_Rock_Moss_4.glb',
-    gshort: 'nature_pack_Grass_Short.glb',
-    g1: 'nature_pack_Grass.glb',
-    g2: 'nature_pack_Grass_2.glb',
-    cg1: 'crops_pack_Grass_1.glb',
-    cg2: 'crops_pack_Grass_2.glb',
-    f1: 'crops_pack_Flower_1.glb',
-    f2: 'crops_pack_Flower_2.glb',
-    f3: 'crops_pack_Flower_3.glb',
-    f4: 'crops_pack_Flower_4.glb',
-    nf: 'nature_pack_Flowers.glb',
-    w1: 'crops_pack_Wheat_1.glb',
-    w2: 'crops_pack_Wheat_2.glb',
-    w3: 'crops_pack_Wheat_3.glb',
-    w4: 'crops_pack_Wheat_4.glb',
-    corn: 'crops_pack_Corn_4.glb',
-    pumpkin: 'crops_pack_Pumpkin_3.glb',
-    carrot: 'crops_pack_Carrot_3.glb',
-    lettuce: 'crops_pack_Lettuce_3.glb',
-    hero: 'modular_women_Medieval.glb',
-    animSrc: 'anim_source.glb'
-  };
-
-  /* ---------- 고정 배치 (마을 · 언덕 · 들판) ---------- */
-  /* col: 'box'(모델 Box3) | 'trunk'(나무 줄기 반경) | 'none' */
-  var P = V.props = [];
-  function prop(m, x, z, ry, s, col, extra) {
-    var p = { m: m, x: x, z: z, ry: ry, s: s, col: col || 'box' };
-    if (extra) for (var k in extra) p[k] = extra[k];
-    P.push(p);
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
   }
 
-  /* 광장 중심 — 우물 · 천막 · 모닥불 · 벤치 */
-  prop('well', 0.4, 0.2, 0.35, 2.3, 'box', { landmark: 'well', shrink: 0.92 });
-  prop('gazebo', -5.2, -4.6, 0.5, 2.4, 'box', { shrink: 0.9 });
-  prop('stall1', 4.6, 3.4, -2.2, 2.1, 'box', { landmark: 'market', shrink: 0.92 });
-  prop('stall2', 2.4, 6.4, -2.7, 2.0, 'box', { shrink: 0.92 });
-  prop('stall1', -2.6, 5.9, 2.75, 1.95, 'box', { shrink: 0.92 });
-  prop('bonfire', 6.7, -1.1, 0, 2.4, 'none', { smoke: true });
-  prop('bench2', 2.3, -4.0, 2.5, 2.0, 'box', { shrink: 0.85 });
-  prop('bench1', -1.9, 3.0, 0.6, 2.0, 'box', { shrink: 0.85 });
-  prop('bench1', -6.6, 0.9, 1.35, 2.0, 'box', { shrink: 0.85 });
-  prop('cart', -6.1, 3.4, 0.9, 2.0, 'box', { shrink: 0.85 });
-  prop('barrel', 5.6, 5.2, 0.4, 2.2, 'box');
-  prop('barrel', 2.2, 8.6, 1.1, 2.2, 'box');
-  prop('crate', 3.5, 5.7, 0.5, 2.2, 'box');
-  prop('bags', -3.9, 4.6, 0.8, 2.2, 'none');
-  prop('bags', 4.0, 2.0, 2.1, 2.0, 'none');
-  prop('cauldron', 7.4, 0.3, 0, 2.2, 'none');
-  prop('rockA', -4.6, -1.4, 0.3, 2.4, 'none');
-  prop('rockB', 1.6, -5.4, 1.2, 2.2, 'none');
-  prop('hay', 3.1, -2.4, 0.5, 2.2, 'none');
-  prop('hay', -1.0, -3.4, 1.4, 2.0, 'none');
+  /* ---------- post pass (ACES + day film grade + IGN dither) ---------- */
+  V.post = {
+    dither: 1.25, contrast: 1.035, saturation: 1.07,
+    lift: [0.004, 0.005, 0.007], gain: [1.015, 1.0, 0.972], vignette: 0.13
+  };
 
-  /* 마을 건물 — 모두 광장(+Z 정면)을 향해 배치 */
-  prop('house1', -10.6, -9.4, 0.62, 2.2, 'box', { shrink: 0.94 });
-  prop('inn', 10.6, -9.6, -0.66, 2.2, 'box', { landmark: 'inn', shrink: 0.94 });
-  prop('house3', -12.6, 1.6, 1.42, 2.3, 'box', { shrink: 0.94 });
-  prop('house2', 12.9, 1.2, -1.45, 2.2, 'box', { shrink: 0.94 });
-  prop('house4', -7.8, 12.8, 2.45, 2.3, 'box', { shrink: 0.94 });
-  prop('blacksmith', 9.0, 12.8, -2.35, 2.1, 'box', { shrink: 0.94, smoke: true });
-  prop('bell', -3.6, -14.6, 0.15, 2.6, 'box', { landmark: 'bell', shrink: 0.95 });
+  /* ---------- sky: Poly Haven HDRI → PMREM IBL, sun measured from the HDR ---------- */
+  V.sky = {
+    url: 'vendor/sky/sky_meadow_1k.hdr',
+    backgroundIntensity: 0.95,
+    envIntensity: 1.0,
+    /* measured on the 1024x512 RGBE: brightest texel u=0.5949 v(top)=0.2328
+       → az 34.2°, elevation 48.1° → dir (x east, y up, z south) */
+    sunDir: [0.553, 0.744, 0.375]
+  };
+  V.sun = { color: 0xfff1da, intensity: 2.4, shadowSize: 2048, shadowRange: 34, bias: -0.0008, normalBias: 0.035, radius: 2.0 };
+  V.hemi = { sky: 0xbcd8ff, ground: 0x5c7038, intensity: 0.36 };
+  V.bounce = { color: 0xfff0c8, intensity: 0.20 };
 
-  /* 북쪽 풍차 언덕 */
-  prop('mill', 0, -42, 0, 2.35, 'box', { landmark: 'mill', shrink: 0.9, millBlades: true });
-  prop('fence', 5.6, -39.6, 0.55, 2.2, 'box');
-  prop('fence', 6.9, -38.4, 0.55, 2.2, 'box');
-  prop('fence', -5.6, -39.6, -0.55, 2.2, 'box');
-  prop('fence', -6.9, -38.4, -0.55, 2.2, 'box');
-  prop('hay', 3.0, -39.2, 0.4, 2.3, 'none');
-  prop('hay', 3.8, -38.2, 1.3, 2.0, 'none');
-  prop('cart', -3.0, -39.4, 0.6, 2.0, 'box', { shrink: 0.85 });
-  prop('barrel', 1.8, -40.6, 0.2, 2.2, 'box');
+  /* ---------- 지형 높이 (m) — 마을 광장 r<16.5 평탄(y=0), 북쪽 망루 언덕, 외곽 구릉 ---------- */
+  V.terrainH = function (x, z) {
+    var r = Math.sqrt(x * x + z * z);
+    var h = 0.55 * Math.sin(x * 0.055 + 0.6) * Math.cos(z * 0.048 - 0.3)
+          + 0.28 * Math.sin((x * 0.6 + z) * 0.07 + 1.9);
+    /* 북쪽 망루 언덕 (0, -30.5) — 정상은 망루 기단용 평탄 지대 */
+    var dn = Math.sqrt(x * x + (z + 30.5) * (z + 30.5));
+    h += 5.2 * Math.exp(-(dn * dn) / (2 * 13.5 * 13.5));
+    h = h + (5.05 - h) * (1 - smoothstep(5.6, 9.4, dn));
+    /* 서쪽 꽃언덕 (-29, 8) */
+    var dw = Math.sqrt((x + 29) * (x + 29) + (z - 8) * (z - 8));
+    h += 2.1 * Math.exp(-(dw * dw) / (2 * 11.5 * 11.5));
+    /* 동쪽 들언덕 (29, 2) */
+    var de = Math.sqrt((x - 29) * (x - 29) + (z - 2) * (z - 2));
+    h += 1.5 * Math.exp(-(de * de) / (2 * 11 * 11));
+    /* 외곽 구릉 능선 (자연 경계) */
+    var a = Math.atan2(z, x);
+    h += 9.5 * smoothstep(44, 78, r)
+       + 2.8 * smoothstep(50, 82, r) * Math.sin(a * 5 + 0.7)
+       + 1.3 * smoothstep(52, 80, r) * Math.sin(a * 11 + 2.2);
+    /* 마을 평탄 구역 */
+    var flat = smoothstep(16.5, 30, r);
+    return h * flat;
+  };
+  V.bounds = { radius: 50 };
 
-  /* 동쪽 목장 — 마구간 · 우리 · 밀밭 · 텃밭 */
-  prop('stable', 40.5, 8.0, -1.57, 1.95, 'box', { shrink: 0.94 });
-  prop('hay', 35.2, 14.8, 0.6, 2.4, 'none');
-  prop('hay', 36.3, 14.2, 1.8, 2.1, 'none');
-  prop('cart', 37.0, 10.6, 1.2, 2.0, 'box', { shrink: 0.85 });
-  prop('barrel', 38.4, 11.6, 0.5, 2.2, 'box');
-  prop('crate', 39.4, 11.2, 0.2, 2.0, 'box');
-  (function () {
-    // 목장 울타리: 북 z=12.2 (x 31.6~39.2), 서 x=31.6 (z 12.2~19.6), 남 z=19.6 (x 31.6~37.0)
-    var i, x, z;
-    for (x = 31.6; x <= 39.4; x += 1.86) prop('fence', x, 12.2, Math.PI / 2, 2.35, 'box');
-    for (z = 14.0; z <= 19.4; z += 1.86) prop('fence', 31.6, z, 0, 2.35, 'box');
-    for (x = 31.6; x <= 36.6; x += 1.86) prop('fence', x, 19.8, Math.PI / 2, 2.35, 'box');
-    for (z = 14.0; z <= 19.4; z += 1.86) prop('fence', 39.4, z, 0, 2.35, 'box');
+  /* ---------- 지형 메쉬 · 바닥 PBR ---------- */
+  V.terrain = { size: 172, seg: 172, center: [0, 0], tile: 2.6 };
+  V.ground = {
+    grass: { map: 'vendor/tex/grass_diff.jpg', normalMap: 'vendor/tex/grass_nor.jpg', roughnessMap: 'vendor/tex/grass_arm.jpg' },
+    path: { map: 'vendor/tex/path_diff.jpg', normalMap: 'vendor/tex/path_nor.jpg', roughnessMap: 'vendor/tex/path_arm.jpg' },
+    cobble: { map: 'vendor/tex/cobble_diff.jpg', normalMap: 'vendor/tex/cobble_nor.jpg', roughnessMap: 'vendor/tex/cobble_arm.jpg' }
+  };
+  V.plaza = { x: 0, z: 0.2, r: 10.6, tile: 2.7 };
+
+  /* ---------- 길 (고양이 곡선, 지형 위 데칼 리본) ---------- */
+  V.paths = [
+    { id: 'south', width: 3.4, pts: [[0, 47], [0.9, 39], [-0.7, 31], [0.5, 23.5], [0, 17.0], [0, 12.4], [0, 9.6]] },
+    { id: 'north', width: 2.5, pts: [[0, -9.6], [0, -12.4], [0.5, -17.5], [-0.6, -23.0], [0.2, -27.5], [-0.2, -30.2]] },
+    { id: 'west', width: 2.4, pts: [[-9.9, 4.2], [-11.8, 4.2], [-16.5, 4.8], [-21.5, 6.2], [-26.0, 7.7], [-29.2, 8.0]] },
+    { id: 'east', width: 2.4, pts: [[10.0, -3.6], [12.3, -3.6], [17.0, -3.4], [21.5, -1.8], [25.5, 1.0], [29.0, 2.0]] }
+  ];
+
+  /* ---------- 주인공 (자체 내장 클립 idle-a / walk / jog, 정면 +Z) ---------- */
+  V.hero = {
+    url: 'vendor/models/hero.glb',
+    height: 1.62, facingAxis: '+Z',
+    clipIdle: 'idle-a', clipWalk: 'walk', clipRun: 'jog',
+    walkSpeed: 1.32, runSpeed: 4.05,
+    walkNatural: 0.648, runNatural: 3.76,
+    turnRate: 10.5, radius: 0.34, accel: 16, decel: 20
+  };
+  V.spawn = { x: 0.2, z: 23.5, yaw: PI };
+  V.camera = {
+    dist: 8.2, minDist: 3.8, maxDist: 12.5,
+    theta: 0.0, phi: 0.20, minPhi: 0.05, maxPhi: 1.1,
+    focusH: 1.28, pull: 0.40, minClear: 0.85, damp: 9.5,
+    intro: { pos: [7.4, 4.9, 31.5], look: [-2.6, 3.0, 5.0] }
+  };
+
+  /* =====================================================================
+     SCATTER — Poly Haven PBR GLB (vendor/scene). 모든 인스턴스 Box3 콜라이더.
+     pick: 다중 키트 GLB 안에서 이름으로 조각을 골라 씀 (modular_fort_01 등)
+     ===================================================================== */
+  var S = [];
+  function add(o) { S.push(o); return o; }
+  function I(x, z, ry, s, extra) {
+    var o = { x: x, z: z, ry: ry || 0, s: s === undefined ? 1 : s };
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  function scatter(url, instances, extra) {
+    var o = { url: 'vendor/scene/' + url + '.glb', instances: instances };
+    if (extra) for (var k in extra) o[k] = extra[k];
+    S.push(o); return o;
+  }
+
+  var WALL = 'modular_fort_01';
+  var WS = 0.70;            /* 성벽 스케일: 높이 6.03 m · 구간 10.37 m · 관문 폭 5.19 m */
+  var GATE = { halfW: 0.215, top: 0.60 };   /* 관문 통로 2.23 m 폭 */
+
+  /* ---- 1. 옛 석조 성벽 마을 (정사각 24 m, 관문 남쪽 · 북쪽은 무너진 틈) ---- */
+  scatter('modular_fort_01', [I(0, 12.0, PI / 2, WS)], { pick: WALL + '_wall_thin_gate_01', cast: true, carve: GATE });
+  scatter('modular_fort_01', [I(-7.78, 12.0, PI / 2, WS), I(7.78, 12.0, PI / 2, WS), I(-7.78, -12.0, PI / 2, WS), I(7.78, -12.0, PI / 2, WS)],
+    { pick: WALL + '_wall_thin_straight_01', cast: true });
+  scatter('modular_fort_01', [I(-12.0, 5.185, 0, WS), I(-12.0, -5.185, 0, WS), I(12.0, 5.185, 0, WS), I(12.0, -5.185, 0, WS)],
+    { pick: WALL + '_wall_thin_straight_02', cast: true });
+  scatter('modular_fort_01', [I(-12.0, 12.0, 0, WS), I(12.0, 12.0, PI / 2, WS), I(12.0, -12.0, PI, WS), I(-12.0, -12.0, -PI / 2, WS)],
+    { pick: WALL + '_wall_thin_corner_01', cast: true });
+  /* 북쪽 망루 언덕 */
+  scatter('modular_fort_01', [I(-0.4, -30.6, 0, 0.62)], { pick: WALL + '_tower_round', cast: true });
+
+  /* ---- 2. 관문 문 (large_castle_door) — 문틀만 세우고 문짝은 활짝 열어 안쪽 벽에 붙임 ---- */
+  scatter('large_castle_door', [I(0, 11.86, 0, 1.06)], { pick: 'large_castle_door_frame', cast: true, noCol: true });
+  scatter('large_castle_door', [I(1.22, 11.02, -PI / 2 - 0.05, 1.06)], { pick: 'large_castle_door_right', cast: true, noCol: true });
+  scatter('large_castle_door', [I(-1.22, 11.02, PI / 2 + 0.05, 1.06)], { pick: 'large_castle_door_left', cast: true, noCol: true });
+
+  /* ---- 3. 광장 중심 화덕 · 석상 · 램프 ---- */
+  scatter('stone_fire_pit', [I(0.3, -0.5, 0.4, 1.12)], { cast: true });
+  scatter('gothic_statue', [I(-7.7, -8.5, 0.62, 1.0)], { cast: true });
+  scatter('street_lamp_01', [I(-8.3, 7.7, 1.2, 0.82), I(8.3, 7.7, -1.2, 0.82), I(-8.3, -6.6, 2.0, 0.82), I(8.3, -6.6, -2.0, 0.82)], { cast: true });
+
+  /* ---- 4. 들장 노점 (서편) ---- */
+  scatter('round_wooden_table_01', [I(-7.3, 2.0, 0.3, 1.0), I(-7.4, -3.2, 1.1, 0.92)], { cast: true });
+  scatter('wicker_basket_01', [I(-6.5, 2.6, 0.5, 1.55), I(-6.75, -2.62, 2.0, 1.4), I(7.2, 2.6, 0.8, 1.5)], { cast: true });
+  scatter('food_apple_01', [I(-6.52, 2.56, 0.3, 2.0, { y: 0.155 }), I(-6.42, 2.68, 1.2, 1.9, { y: 0.155 }), I(-6.6, 2.66, 2.2, 1.85, { y: 0.155 }), I(-7.26, 2.12, 0.4, 1.7, { y: 0.975 }), I(-7.4, 1.98, 1.6, 1.65, { y: 0.975 }), I(-7.2, 1.84, 2.4, 1.6, { y: 0.975 })], { noCol: true, noCast: true });
+  scatter('food_pears_asian_01', [I(-7.52, 2.16, 0.8, 1.6, { y: 0.975 }), I(-7.38, 2.2, 1.9, 1.5, { y: 0.975 }), I(7.48, 1.5, 0.8, 1.5, { y: 0.635 })], { noCol: true, noCast: true });
+  scatter('wooden_bowl_01', [I(-7.34, -3.18, 0.3, 1.0, { y: 0.9 })], { noCol: true, noCast: true });
+  scatter('croissant', [I(-7.31, -3.15, 0.4, 1.8, { y: 0.955 }), I(-7.44, -3.24, 1.5, 1.7, { y: 0.955 })], { noCol: true, noCast: true });
+  scatter('jug_01', [I(-7.62, -3.05, 0.6, 1.1, { y: 0.9 })], { noCol: true, noCast: true });
+  scatter('wooden_crate_01', [I(-9.1, 2.9, 0.4, 1.0), I(-9.05, 3.55, -0.2, 0.9), I(-8.95, 3.2, 0.15, 0.85, { y: 0.31 })], { cast: true });
+  scatter('wine_barrel_01', [I(-9.3, 0.8, 0.4, 0.92), I(-9.25, -0.1, 1.1, 0.9), I(-8.5, 3.9, 0.7, 0.86)], { cast: true });
+
+  /* ---- 5. 노점 (동편) · 소품 ---- */
+  scatter('wooden_picnic_table', [I(7.5, 1.7, PI / 2, 0.78)], { cast: true });
+  scatter('dining_table', [I(7.7, -3.3, -PI / 2, 0.8)], { cast: true });
+  scatter('wooden_bowl_01', [I(7.45, 1.15, 0.4, 1.0, { y: 0.595 }), I(7.72, -3.1, 0.5, 0.95, { y: 0.7 })], { noCol: true, noCast: true });
+  scatter('food_pomegranate_01', [I(7.55, 1.3, 0.4, 1.6, { y: 0.635 }), I(7.58, 2.15, 0.9, 1.5, { y: 0.635 }), I(7.84, -3.42, 0.3, 1.5, { y: 0.71 }), I(7.66, -3.24, 1.1, 1.45, { y: 0.71 })], { noCol: true, noCast: true });
+  scatter('wine_bottles_01', [I(7.36, 2.3, 0.9, 1.3, { y: 0.595 }), I(7.86, -3.45, 0.2, 1.3, { y: 0.7 })], { noCol: true, noCast: true });
+  scatter('ceramic_pot', [I(-9.6, 5.3, 0.4, 1.0), I(9.55, 5.9, 1.2, 0.9), I(2.9, 9.6, 0.7, 1.0)], { cast: true });
+  scatter('wooden_barrels_01', [I(9.3, -8.3, 0.5, 0.82)], { cast: true });
+  scatter('wooden_crate_02', [I(9.0, 6.1, 0.3, 0.9), I(1.9, 16.9, 0.5, 0.85)], { cast: true });
+  scatter('wooden_bucket_02', [I(-9.6, 6.4, 0.6, 1.0), I(2.5, 16.4, 0.2, 1.0)], { cast: true });
+  scatter('wooden_ladder', [I(-10.62, 5.4, PI / 2 + 0.06, 1.0, { rx: -0.22 })], { cast: true });
+  scatter('planter_box_02', [I(3.3, 10.55, 0, 1.0), I(-3.3, 10.55, 0, 1.0)], { cast: true });
+  scatter('wooden_stool_01', [I(-1.65, 0.15, 0.4, 1.0), I(2.25, 0.2, 1.3, 1.0), I(0.9, -2.25, 2.2, 1.0), I(-0.55, -2.4, 0.7, 1.0)], { cast: true });
+  scatter('planter_box_02', [I(-6.85, 6.4, PI / 2, 0.9)], { cast: true });
+
+  /* ---- 6. 자연: 고목 · 바위 · 절벽 ---- */
+  scatter('quiver_tree_02', [I(-18.6, -16.2, 0.4, 3.1), I(20.4, -9.6, 1.7, 2.7), I(-22.2, 13.4, 2.6, 2.4), I(17.2, 20.6, 0.9, 2.2), I(-10.2, -21.4, 3.4, 2.9), I(9.8, -22.2, 1.1, 2.5), I(30.4, 11.8, 0.3, 2.3), I(-31.5, -6.2, 1.9, 2.6)], { cast: true, trunk: 0.26 });
+  scatter('namaqualand_cliff_01', [I(25.5, -21.0, 0.5, 1.15), I(-26.5, -13.5, -0.8, 1.0), I(-13.0, 27.0, 2.3, 0.85)], { cast: true });
+  scatter('rock_face_01', [I(-15.5, 24.5, 2.2, 1.15), I(31.0, -9.0, -1.1, 1.0)], { cast: true });
+  scatter('rock_face_02', [I(26.5, 6.5, 0.6, 1.25), I(-30.0, 16.5, 2.7, 1.1)], { cast: true });
+  scatter('namaqualand_boulder_02', [I(14.4, -18.4, 0.5, 1.15), I(-16.2, 18.2, 2.1, 1.0), I(22.6, 11.4, 1.2, 0.95)], { cast: true });
+  scatter('namaqualand_boulder_04', [I(-6.2, 30.2, 0.8, 0.95), I(5.2, 37.5, 2.0, 0.8), I(-20.5, 6.5, 1.1, 0.75)], { cast: true });
+  scatter('rock_moss_set_01', [I(-13.6, 6.0, 0, 0.85)], { pick: 'rock_moss_set_01_rock02', cast: true });
+  scatter('rock_moss_set_01', [I(13.9, -5.5, 1.2, 0.8)], { pick: 'rock_moss_set_01_rock05', cast: true });
+  scatter('rock_moss_set_01', [I(-4.8, 20.6, 2.4, 0.7)], { pick: 'rock_moss_set_01_rock04', cast: true });
+  scatter('rock_07', [I(11.5, 15.5, 0.4, 2.2), I(-12.4, -16.8, 1.2, 2.0), I(18.5, 3.0, 2.2, 1.8)], { cast: true, noCol: true });
+
+  /* =====================================================================
+     초목 흩뿌리기 (시드 고정) — 꽃 · 풀 · 관목
+     ===================================================================== */
+  (function buildFoliage() {
+    var rnd = mulberry32(20270102);
+    function R(a, b) { return a + (b - a) * rnd(); }
+    function inPlaza(x, z, pad) { return Math.hypot(x - V.plaza.x, z - V.plaza.z) < V.plaza.r + (pad || 0); }
+    function distToPath(x, z) {
+      var best = 99;
+      for (var p = 0; p < V.paths.length; p++) {
+        var pts = V.paths[p].pts, w = V.paths[p].width * 0.5 + 0.25;
+        for (var i = 0; i < pts.length - 1; i++) {
+          var ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
+          var vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz;
+          var t = clamp(((x - ax) * vx + (z - az) * vz) / L2, 0, 1);
+          var d = Math.hypot(x - (ax + vx * t), z - (az + vz * t)) - w;
+          if (d < best) best = d;
+        }
+      }
+      return best;
+    }
+    function insideWalls(x, z, pad) { return Math.abs(x) < 12.6 + (pad || 0) && Math.abs(z) < 12.6 + (pad || 0); }
+    function okMeadow(x, z, pad) {
+      var r = Math.hypot(x, z);
+      if (r > 47) return false;
+      if (inPlaza(x, z, pad)) return false;
+      if (distToPath(x, z) < pad) return false;
+      if (insideWalls(x, z, 0.4)) return false;      /* 성벽 안 잔디는 낮게 유지 */
+      if (Math.hypot(x, z + 30.6) < 5.8) return false; /* 망루 기단 */
+      return true;
+    }
+
+    /* --- 잔디 포기 (grass_bermuda_01, 21 변종) --- */
+    var gNodes = ['medium_a', 'medium_b', 'medium_c', 'medium_d', 'medium_e', 'medium_f', 'small_a', 'small_b', 'small_c', 'small_d', 'small_e', 'small_f', 'single_a', 'single_b', 'seedling_a', 'seedling_b', 'seedling_c', 'seedling_d', 'flattened_a', 'dead_a', 'dead_b'];
+    var gInst = {};
+    gNodes.forEach(function (n) { gInst[n] = []; });
+    var count = 0, guard = 0;
+    while (count < 1250 && guard < 16000) {
+      guard++;
+      var x = R(-44, 44), z = R(-44, 44);
+      if (!okMeadow(x, z, 0.4)) continue;
+      if (rnd() > 0.62 && Math.hypot(x, z) > 34) continue;
+      var nm = gNodes[Math.floor(rnd() * gNodes.length)];
+      gInst[nm].push(I(+x.toFixed(2), +z.toFixed(2), R(0, PI * 2), R(4.6, 7.2)));
+      count++;
+    }
+    gNodes.forEach(function (n) {
+      if (!gInst[n].length) return;
+      scatter('grass_bermuda_01', gInst[n], { pick: 'grass_bermuda_01_' + n, noCol: true, noCast: true, double: true, instanced: true, tint: 0xa8d47e });
+    });
+
+    /* --- 초본 꽃 (flower_gazania 8 · periwinkle 6 · flower_empodium 5 · weed_plant_02 5) --- */
+    function patchFlowers(url, prefix, names, patches, per, scale, pad) {
+      var lists = {}; names.forEach(function (n) { lists[n] = []; });
+      for (var p = 0; p < patches.length; p++) {
+        var cx = patches[p][0], cz = patches[p][1], rr = patches[p][2];
+        var placed = 0, g2 = 0;
+        while (placed < per && g2 < 200) {
+          g2++;
+          var a = R(0, PI * 2), d = Math.sqrt(rnd()) * rr;
+          var x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+          if (!okMeadow(x, z, pad)) continue;
+          var nm = names[Math.floor(rnd() * names.length)];
+          lists[nm].push(I(+x.toFixed(2), +z.toFixed(2), R(0, PI * 2), scale * R(0.85, 1.25)));
+          placed++;
+        }
+      }
+      names.forEach(function (n) { if (lists[n].length) scatter(url, lists[n], { pick: prefix + n, noCol: true, noCast: true, double: true, instanced: true }); });
+    }
+    patchFlowers('flower_gazania', 'flower_gazania_', ['a_LOD0', 'b_LOD0', 'c_LOD0', 'd_LOD0', 'e_LOD0', 'f_LOD0', 'g_LOD0', 'h_LOD0'],
+      [[-29, 8, 6.5], [-25, 3, 4.5], [-32, 12, 5], [-21, 10, 4], [14, 20, 4.5], [22, 14, 4.5], [-14, 18, 4.5], [18, -15, 4.5], [0, 33, 4.5], [34, -3, 4.5], [-16.5, 9.5, 3.6], [15.5, 12.0, 3.4], [8.5, 19.5, 3.4], [-9.0, 26.0, 3.4], [17.5, -12.5, 3.4], [-15.5, -12.5, 3.4]], 5, 1.05, 0.5);
+    patchFlowers('periwinkle_plant', 'periwinkle_plant_', ['01_LOD0', '02_LOD0', '03_LOD0', '04_LOD0', '05_LOD0', '06_LOD0'],
+      [[-28, 6, 5], [-24, 11, 4], [-31, 9, 4.5], [16, 18, 3.5], [20, -13, 3.5], [8, 26, 3.5], [-15, 12, 3.2], [14.5, 16.0, 3.2]], 3, 1.3, 0.4);
+    patchFlowers('flower_empodium', 'flower_empodium_', ['a_LOD0', 'b_LOD0', 'c_LOD0', 'd_LOD0', 'e_LOD0'],
+      [[-29, 8, 7], [-22, 5, 5], [15, 22, 5], [26, 8, 5], [-18, -18, 5], [0, 36, 5], [24, -12, 5], [-30, -8, 5], [34, 4, 5]], 5, 2.6, 0.4);
+    patchFlowers('weed_plant_02', 'weed_plant_02_', ['a_LOD0', 'b_LOD0', 'c_LOD0', 'd_LOD0', 'e_LOD0'],
+      [[-27, 9, 8], [-20, 12, 6], [15, 18, 6], [24, 12, 6], [-15, -16, 6], [4, 34, 6], [20, -14, 6], [-32, 2, 6]], 3, 2.8, 0.35);
+
+    /* --- 양치식물 (fern_02 4 변종) --- */
+    var fNames = ['a', 'b', 'c', 'd'], fL = { a: [], b: [], c: [], d: [] };
+    for (var fi = 0; fi < 18; fi++) {
+      var fx = R(-40, 40), fz = R(-40, 40);
+      if (!okMeadow(fx, fz, 0.6)) continue;
+      var fn = fNames[Math.floor(rnd() * 4)];
+      fL[fn].push(I(+fx.toFixed(2), +fz.toFixed(2), R(0, PI * 2), R(0.9, 1.3)));
+    }
+    fNames.forEach(function (n) { if (fL[n].length) scatter('fern_02', fL[n], { pick: 'fern_02_' + n, noCol: true, noCast: true, double: true, instanced: true }); });
+
+    /* --- 관목 (shrub_02 4 변종, ~2 m) --- */
+    var sNames = ['shrub_02_a', 'shrub_02_b', 'shrub_02_c', 'shrub_02_d'], sL = { a: [], b: [], c: [], d: [] };
+    var shrubSpots = [[-15.5, 8.2, 0.95], [-17.2, 1.8, 1.05], [15.8, 6.4, 0.95], [16.4, -7.4, 1.0], [-15.8, -9.6, 1.0], [8.4, 18.5, 0.9], [-7.8, 19.2, 0.95], [4.4, -24.5, 0.9], [-6.5, -25.5, 0.95], [22.5, 3.5, 0.9], [-23.2, 1.5, 0.95], [13.2, 27.0, 0.85], [-20.5, -22.0, 0.95], [26.0, -16.0, 0.9], [-33.0, 4.5, 0.9], [33.5, 8.0, 0.9]];
+    shrubSpots.forEach(function (sp, i) { sL[sNames[i % 4].slice(-1)].push(I(sp[0], sp[1], R(0, PI * 2), sp[2])); });
+    sNames.forEach(function (n) { var k = n.slice(-1); scatter('shrub_02', sL[k], { pick: n, cast: true, trunk: 0.28 }); });
+
   })();
+  V.scatter = S;
 
-  /* 서쪽 꽃언덕 — 큰 고목 · 그루터기 · 바위 */
-  prop('ct3', -33.0, -3.0, 0.4, 3.2, 'trunk', { landmarkDeco: true });
-  prop('stump', -29.4, -1.2, 0.7, 2.2, 'box', { shrink: 0.8 });
-  prop('bench1', -30.8, 0.8, 1.5, 2.0, 'box', { shrink: 0.85 });
-  prop('rm2', -31.6, -5.4, 0.6, 2.0, 'box', { shrink: 0.85 });
-  prop('rm3', -35.4, 1.2, 1.2, 1.8, 'box', { shrink: 0.85 });
-
-  /* 남쪽 입구 길가 */
-  prop('fence', -3.4, 30, 0, 2.2, 'box');
-  prop('fence', -3.4, 31.9, 0, 2.2, 'box');
-  prop('fence', -3.4, 33.8, 0, 2.2, 'box');
-  prop('fence', 3.4, 30, 0, 2.2, 'box');
-  prop('fence', 3.4, 31.9, 0, 2.2, 'box');
-  prop('fence', 3.4, 33.8, 0, 2.2, 'box');
-  prop('ct1', 5.6, 34.5, 0.3, 2.2, 'trunk');
-  prop('ct5', -6.0, 37.0, 1.1, 2.0, 'trunk');
-  prop('bt1', 8.2, 42.0, 0.7, 2.0, 'trunk');
-  prop('bt3', -8.0, 44.5, 2.0, 2.1, 'trunk');
-  prop('rm1', 4.4, 38.6, 0.9, 1.6, 'box', { shrink: 0.85 });
-  prop('rm4', -4.8, 41.2, 2.2, 1.5, 'box', { shrink: 0.85 });
-
-  /* ---------- 랜드마크(클릭형 월드 오브젝트 5곳) ---------- */
-  V.landmarks = [
+  /* =====================================================================
+     RECORDS — 5 clickable PBR records (Raycaster) → slide drawer
+     ===================================================================== */
+  V.records = [
     {
-      id: 'well', num: '01', pin: '[우물]',
-      model: 'well', anchor: [0.4, 2.9, 0.2], hitRadius: 2.1,
-      kicker: '[기록 01 · 마을 중심]',
-      title: '[마을 우물]', en: '[The Village Well]',
-      body: '[광장 한가운데 선 돌우물은 바람이 실어 온 샘물을 마을에 나눠 줍니다. 아침이면 양동이를 든 사람들이 가장 먼저 이곳에 모입니다.]',
-      body2: '[우물 위 작은 기와지붕은 비를 막고, 돌레에는 수레바퀴가 닳은 자국이 남아 있습니다.]',
-      facts: [['위치', '[광장 중심]'], ['높이', '[약 2.8 m]'], ['물길', '[북쪽 샘터에서 40 m]']]
+      id: 'gate', num: '01', area: '[남쪽 입구]', short: '[바람의 관문]',
+      tag: '[기록 01 · 관문]', title: '[바람의 관문]', en: '[The Wind Gate]',
+      anchor: [0, 4.55, 12.0], halo: [0, 2.6, 11.2], haloScale: 3.0, haloColor: 0xffe2a8,
+      proxy: { x: 0, y: 2.2, z: 12.0, w: 4.8, h: 4.4, d: 2.0 },
+      desc: '[마을 남쪽을 지키는 석조 관문. 바람이 언덕을 넘어올 때마다 오래된 참나무 문짝이 낮게 삐걱입니다.]',
+      points: [
+        '[문설주는 돌을 그대로 깎아 올려 이음매가 거의 보이지 않습니다.]',
+        '[관문 위 흉벽 사이로 초원의 바람이 지나가며 풀 냄새를 실어 옵니다.]',
+        '[해 질 무렵 길을 나서는 사람은 반드시 이 문 아래에서 잠시 뒤를 돌아봅니다.]'
+      ],
+      lore: '[세계관 기록] [관문의 문지기는 낯선 길손에게도 먼저 물 한 잔을 건넨 뒤에야 길을 묻습니다.]',
+      meta: 'modular_fort_01 · large_castle_door — Poly Haven · CC0 1.0'
     },
     {
-      id: 'mill', num: '02', pin: '[풍차]',
-      model: 'mill', anchor: [0, 12.2, -42], hitRadius: 5.4,
-      kicker: '[기록 02 · 북쪽 언덕]',
-      title: '[바람의 풍차]', en: '[The Windmill on the Hill]',
-      body: '[북쪽 언덕 꼭대기의 풍차는 서풍이 불 때마다 네 장의 날개를 천천히 돌려 마을의 밀을 빻습니다.]',
-      body2: '[날개가 가장 빠르게 도는 날은 다음 날 빵집의 불이 가장 먼저 켜지는 날이라고 합니다.]',
-      facts: [['위치', '[북쪽 언덕 정상]'], ['높이', '[약 11.3 m]'], ['날개', '[4장 · 바람에 연동]']]
+      id: 'tower', num: '02', area: '[북쪽 언덕]', short: '[바람 언덕의 망루]',
+      tag: '[기록 02 · 망루]', title: '[바람 언덕의 망루]', en: '[The Hill Watchtower]',
+      anchor: [-0.4, 12.4, -30.6], halo: [-0.4, 7.6, -30.6], haloScale: 4.2, haloColor: 0xffe2a8,
+      proxy: { x: -0.4, y: 8.6, z: -30.6, w: 7.4, h: 8.2, d: 7.4 },
+      desc: '[북쪽 언덕에 홀로 선 둥근 돌망루. 풀과 이끼가 낀 벽면에는 수백 년의 바람결이 그을음처럼 남아 있습니다.]',
+      points: [
+        '[탑 둘레에는 한 번에 네 사람이 올라설 수 있는 좁은 길이 돌아 있습니다.]',
+        '[꼭대기 흉벽 너머로 마을 광장과 서쪽 꽃언덕이 한눈에 내려다보입니다.]',
+        '[바람이 거세게 부는 날이면 탑 안에서 낮은 울림이 들린다고 합니다.]'
+      ],
+      lore: '[세계관 기록] [옛날 마을 사람들은 이 망루의 깃발로 내일의 바람을 읽었다고 전해집니다.]',
+      meta: 'modular_fort_01 tower_round — Poly Haven · CC0 1.0'
     },
     {
-      id: 'bell', num: '03', pin: '[종루]',
-      model: 'bell', anchor: [-3.6, 12.6, -14.6], hitRadius: 3.0,
-      kicker: '[기록 03 · 광장 북서쪽]',
-      title: '[종루]', en: '[The Bell Tower]',
-      body: '[돌을 층층이 쌓아 올린 종루는 장이 서는 날과 축제의 시작을 마을 전체에 알립니다. 종소리는 언덕 너머 풍차까지 들린다고 합니다.]',
-      body2: '[탑 꼭대기에는 작은 창이 있어, 오르면 마을과 들판이 한눈에 내려다보입니다.]',
-      facts: [['위치', '[광장 북서쪽]'], ['높이', '[약 12.4 m]'], ['종', '[황동 종 1개]']]
+      id: 'fire', num: '03', area: '[광장 중심]', short: '[광장의 화덕]',
+      tag: '[기록 03 · 화덕]', title: '[광장의 화덕]', en: '[The Plaza Hearth]',
+      anchor: [0.3, 1.5, -0.5], halo: [0.3, 0.85, -0.5], haloScale: 2.6, haloColor: 0xffc070,
+      proxy: { x: 0.3, y: 0.75, z: -0.5, w: 2.4, h: 1.5, d: 2.4 },
+      desc: '[광장 한가운데 놓인 둥근 돌 화덕. 축제가 있는 날이면 이곳에서 밤새 불이 꺼지지 않습니다.]',
+      points: [
+        '[화덕 둘레의 납작한 돌은 오랜 세월 사람들이 앉아 닳고 반들거립니다.]',
+        '[장작 연기가 바람을 타고 성벽 너머 초원으로 길게 뻗어 나갑니다.]',
+        '[다섯 기록이 모두 이 화덕을 중심으로 둥글게 놓여 있습니다.]'
+      ],
+      lore: '[세계관 기록] [불씨를 나눠 가진 집은 그해 겨울 춥지 않다는 말이 전해집니다.]',
+      meta: 'stone_fire_pit — Poly Haven · CC0 1.0'
     },
     {
-      id: 'market', num: '04', pin: '[시장]',
-      model: 'stall1', anchor: [4.6, 2.8, 3.4], hitRadius: 2.2,
-      kicker: '[기록 04 · 광장 동쪽]',
-      title: '[시장 천막]', en: '[The Market Stall]',
-      body: '[줄무늬 천막 아래에는 갓 구운 빵과 꿀, 들판에서 딴 베리가 가지런히 놓여 있습니다.]',
-      body2: '[바람이 불 때마다 천막 끝이 가볍게 흔들려, 멀리서도 장이 서는 곳을 알 수 있습니다.]',
-      facts: [['위치', '[광장 동쪽]'], ['면적', '[약 2.6 m²]'], ['물건', '[빵 · 꿀 · 베리]']]
+      id: 'market', num: '04', area: '[서편 노점]', short: '[들장 노점]',
+      tag: '[기록 04 · 시장]', title: '[들장 노점]', en: '[The Meadow Stall]',
+      anchor: [-7.3, 2.5, 2.0], halo: [-7.3, 1.15, 2.0], haloScale: 2.2, haloColor: 0xffd28a,
+      proxy: { x: -7.3, y: 1.15, z: 2.0, w: 2.3, h: 2.0, d: 2.3 },
+      desc: '[성벽 안쪽 서편에 선 들장 노점. 바구니에는 아침에 딴 사과와 배, 갓 구운 빵이 가지런히 놓여 있습니다.]',
+      points: [
+        '[나무 상 위에는 햇빛을 피하려 굵은 천을 덮어 두었습니다.]',
+        '[값을 정할 때마다 나무저울 대신 손에 올려 무게를 어림잡는 것이 이 고장의 풍습입니다.]',
+        '[해가 기울면 노점은 마차에 실려 다음 장이 서는 이웃 마을로 향합니다.]'
+      ],
+      lore: '[세계관 기록] [장이 서는 날 가장 먼저 열리는 것은 늘 이 서편 노점의 사과 바구니였습니다.]',
+      meta: 'round_wooden_table_01 · wicker_basket_01 · food_apple_01 · food_pears_asian_01 — Poly Haven · CC0 1.0'
     },
     {
-      id: 'inn', num: '05', pin: '[여관]',
-      model: 'inn', anchor: [10.6, 8.4, -9.6], hitRadius: 3.6,
-      kicker: '[기록 05 · 광장 북동쪽]',
-      title: '[여관]', en: '[The Wayside Inn]',
-      body: '[붉은 지붕의 여관은 먼 길을 걸어온 나그네가 쉬어 가는 집입니다. 저녁이면 창마다 등불이 켜지고 따뜻한 스튜 냄새가 광장까지 퍼집니다.]',
-      body2: '[2층 다락방 창에서는 마을 지붕과 북쪽 풍차가 나란히 보입니다.]',
-      facts: [['위치', '[광장 북동쪽]'], ['구조', '[2층 · 다락]'], ['객실', '[4칸]']]
+      id: 'statue', num: '05', area: '[광장 북서쪽]', short: '[길을 지키는 석상]',
+      tag: '[기록 05 · 수호]', title: '[길을 지키는 석상]', en: '[The Guardian Statue]',
+      anchor: [-7.7, 2.85, -8.5], halo: [-7.7, 1.45, -8.5], haloScale: 2.0, haloColor: 0xffd28a,
+      proxy: { x: -7.7, y: 1.25, z: -8.5, w: 2.2, h: 2.5, d: 2.2 },
+      desc: '[광장 북서쪽 모퉁이에 선 청동빛 석상. 한 손에 등불을 쥔 채 마을로 들어오는 길을 오래도록 지켜 왔습니다.]',
+      points: [
+        '[어깨에 걸친 목걸이는 해마다 마을 사람들이 작은 꽃을 올려 두는 자리입니다.]',
+        '[표면은 비바람에 매끈하게 닳아 낮 햇빛을 그대로 되비춥니다.]',
+        '[광장을 한 바퀴 돌면 이 석상을 마지막으로 다섯 기록이 모두 모입니다.]'
+      ],
+      lore: '[세계관 기록] [석상의 등불이 바람에 꺼지지 않는 날이면 마을에 반가운 손님이 온다고 합니다.]',
+      meta: 'gothic_statue — Poly Haven · CC0 1.0'
     }
   ];
 
-  /* ---------- 흩뿌리기 설정 ---------- */
-  V.scatter = {
-    seed: 20270102,
-    grassCount: 3400, grassRadius: 60,
-    flowerPatches: [
-      [-33, 2, 8.5], [-27, -6, 5.5], [-30, 8, 6.0], [-38, -8, 6.0],
-      [24, 8, 5.0], [27, -4, 5.0], [44, 16, 5.0],
-      [10, 22, 5.0], [-12, 24, 5.5], [-20, 14, 5.0], [14, -20, 5.0], [-14, -24, 5.0],
-      [0, 46, 5.0], [12, 36, 4.5], [-14, 40, 5.0], [30, -18, 5.0], [-28, -20, 5.0]
-    ],
-    flowerPerPatch: 26,
-    wheatField: { x0: 25.0, x1: 34.2, z0: 21.0, z1: 30.5, stepX: 0.62, stepZ: 0.72 },
-    garden: { x0: 36.2, x1: 39.6, z0: 21.6, z1: 25.2 },
-    treesInner: 26, treesOuter: 64,
-    bushes: 44, rocks: 30,
-    grassTemplates: ['gshort', 'g1', 'g2', 'cg1', 'cg2'],
-    flowerTemplates: ['f1', 'f2', 'f3', 'f4', 'nf'],
-    treeTemplates: ['ct1', 'ct2', 'ct3', 'ct4', 'ct5', 'bt1', 'bt2', 'bt3', 'pt1', 'pt2'],
-    bushTemplates: ['bush1', 'bush2', 'bushb1'],
-    rockTemplates: ['rm1', 'rm2', 'rm3', 'rm4', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7'],
-    wheatTemplates: ['w1', 'w2', 'w3', 'w4']
-  };
-
-  /* ---------- 주인공 ---------- */
-  V.hero = {
-    start: { x: 0.2, z: 27.5, yaw: Math.PI },   // 남쪽 입구에서 북쪽 마을을 바라봄 (모델 정면 +Z)
-    radius: 0.42,
-    walkSpeed: 1.85, runSpeed: 4.7,
-    accel: 16, decel: 20,
-    turnRate: 15,
-    height: 1.88,
-    scale: 1.0
-  };
-
-  /* ---------- 카메라 ---------- */
-  V.camera = {
-    fov: 50, near: 0.12, far: 1200,
-    yaw: 0.0, pitch: 0.24, dist: 11.0,
-    distMin: 4.5, distMax: 16.0,
-    pitchMin: 0.13, pitchMax: 0.82,
-    focusY: 1.45, pullIn: 0.4, minArm: 1.5, groundClear: 0.85,
-    intro: { pos: [0.8, 5.3, 40.2], look: [-3.6, 3.3, -5.0] }
+  /* =====================================================================
+     LIGHTS + VFX (Kenney CC0 sprites) — 절제 배치
+     ===================================================================== */
+  V.pointLights = [
+    { pos: [0.3, 1.0, -0.5], color: 0xff9a4a, intensity: 5, dist: 8, decay: 2.0, flicker: 0.7, key: 'fire' }
+  ];
+  V.glows = [
+    { pos: [0.3, 0.34, -0.5], scale: 1.25, color: 0xff8a3c, opacity: 0.13, key: 'fire' }
+  ];
+  V.fire = { x: 0.3, y: 0.30, z: -0.5 };
+  V.vfx = {
+    base: 'vendor/vfx/',
+    files: { glow: 'glow.png', spark: 'spark.png', smoke: 'smoke_a.png', leaf: 'leaf_atlas.png' }
   };
 
   /* ---------- 문구 (전부 [대괄호] 공양식) ---------- */
   V.copy = {
-    brandTag: '[공양식 01]',
-    brandTitle: '[초원 바람 마을]',
-    brandSub: '[오픈맵 01 · 바람 부는 푸른 언덕]',
     compass: { n: '[북]', e: '[동]', s: '[남]', w: '[서]' },
-    windLabel: '[서풍]',
-    progressLabel: '[기록]',
-    minimapTitle: '[마을 지도]',
-    hints: [
-      ['[W A S D] · [방향키]', '[이동]'],
-      ['[Shift]', '[걷기]'],
-      ['[바닥 클릭]', '[클릭 이동]'],
-      ['[드래그]', '[카메라]'],
-      ['[휠]', '[거리]']
-    ],
-    hintsMobile: '[두 손가락 드래그 · 카메라]  [탭 · 이동]',
-    intro: {
-      kicker: '[오픈맵 탐험 · 01]',
-      title: '[초원 바람 마을]',
-      sub: '[바람이 부는 푸른 언덕, 돌로 쌓은 작은 마을]',
-      body: '[WASD 또는 바닥을 클릭해 걸어 다니며, 마을 곳곳에 숨은 다섯 곳의 기록을 열어 보세요.]',
-      btn: '[탐험 시작하기]',
-      foot: '[기록 0 / 5 · 바람 서풍]'
-    },
-    drawer: {
-      close: '[닫기]',
-      hint: '[지도를 보며 다른 기록도 찾아보세요.]',
-      closeKey: '[ESC]'
-    },
+    drawer: { hint: '[지도를 보며 다른 기록도 찾아보세요.]' },
     loading: {
-      title: '[초원 바람 마을]',
-      msg: '[마을을 불러오는 중…]',
+      msg: '[초원과 마을을 불러오는 중…]',
       tips: [
         '[바닥을 클릭하면 주인공이 그곳으로 걸어갑니다.]',
         '[마우스를 드래그하면 시점을 자유롭게 돌릴 수 있습니다.]',
-        '[우물 · 풍차 · 종루 · 시장 · 여관은 직접 클릭해 열어 볼 수 있습니다.]'
+        '[관문 · 망루 · 화덕 · 노점 · 석상은 직접 클릭해 열어 볼 수 있습니다.]'
       ]
-    },
-    pinHint: '[클릭해 열기]'
+    }
   };
 })();
