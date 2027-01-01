@@ -7,8 +7,8 @@
 | # | 이름 | 특징 | 라이브 | .zip |
 | --- | --- | --- | --- | --- |
 | 01 | **초원 바람 마을** | 낮 초원 · WASD·클릭 이동 · 풍차·종루·우물 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/01-wind-meadow-village/) | [↓ 6.1 MB](https://teacherkangms.github.io/pickle/downloads/d2-01-wind-meadow-village.zip) |
-| 02 | **부유 하늘섬 신전** | 하늘섬 신전 · WASD·클릭 이동 · 구름다리·연못 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/02-sky-island-sanctuary/) | [↓ 5.5 MB](https://teacherkangms.github.io/pickle/downloads/d2-02-sky-island-sanctuary.zip) |
-| 03 | **야간 등불 축제 거리** | 밤 등불 시장 · WASD·클릭 이동 · 화덕 광장·아치 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/03-lantern-night-market/) | [↓ 14.6 MB](https://teacherkangms.github.io/pickle/downloads/d2-03-lantern-night-market.zip) |
+| 02 | **부유 하늘섬 신전** | 하늘섬 신전 · WASD·클릭 이동 · 구름다리 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/02-sky-island-sanctuary/) | [↓ 5.5 MB](https://teacherkangms.github.io/pickle/downloads/d2-02-sky-island-sanctuary.zip) |
+| 03 | **야간 등불 축제 거리** | 밤 등불 시장 · WASD·클릭 이동 · 화덕·아치 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/03-lantern-night-market/) | [↓ 14.6 MB](https://teacherkangms.github.io/pickle/downloads/d2-03-lantern-night-market.zip) |
 
 ## Day 1 · 공양식 4종 (Track A · v3.0 · 2027-01-01)
 

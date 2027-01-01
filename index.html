@@ -88,7 +88,7 @@
   .day{margin-top:clamp(44px,6vw,72px)}
   .day .grid{padding-top:0}
   .day .sec-head{margin-bottom:clamp(16px,2vw,22px)}
-  .grid.cols3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .grid.cols3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 
   /* ── Roadmap ── */
   .roadmap{margin-top:clamp(56px,8vw,104px);border-top:1px solid var(--line);padding-top:clamp(28px,3.6vw,44px)}
@@ -121,9 +121,6 @@
   footer a{color:var(--muted);border-bottom:1px solid var(--line-2);padding-bottom:2px}
   footer a:hover,footer a:focus-visible{color:#fff;border-color:#fff}
 
-  @media (max-width:900px){
-    .grid.cols3{grid-template-columns:1fr}
-  }
   @media (max-width:760px){
     .grid{grid-template-columns:1fr}
   }
@@ -178,7 +175,7 @@
           </a>
           <div class="body">
             <h2>부유 하늘섬 신전</h2>
-            <p class="feat">하늘섬 신전 · WASD·클릭 이동 · 구름다리·연못</p>
+            <p class="feat">하늘섬 신전 · WASD·클릭 이동 · 구름다리</p>
             <div class="cta">
               <a class="btn open" href="2027-01-02-openmap-adventure/02-sky-island-sanctuary/index.html">열기 <span aria-hidden="true">→</span></a>
               <a class="btn dl" href="downloads/d2-02-sky-island-sanctuary.zip" download aria-label="부유 하늘섬 신전 .zip 다운로드 (5.5 MB)">↓ .zip <em>5.5 MB</em></a>
@@ -193,7 +190,7 @@
           </a>
           <div class="body">
             <h2>야간 등불 축제 거리</h2>
-            <p class="feat">밤 등불 시장 · WASD·클릭 이동 · 화덕 광장·아치</p>
+            <p class="feat">밤 등불 시장 · WASD·클릭 이동 · 화덕·아치</p>
             <div class="cta">
               <a class="btn open" href="2027-01-02-openmap-adventure/03-lantern-night-market/index.html">열기 <span aria-hidden="true">→</span></a>
               <a class="btn dl" href="downloads/d2-03-lantern-night-market.zip" download aria-label="야간 등불 축제 거리 .zip 다운로드 (14.6 MB)">↓ .zip <em>14.6 MB</em></a>
