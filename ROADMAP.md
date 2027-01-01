@@ -4,7 +4,7 @@
 
 - **현재 상태**: Cycle 1 · Day 1 완료 (2027-01-01) — 붉은사막 다크 판타지 유적 4종 공개
 - **진행 주기**: 매일 새벽 04:10 (Asia/Seoul) 자동 제작 · 배포
-- **배포 위치**: GitHub Pages — `https://teacherkangms.github.io/Pickle/`
+- **배포 위치**: GitHub Pages — `https://teacherkangms.github.io/pickle/`
 
 ## 운영 원칙
 
