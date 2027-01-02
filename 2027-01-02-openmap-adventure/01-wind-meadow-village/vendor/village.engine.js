@@ -94,10 +94,31 @@
   function applyFov() { camera.fov = (window.innerWidth < window.innerHeight ? 60 : (C.fov || 46)); camera.updateProjectionMatrix(); }
   applyFov();
 
+  /* =====================================================================
+     AAA 그래픽 코어 v1.0 연결 — 기본 ON(After) · ?gfx=0 이면 기존 파이프라인(Before)
+     AgX+Grade · Selective HDR Bloom · RCAS+IGN · Tight Shadow · Contact Shadow · Rim Light · Anisotropy Max
+     ===================================================================== */
+  var GFX_QUERY = window.location.search || '';
+  var GFX = (window.GraphicsCore && !/[?&]gfx=0(?:&|$)/.test(GFX_QUERY))
+    ? window.GraphicsCore.create({ renderer: renderer, scene: scene, camera: camera, search: GFX_QUERY, pipeline: false })
+    : null;
+  var gfxPipeline = null, tightShadow = null;
+  var gfxContacts = [], gfxHeroContact = null;
+  var gfxRim = { hero: null };
+  var gfxExposure = 1.24;       /* AgX 파이프라인 노출 — Before(ACES uExposure 0.99) 와 같은 밝기·화사함으로 실측 보정(클리핑 0%) */
+  if (GFX) {
+    renderer.shadowMap.enabled = !QS.get('noshadow'); renderer.shadowMap.type = T.PCFSoftShadowMap;
+    /* 픽셀비 상한을 graphics.core 티어(dprMax)에도 맞춤 (모바일 balanced 1.5 · lite 1.0) */
+    var _gfxBasePrCap = LITE ? Math.min(1, C.dprMax || 1.75) : (C.dprMax || 1.75);
+    var _gfxPrCap = Math.min(_gfxBasePrCap, GFX.tier.dprMax);
+    if (_gfxPrCap !== _gfxBasePrCap) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, _gfxPrCap)); renderer.setSize(window.innerWidth, window.innerHeight, false); }
+  }
+  function dprCapNow() { return Math.min((LITE ? Math.min(1, C.dprMax || 1.75) : (C.dprMax || 1.75)), GFX ? GFX.tier.dprMax : 99); }
+
   /* ---------- post pass: ACES + day grade + IGN dither ---------- */
   var post = null;
   (function initPost() {
-    if (!C.post || !renderer.capabilities.isWebGL2) return;
+    if (GFX || !C.post || !renderer.capabilities.isWebGL2) return;
     try {
       var rt = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: true, stencilBuffer: false });
       try { rt.samples = IS_SOFTWARE ? 0 : 4; } catch (e) {}
@@ -158,16 +179,57 @@
     } catch (e) { console.warn('[meadow] post disabled', e); post = null; }
   })();
   if (QS.get('nopost')) post = null;
+  if (GFX) {
+    gfxPipeline = GFX.createPipeline({
+      tone: 'agx',                  // AgX + 쉐도우 쿨블루 × 하이라이트 웜골드 그레이딩 (초원 낮 주광)
+      threshold: 1.28, knee: 0.45,  // Selective HDR Bloom: 화덕·포털 발광만 — 낮 잔디·돌바닥(≤1.28) 번짐 0
+      sharpness: 0.34,              // RCAS 샤프닝(0.34) + IGN 디더링
+      vignetteStrength: 0.24,
+      look: { contrast: 1.08, slope: 1.05, saturation: 1.30 },
+      grading: { saturation: 1.12, split: 1.0, shadowCool: [0.90, 0.97, 1.13], highlightWarm: [1.10, 1.02, 0.86] }
+    });
+    sizePost();
+  }
   function sizePost() {
+    if (gfxPipeline) {
+      var bs = renderer.getDrawingBufferSize(new T.Vector2());
+      gfxPipeline.setSize(window.innerWidth, window.innerHeight, bs.x, bs.y);
+    }
     if (!post) return;
     var s = renderer.getDrawingBufferSize(new T.Vector2());
     post.rt.setSize(s.x, s.y); post.mat.uniforms.uRes.value.set(s.x, s.y);
   }
   function renderFrame() {
+    if (gfxPipeline) {
+      syncGfxFrame();
+      gfxPipeline.render({ exposure: gfxExposure, bloom: 0.16, threshold: 1.28, knee: 0.45, time: time || 0 });
+      return;
+    }
     if (post) {
       renderer.setRenderTarget(post.rt); renderer.render(scene, camera);
       renderer.setRenderTarget(null); renderer.render(post.scene, post.cam);
     } else renderer.render(scene, camera);
+  }
+
+  /* After 전용 매 프레임 동기화 — Tight Shadow(플레이어 추적) · 주인공 Contact Decal(지형 법선 정렬) */
+  var _gfxUp = new T.Vector3(0, 1, 0), _gfxNrm = new T.Vector3(), _gfxQ = new T.Quaternion(), _gfxQBase = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
+  function terrainNormalAt(x, z, out) {
+    var e = 0.3;
+    var hx = C.terrainH(x + e, z) - C.terrainH(x - e, z), hz = C.terrainH(x, z + e) - C.terrainH(x, z - e);
+    return out.set(-hx / (2 * e), 1, -hz / (2 * e)).normalize();
+  }
+  function alignContact(mesh, x, z) {
+    terrainNormalAt(x, z, _gfxNrm);
+    _gfxQ.setFromUnitVectors(_gfxUp, _gfxNrm);
+    mesh.quaternion.copy(_gfxQ).multiply(_gfxQBase);
+  }
+  function syncGfxFrame() {
+    if (tightShadow) tightShadow.update([heroPos.x, heroY, heroPos.z], { dir: sunDir });
+    if (gfxHeroContact) {
+      gfxHeroContact.visible = true;
+      gfxHeroContact.setGround(heroPos.x, heroY + 0.085, heroPos.z);   /* 길 데칼(+0.073)·광장 코블(+0.03) 위로 떠서 접지 */
+      alignContact(gfxHeroContact, heroPos.x, heroPos.z);
+    }
   }
 
   /* =====================================================================
@@ -670,6 +732,15 @@
   sunLight.shadow.camera.near = 4; sunLight.shadow.camera.far = 120;
   sunLight.shadow.camera.left = -SR; sunLight.shadow.camera.right = SR; sunLight.shadow.camera.top = SR; sunLight.shadow.camera.bottom = -SR;
   sunLight.shadow.bias = C.sun.bias || -0.0008; sunLight.shadow.normalBias = C.sun.normalBias || 0.035; sunLight.shadow.radius = C.sun.radius || 2.0;
+  /* After: 같은 태양 라이트를 24~28m Tight Player-Following Shadow(texel-snap)로 전환 */
+  if (GFX) {
+    tightShadow = GFX.createTightShadow({
+      light: sunLight, scene: scene,
+      size: Math.min(28, GFX.tier.shadowBox), mapSize: GFX.tier.shadowSize,
+      softness: GFX.tier.softness, near: 2, far: 150, distance: 70,
+      bias: C.sun.bias || -0.0008, normalBias: C.sun.normalBias || 0.035
+    });
+  }
   var bounceLight = new T.DirectionalLight(C.bounce.color, C.bounce.intensity); bounceLight.position.set(-sunDir.x * 20, 8, -sunDir.z * 20); scene.add(bounceLight); scene.add(bounceLight.target);
 
   var pointLights = [];
@@ -913,6 +984,7 @@
     /* 발바닥 접지 보정: Idle에서 밑창이 지면 아래로 1.86 cm 파묻히므로 모델만 +0.019 m 올림 */
     heroModel.position.y = H.footOffset || 0;
     heroRoot.add(heroModel);
+    if (GFX) gfxRim.hero = GFX.applyRimLight(heroModel, 0xcfe6ff, 0.20, { power: 3.0 });   // Silver Mage Rim Light 0.20 (코트 색감 유지)
     heroRoot.position.set(heroPos.x, heroY, heroPos.z); heroRoot.rotation.y = heroYaw;
     heroModel.updateMatrixWorld(true);
     var bb = new T.Box3().setFromObject(heroModel);
@@ -2539,10 +2611,12 @@
     updateCamera(dt, false);
     if (ED && ED.ready) editorTick(dt);
 
-    /* lights: sun follows hero for crisp shadows */
-    sunLight.position.set(heroPos.x + sunDir.x * 60, heroY + sunDir.y * 60, heroPos.z + sunDir.z * 60);
-    sunLight.target.position.set(heroPos.x, heroY, heroPos.z);
-    sunLight.target.updateMatrixWorld();
+    /* lights: sun follows hero for crisp shadows (After: Tight Shadow texel-snap 이 대신 추적) */
+    if (!tightShadow) {
+      sunLight.position.set(heroPos.x + sunDir.x * 60, heroY + sunDir.y * 60, heroPos.z + sunDir.z * 60);
+      sunLight.target.position.set(heroPos.x, heroY, heroPos.z);
+      sunLight.target.updateMatrixWorld();
+    }
     bounceLight.target.position.set(heroPos.x, heroY + 1, heroPos.z); bounceLight.target.updateMatrixWorld();
 
     for (var i = 0; i < pointLights.length; i++) {
@@ -2607,7 +2681,34 @@
     scene.add(g);
     return g;
   }
+  /* =====================================================================
+     After 전용 — Contact Shadow Decal (주인공·사슴 2마리·포털 2기 발밑) + Anisotropy Max
+     ===================================================================== */
+  function buildGfxStage() {
+    if (!GFX) return;
+    // 1) 주인공 발밑 (매 프레임 추적 — syncGfxFrame)
+    gfxHeroContact = GFX.createContactShadow({ size: 1.8, opacity: 0.66, softness: 0.44, y: 0.02 });
+    gfxHeroContact.visible = false;
+    scene.add(gfxHeroContact); gfxContacts.push(gfxHeroContact);
+    // 2) 사슴 2마리 발밑
+    deers.forEach(function (d) {
+      var cs = GFX.createContactShadow({ size: 1.85 * d.scale, opacity: 0.52, softness: 0.44, y: 0.05 });
+      cs.position.set(d.x, d.y + 0.05, d.z);
+      alignContact(cs, d.x, d.z);
+      scene.add(cs); gfxContacts.push(cs);
+    });
+    // 3) 마법 포탈 2기 발밑
+    (C.portals || []).forEach(function (p) {
+      var gy = C.terrainH(p.x, p.z);
+      var cs = GFX.createContactShadow({ size: 3.9 * (p.scale || 1), opacity: 0.44, softness: 0.46, y: 0.045 });
+      cs.position.set(p.x, gy + 0.045, p.z);
+      alignContact(cs, p.x, p.z);
+      scene.add(cs); gfxContacts.push(cs);
+    });
+  }
+
   function afterReady() {
+    if (GFX) { GFX.applyMaxAnisotropy(scene, renderer); buildGfxStage(); }
     destMarker = buildDestMarker();
     buildGlows(); buildRecords(); buildVfx();
     initEditor();
@@ -2622,6 +2723,7 @@
     W.ready = true; W.frames = 0;
     W.info.world = { colliders: colliders.length, scatter: scatterPlaced, glows: glows.length, pointLights: pointLights.length, tris: Math.round(scatterStats.tris), palette: ED.defList.length };
     W.info.lite = LITE; W.info.software = IS_SOFTWARE; W.info.bounds = C.bounds.radius;
+    W.info.gfx = !!GFX; W.info.gfxTier = GFX ? GFX.tier.tier : null;
     W.mode = 'intro';
     doc.body.dataset.mode = 'intro';
     if (ui.loader) ui.loader.classList.add('is-hidden');
@@ -2655,7 +2757,7 @@
   });
 
   window.addEventListener('resize', function () {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (LITE ? Math.min(1, C.dprMax || 1.75) : (C.dprMax || 1.75))));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCapNow()));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight; applyFov();
     sizePost();
@@ -2696,8 +2798,33 @@
   W.openDrawer = openDrawer; W.openRecord = openDrawer; W.closeDrawer = closeDrawer; W.closeRecord = closeDrawer;
   W.finishDrawer = function () { if (!ui.drawer) return; var tr = ui.drawer.style.transition; ui.drawer.style.transition = 'none'; ui.drawer.classList.add('is-open'); void ui.drawer.offsetWidth; ui.drawer.style.transition = tr; };
   W.state = function () {
-    return { x: heroPos.x, y: heroY, z: heroPos.z, yaw: heroYaw, speed: curSpeed, animSpeed: animSpeed, orbit: { theta: orbit.theta, phi: orbit.phi, dist: orbit.dist }, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, weights: [wI, wW, wR], activeIdx: activeIdx, hoverIdx: hoverIdx, dest: dest ? { x: dest.x, z: dest.z } : null, mode: W.mode };
+    return { x: heroPos.x, y: heroY, z: heroPos.z, yaw: heroYaw, speed: curSpeed, animSpeed: animSpeed, orbit: { theta: orbit.theta, phi: orbit.phi, dist: orbit.dist }, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, weights: [wI, wW, wR], activeIdx: activeIdx, hoverIdx: hoverIdx, dest: dest ? { x: dest.x, z: dest.z } : null, mode: W.mode, gfxMode: !!GFX };
   };
+  /* AAA 그래픽 코어 v1.0 검수 API — Before(?gfx=0)에서는 null */
+  W.gfx = GFX ? {
+    on: true,
+    pipe: function () { return gfxPipeline; },
+    info: function () { return GFX.info(); },
+    pipeline: function () { return gfxPipeline ? gfxPipeline.info() : null; },
+    tight: function () { return tightShadow ? tightShadow.info() : null; },
+    rims: function () { var o = {}; for (var k in gfxRim) if (gfxRim[k]) o[k] = gfxRim[k].info(); return o; },
+    contacts: function () { return gfxContacts.length; },
+    contactHandle: function (i) { return gfxContacts[i] || null; },
+    contactList: function () {
+      return gfxContacts.map(function (c) {
+        return { pos: c.position.toArray().map(function (v) { return +v.toFixed(3); }), visible: c.visible,
+          size: c.userData.contactShadow ? [c.userData.contactShadow.sizeW, c.userData.contactShadow.sizeH] : null,
+          opacity: c.material.uniforms.uOpacity.value };
+      });
+    },
+    heroContact: function () { return gfxHeroContact ? { pos: gfxHeroContact.position.toArray().map(function (v) { return +v.toFixed(3); }), opacity: gfxHeroContact.material.uniforms.uOpacity.value, visible: gfxHeroContact.visible } : null; },
+    exposure: function () { return gfxExposure; },
+    setExposure: function (v) { gfxExposure = v; renderFrame(); return gfxExposure; },
+    rim: function () { return gfxRim.hero; },
+    heroContactHandle: function () { return gfxHeroContact; },
+    set: function (k, v) { if (gfxPipeline) gfxPipeline.set(k, v); return gfxPipeline ? gfxPipeline.get(k) : null; },
+    renderNow: function () { renderFrame(); return true; }
+  } : null;
   W.heroInfo = function () { return heroInfo; };
   W.portals = portalSystem ? {
     state: function () { return portalSystem.state(); },
