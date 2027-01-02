@@ -87,6 +87,13 @@
           if (t && t.isTexture) { t.anisotropy = aniso; t.needsUpdate = true; }
         });
         if (/glow/i.test(nm)) mm.toneMapped = true;
+        /* 월드별 재질 스타일 훅 (Pass A: 포털 석재 PBR · 소용돌이 셰이더 교체) */
+        if (opts.tuneMat) {
+          try {
+            var tr = opts.tuneMat(mm, nm, def, o);
+            if (tr && tr.material) mm = tr.material;
+          } catch (e) {}
+        }
         mm.needsUpdate = true;
         o.material = mm;
         o.castShadow = /body/i.test(nm) && def.cast !== false;
@@ -96,7 +103,8 @@
         pickMeshes.push(o);
         styled.push(mm);
         var mul = def.emissive === undefined ? 1 : def.emissive;
-        if (/glow/i.test(nm)) { var b0 = (mm.emissiveIntensity === undefined ? 1 : mm.emissiveIntensity); pulse.push({ m: mm, base: b0 * mul * 1.10, kind: 'cyan' }); }
+        if (mm.userData && mm.userData.passAPulse) { pulse.push({ m: mm, base: 1, kind: 'passA', fn: mm.userData.passAPulse }); }
+        else if (/glow/i.test(nm)) { var b0 = (mm.emissiveIntensity === undefined ? 1 : mm.emissiveIntensity); pulse.push({ m: mm, base: b0 * mul * 1.10, kind: 'cyan' }); }
         else if (/pink/i.test(nm)) { pulse.push({ m: mm, base: (mm.emissiveIntensity === undefined ? 1 : mm.emissiveIntensity) * mul * 1.25, kind: 'pink' }); }
         else if (/lilac/i.test(nm)) { pulse.push({ m: mm, base: (mm.emissiveIntensity === undefined ? 1 : mm.emissiveIntensity) * mul * 1.05, kind: 'lilac' }); }
         else if (opts.tuneBody) { try { opts.tuneBody(mm, def); } catch (e) {} }
@@ -180,7 +188,8 @@
         var w = 0.86 + 0.10 * Math.sin(clock * 2.1 + it.phase) + 0.04 * Math.sin(clock * 5.7 + it.phase * 2.3);
         for (var k = 0; k < it.pulse.length; k++) {
           var pm = it.pulse[k];
-          pm.m.emissiveIntensity = pm.base * w;
+          if (pm.fn) pm.fn(w, clock);
+          else pm.m.emissiveIntensity = pm.base * w;
         }
         if (it.sprite) {
           it.sprite.material.opacity = it.sprOp * (0.80 + 0.20 * Math.sin(clock * 2.4 + it.phase * 1.3));
@@ -274,7 +283,7 @@
             rotY: +it.rotY.toFixed(3), scale: it.scale, radius: it.radius,
             dist: +it.dist.toFixed(2), label: it.def.label || (it.def.target + ' 이동'),
             tris: (function () { var n = 0; it.wrap.traverse(function (o) { if (o.isMesh && o.geometry) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); return Math.round(n); })(),
-            emissive: it.pulse.length ? +it.pulse[0].m.emissiveIntensity.toFixed(3) : null
+            emissive: (it.pulse.length && typeof it.pulse[0].m.emissiveIntensity === 'number') ? +it.pulse[0].m.emissiveIntensity.toFixed(3) : null
           };
         })
       };

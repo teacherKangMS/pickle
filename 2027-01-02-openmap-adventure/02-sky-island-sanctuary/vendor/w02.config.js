@@ -26,11 +26,13 @@ window.WORLD_CONFIG = {
     backgroundContrast: 1.20
   },
 
-  fog: { color: 0xc6e1ff, density: 0.0024 },
+  /* Pass A: 층별 대기 안개 — 따뜻한 크림-세룰리안 안개(근경 선명 · 중·원경 하늘빛 원근) */
+  fog: { color: 0xd3e1f0, density: 0.0025 },
 
+  /* Pass A: 골든아워 키 라이트(el ~26°) #FFE5B4 + 하늘빛 #98C7F5 / 대리석 바운스 #DFC49C 헤미스피어 */
   light: {
-    sunIntensity: 3.7, sunColor: 0xfff3e0,
-    hemiSky: 0x86c8ff, hemiGround: 0xffe8c2, hemiIntensity: 0.56,
+    sunIntensity: 4.0, sunColor: 0xffe5b4,
+    hemiSky: 0x98c7f5, hemiGround: 0xdfc49c, hemiIntensity: 0.58,
     ambientIntensity: 0.06, ambientColor: 0xcde6ff,
     pointLights: [
       { pos: [0, 2.15, -7.1], color: 0xffb469, intensity: 16, distance: 11, decay: 2.0, flicker: 0.18 }
@@ -314,7 +316,7 @@ window.WORLD_CONFIG = {
   /* ---------- 클릭형 유물 5점 (Raycaster → 슬라이드 드로어) ---------- */
   artifacts: [
     {
-      id: 'altar', no: '[01]', kick: '[성물 · 화염]', title: '[꺼지지 않는 제단]', sub: '[ARA SOLIS · 태양 제단]',
+      id: 'altar', no: '[01]', kick: '[성물 · 화염]', title: '[꺼지지 않는 제단]', sub: '[ARA SOLIS · 태양 제단]', eduZone: 'E1',
       glb: 'vendor/scene/stone_fire_pit.glb', pos: [0, 0.781, -6.85], rotY: 0.25, scale: 1.25, flame: { y: 0.92, s: 1.25 },
       hit: { y: 1.35, r: 1.35 }, collider: { hx: 0.96, hz: 1.28, top: 1.34, baseY: 0.54, label: 'artifact:altar' },
       accent: '#e08a2e',
@@ -322,14 +324,14 @@ window.WORLD_CONFIG = {
       facts: [['[위치]', '[신전 중앙 제단 앞]'], ['[재질]', '[화강암 화로 · 청동 제기]'], ['[기록]', '[태양 고도 43° · 정오에 가장 밝음]']]
     },
     {
-      id: 'door', no: '[02]', kick: '[성소 · 문]', title: '[성소의 문]', sub: '[PORTA SANCTI · 성소의 문]',
+      id: 'door', no: '[02]', kick: '[성소 · 문]', title: '[성소의 문]', sub: '[PORTA SANCTI · 성소의 문]', eduZone: 'E1',
       glb: 'vendor/scene/large_castle_door.glb', pos: [0, 0.575, -8.97], rotY: 0, scale: 1.15,
       hit: { y: 2.3, r: 1.55 }, accent: '#8a5a2c',
       lore: '[참나무 판자 두 짝이 반원 아치 안에 맞물린 큰 문입니다. 제단에 불이 오를 때만 열린다고 하며, 문틀의 철못은 구름다리를 건설한 대장장이의 표식입니다.]',
       facts: [['[위치]', '[신전 북벽]'], ['[재질]', '[참나무 · 철못]'], ['[기록]', '[높이 3.5 m · 아치형]']]
     },
     {
-      id: 'horse', no: '[03]', kick: '[조각 · 기념]', title: '[천마의 상]', sub: '[EQUUS ALATUS · 천마]',
+      id: 'horse', no: '[03]', kick: '[조각 · 기념]', title: '[천마의 상]', sub: '[EQUUS ALATUS · 천마]', eduZone: 'E1',
       glb: 'vendor/scene/horse_statue_01.glb', pos: [5.3, 0.95, 2.9], rotY: -2.15, scale: 8.2,
       hit: { y: 1.85, r: 1.55 }, collider: { hx: 0.62, hz: 0.62, top: 2.75, baseY: 0.95, label: 'artifact:horse' },
       accent: '#6f86a8',
@@ -337,7 +339,7 @@ window.WORLD_CONFIG = {
       facts: [['[위치]', '[광장 동편 · 회랑 앞]'], ['[재질]', '[백대리석]'], ['[높이]', '[1.8 m · 대좌 포함 2.8 m]']]
     },
     {
-      id: 'guardian', no: '[04]', kick: '[조각 · 수호]', title: '[수호자의 석상]', sub: '[CUSTOS · 문지기]',
+      id: 'guardian', no: '[04]', kick: '[조각 · 수호]', title: '[수호자의 석상]', sub: '[CUSTOS · 문지기]', eduZone: 'E1',
       glb: 'vendor/scene/gothic_statue.glb', pos: [-4.55, 1.0, -2.88], rotY: 0, scale: 1.15,
       hitPos: [-4.55, 2.05, -3.3], hit: { y: 2.05, r: 1.35 }, collider: { hx: 0.72, hz: 0.72, top: 3.0, baseY: 1.0, label: 'artifact:guardian' },
       accent: '#8a8266',
@@ -345,7 +347,7 @@ window.WORLD_CONFIG = {
       facts: [['[위치]', '[신전 계단 서편 대좌]'], ['[재질]', '[청동 · 석조 대좌]'], ['[높이]', '[2.0 m · 대좌 포함 3.0 m]']]
     },
     {
-      id: 'bust', no: '[05]', kick: '[조각 · 흉상]', title: '[하늘의 흉상]', sub: '[REGINA CAELI · 하늘의 여왕]',
+      id: 'bust', no: '[05]', kick: '[조각 · 흉상]', title: '[하늘의 흉상]', sub: '[REGINA CAELI · 하늘의 여왕]', eduZone: 'E1',
       glb: 'vendor/scene/marble_bust_01.glb', pos: [-20.45, 1.16, 0.35], rotY: 1.15, scale: 2.0,
       hit: { y: 1.72, r: 1.25 }, collider: { hx: 0.42, hz: 0.42, top: 2.3, label: 'artifact:bust' },
       accent: '#9c86c9',

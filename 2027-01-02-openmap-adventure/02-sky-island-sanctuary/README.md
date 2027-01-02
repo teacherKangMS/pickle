@@ -32,6 +32,44 @@ Round 5에서 **전체 조감 카메라 줌아웃 · 스튜디오급 `[꾸미기
 - 디딤섬 폴리시: 원경/중경 디딤섬 `J1`·`J2`·`J3`(남서 하늘길) 하부 암반 두께·입체감 보강 — 기존 번들 `rock_face_04` 원본 1개 + 경량 클러스터 레이어(3층) + `rockBody` 깊이 상향(`max(3.4, r×0.92)`) + `coastal_cliff` 2기. 신규 파일 0.
 - 검증 API: `__world.gfx`(`info()` · `pipeline()` · `tight()` · `rims()` · `contacts()` · `heroContact()` · `islandsBoost()` · `exposure()` · `setExposure()`).
 
+**학습 스테이션 · `edu.station.js` v1.0 실장착 (2027-01-02)**
+- **파일** — `vendor/edu.station.js`(v1.0.0 · 77,586 B · md5 `12b2ae5a…` · 외부 요청 0 · CSS 자동 주입) · `vendor/edu.station.units.json`(통합사회2·윤리와 사상 8단원 · 복습 퀴즈 24문항 · 01·03과 중복 0). 월드 스크립트 뒤에 `<script src="vendor/edu.station.js">` + `EduStation.init({ worldId: 'openmap-02', unitsJson: './vendor/edu.station.units.json' })`.
+- **저장** — `localStorage['edu.station.v1::openmap-02']`(월드별 분리 키 · 01·03과 독립). 새로고침 후에도 스탬프·정답률 유지.
+- **8단원 ↔ 02 GIGA 8구역(E1~E8) 1:1 매핑** (`vendor/edu.station.units.json`의 `zones[].id`·`place`):
+
+| 구역 | 02 구역 이름 | 단원 | 배지 |
+| --- | --- | --- | --- |
+| `E1` | 성소 본섬 · 성역 광장 · 제단 · 성소의 문 | 정의와 공정한 분배 | 정의 |
+| `E2` | 거울 연못 회랑 | 인권의 역사와 보장 | 인권 |
+| `E3` | 별의 관측대 | 과학기술과 책임 있는 시민 | 기술 |
+| `E4` | 조각상 정원 | 문화 다양성과 다문화 사회 | 문화 |
+| `E5` | 회랑 수도원 | 시민 불복종과 양심 | 불복종 |
+| `E6` | 하늘 대아치문 | 평화와 공존의 윤리 | 평화 |
+| `E7` | 거상 유적 | 미래세대 책임과 세대 간 정의 | 미래 |
+| `E8` | 구름 폭포 | 환경윤리와 자연과의 공존 | 환경 |
+
+- **연결 지점**
+  - **상단 중앙 HUD 배지 `학습 0/8 완료`** — 클릭 → `학습 지도` 드로어(8구역 목록·전체 정답률·선생님 도구: 수업 JSON 불러오기 / 학습 기록 내보내기 / 기록 초기화) → 구역 클릭 → 단원 요약 드로어(핵심 개념 3줄 · 키워드 5칩 · 심화 질문 · 3지선다/OX 퀴즈 3문항 · 오답 시 `다시 도전` · 3문항 통과 시 스탬프).
+  - **상단 `[학습 스테이션]` 버튼(`#eduEntry`)** — 지금 서 있는 구역(E1~E8)의 단원을 바로 연다. `__world.state().pos`로 현재 구역을 판정(E1 본섬은 좌표 영역, E2~E8은 `WORLD_CONFIG.giga.islands`의 각 구역 반경·최근접)해 라벨·완료 표시(`.is-done`)를 갱신. 모바일 ≤480px에서는 아이콘 원형 버튼으로 축약.
+  - **유물 드로어의 금빛 `[학습 스테이션]` 버튼(`#drawerEdu`)** — 5개 성물(`altar`·`door`·`horse`·`guardian`·`bust`, 모두 `eduZone: 'E1'`) 드로어에 `[학습 스테이션] · <단원명> · E1 구역` 버튼을 표시(모듈의 `[data-edu-zone]` 클릭 위임 → `EduStation.openZone('E1')`) → 클릭 시 세계관 드로어가 닫히고 학습 드로어가 열림. 스탬프 후에는 `[학습 완료 · 다시 보기]`(`is-done`)로 바뀜.
+  - **완료 반영** — HUD `학습 n/8 완료` + 진행 바, `document.body.dataset.eduStamps`, `#eduEntry.is-done`, 유물 드로어 버튼 `is-done`. `ESC`는 학습 드로어와 세계관 드로어를 함께 닫음.
+- **수정 지점** — 단원 내용은 `vendor/edu.station.units.json`만 교체(같은 `id` 구역의 진행도 유지). 성물→구역 매핑은 `vendor/w02.config.js`의 `artifacts[].eduZone`, `worldId`·`unitsJson` 경로는 `index.html` 하단 `EduStation.init({...})`.
+- **검증 요약(2027-01-02 · 헤드리스 Chromium SwiftShader · 로컬 정적 서버)** — 데스크톱 1280×720: HUD 배지 `학습 0/8 완료` 상단 중앙(x 543~737 · y 20~66)이 브랜드·구역 칩·`[발견]`·`[학습 스테이션]`·`[꾸미기]`와 겹침 0 · 모바일 390×844: 배지 스택(x 12 · y 64~108) 겹침 0 · 가로 넘침 0 · 단원 드로어는 모바일 바텀시트(뷰포트 내부 · 닫기 44×44 · 보기 52px). 콘솔 에러 0 · 경고 0 · 비로컬 요청 0 · 리로드 후 `학습 1/8 완료` 유지.
+
+**Pass A · 셰이딩 맥스 리프트 (2027-01-02 · Pillar 1 + Pillar 2 + 공기감 정렬 + Steering 포털/박공)**
+- **모듈** — `vendor/w02.passA.js` v1.0.0 (전역 `PassAShade`, 39KB). 기존 재질의 `onBeforeCompile`에 체인 주입해 `graphics.core.js` Rim 훅과 공존. 검증 API `__world.passA.info()/sun()/setTime(t)`.
+- **Silver Mage (Pillar 1)** — `hero()`: MeshPhysicalMaterial 승격 · 하늘빛 `#98C7F5` / 대리석 바운스 `#DFC49C` 헤미스피어 바운스를 셰이더에 동기화 · 이중 Fresnel 림(태양측 황금 `#FFE2A3` pow 3.2 · 하늘 백림 `#7AB8FF` pow 2.8) · 높이/캐비티 그라데이션(발끝·코트 하단 → `#24324D` 청회색 0.70/0.77/0.90 감산, 어깨·깃·은발 밝게) · 하향 노멀 주름 음영 · 텍스처 색 분류로 재질 분리(파란 코트 roughness 0.83 · 은발 0.40 · 은제 장식 metalness 0.90 / roughness 0.22 · 부츠 0.36 + 미세 clearcoat) · 피부/은발 미세 SSS · 발밑 Contact AO 유지(0.66).
+- **석조 신전 (Pillar 2)** — `stone()`: 메시별 `aH`(세계 Y 정규화 · 지면 접지 여부 반영) 속성 베이킹 → World-space height gradient(하단 청회색 캐비티 → 중단 아이보리 → 상단 황금) + 월드 3D FBM 석재 노이즈 + 줄눈(0.62×1.35m 코스) + 하향면·포켓 캐비티 + 선별 clearcoat(대리석 0.16~1.0 마스킹 · roughness 0.42) + 상단 태양 림 + 태양측 하이라이트. 대상: `marble`(cc 1.0→마스킹) · `block` · `oldwall` · `mosswall` · `clayroof` · `planks` · 석상 4종(gothic / horse / bust / firepit — 대리석 톤 매칭).
+- **신전 박공 부조 프리즈 (Steering)** — `vendor/textures/temple_pediment_{albedo,normal,rough}.jpg`(2048×288, 로컬 절차 합성) 제작 → `makePediment` 전용 재질(MeshPhysical, normalScale 1.8) + 정규화 UV(u 0..1 · v 0..1). 태양 원반·날개·월계관·삼각 테두리 부조와 트리글리프/로제트 띠를 알베도·노멀·러프니스로 투영. 엔타블라처 중간 띠 전면/후면에는 같은 텍스처 하단 띠(offset 0.004 · repeat 0.085)를 프리즈 데칼로 부착.
+- **전경 마법 포털 (Steering)** — 로컬 제작 **전용 아치 텍스처** `vendor/textures/portal_stone_{albedo,normal,rough}.jpg`(1024² · 로컬 평면 x −1.12..1.12 · y 0..2.40 매핑 · 아치 환대 룬 11자 + 기둥 룬 + 트리글리프 기단) 제작 → `portalBody`에서 GLB 아틀라스 UV를 전용 평면 UV로 교체, 금박 룬 인레이 발광 + 금박 에지 림. 중앙은 `portalSwirl` — 보텍스 텍스처 `portal_vortex.jpg`(512²) 3중 역회전 레이어 + 절차 나선/링/코어 + 펄스의 **다층 회전 소용돌이 ShaderMaterial** (NormalBlending, 최대 알파 0.93 · 화이트아웃 없음).
+- **천체 마법진 데칼** — `vendor/textures/astrolabe_albedo.jpg`(512² · 로컬 절차 합성) → 광장 중앙 모자이크(r 2.66 · 완만 회전)와 신전 제단 앞 바닥(r 1.50)에 Additive 데칼(금빛).
+- **부유섬 암반** — `rock()`: 윗면(`normal.y > 0.65` 부근) 이끼/초원 블렌드 + 측면/하단 슬레이트 블루 `#334663` + 지층 사인 그라데이션 + 하부 뎁스 감산(최대 36%) + 하늘/태양 림. 대상: `rock_face_01/02/03/04(_lite)` · `mountainside` · `coastal_cliff_04` · `boulder_01` · `rock_moss_set_02` · `gigarock` 돔.
+- **금룡** — `dragon()`: metalness 0.88 · roughness 0.24~0.38 · 샴페인 골드 알베도(날개 은백 → 골드) · 복부 앰버 바운스 · 황금 외곽 림(0.42) · 호흡 발광 펄스(sin 1.35rad/s · 0.06).
+- **공기감/그레이딩 정렬** — 골든아워 태양 고도 **26°**(스카이 힌트 방위각 유지 · `#FFE5B4` · sunIntensity 4.0) · 헤미 `#98C7F5/#DFC49C` 0.58 · 안개 `#d3e1f0` 0.0025 · AgX look(contrast 1.13 · slope 1.05 · sat 1.28) · Complementary Split Toning(shadowCool 0.885/0.96/1.135 · highlightWarm 1.12/1.03/0.865) · Selective Bloom **threshold 1.35**·knee 0.42·bloom 0.18 · exposure 0.97.
+- **커스텀 텍스처 교체 가이드(Nano Banana 3 등 원화용)** — 같은 파일명으로 덮어쓰면 즉시 반영(코드 수정 불필요): ① `portal_stone_albedo.jpg` 1024² (정사영 아치 평면: 금박 룬 알베도, 회색=비금속·주황-금색=발광 검출) ② `portal_vortex.jpg` 512² (검정 배경 가산 보텍스) ③ `temple_pediment_albedo.jpg` 2048×288 (7.1:1 정면 부조, 좌우 대칭) ④ `astrolabe_albedo.jpg` 512² (검정 배경 금선 마법진). 노멀/러프니스는 동명 `_normal`/`_rough` 교체.
+- **검증(헤드리스 Chromium SwiftShader · 2027-01-02)** — 콘솔 에러 0 · 경고 0 · 비로컬 요청 0 · 콜라이더 582(동일) · 관통 0 · `sim` minDot 0.9664 / 0.8931 / 0.9996(기존과 동일) · 카메라 감사 128샘플 35차단 minClear 1.742(동일) · `edu.station` 정상 오픈(정의와 공정한 분배 · 3문항) · 포털 9기 · `graphics.core.js` 8/8 기능 유지 · 폴더 약 44.7MB.
+- 최종 산출물(비교샷): `tmp/flagship-02-a/compare-cover.png` · `compare-hero.png` · `compare-temple-dragon.png` · `compare-portal.png` · `compare-temple.png` · `compare-dragon.png` · `compare-templewide.png` · `compare-mobile.png` · `after-mobile.png`.
+
 ## 실행
 
 ```bash
@@ -152,6 +190,8 @@ python3 -m http.server 8080
 - `vendor/portal.system.js` — 마법 포털 공용 시스템(배치 · 콜라이더 · 근접 프롬프트 · 페이드 이동)
 - `vendor/scene/portal_magic.glb` · `vendor/scene/chest_treasure.glb` — Round 6 포털 · 보물상자
 - `vendor/w02.config.js` — 문구 · 팔레트(`editor.palette` 22종) · 카메라 · 조명/포스트 · 배치
+- `vendor/w02.passA.js` — Pass A 셰이딩 라이브러리(`PassAShade`) — Silver Mage 톤 매칭 · 석조/암반/금룡 입체 셰이딩 · 포털 룬 석조/소용돌이 셰이더 · `aH` 높이 베이킹
+- `vendor/textures/` — Pass A 로컬 제작 커스텀 텍스처 8장(729KB): `temple_pediment_{albedo,normal,rough}.jpg` · `portal_stone_{albedo,normal,rough}.jpg` · `portal_vortex.jpg` · `astrolabe_albedo.jpg`
 - `vendor/world.engine.js` — 렌더러 · 스카이/포스트 · 건축 · 충돌 · 카메라 · 꾸미기용 호스트 훅(`__world.host`)
 - `vendor/w02.editor.js` — 꾸미기 스튜디오(팔레트 · 썸네일 · 기즈모 · 히스토리 · 저장/내보내기) · 검증 API `__world.editor`
 
@@ -166,5 +206,6 @@ python3 -m http.server 8080
 | VFX 스프라이트 (glow · spark · flame_atlas · smoke_atlas) | Kenney Particle Pack | CC0 1.0 |
 | Round 6 마법 포털 (3색 발광 룬·스월, 18,818 tris) | Grab3D — Magic Portal (`grab3d.com/models/props/magic-portal/`) | CC0 1.0 |
 | Round 6 보물상자 (1k PBR, 0.96×0.62×0.52 m) | Poly Haven — Treasure Chest (Rico Cilliers) | CC0 1.0 |
+| Pass A 커스텀 텍스처 8장 (박공 부조 · 포털 아치 룬 · 보텍스 · 천체 마법진) | 로컬 절차 합성(기저 석조 = Poly Haven `old_stone_wall_02` CC0) | 프로젝트 내부 자산 |
 | 엔진 | three.js r159 (GLTFLoader) | MIT |
 | 폰트 | Pretendard · Cinzel | SIL OFL 1.1 |

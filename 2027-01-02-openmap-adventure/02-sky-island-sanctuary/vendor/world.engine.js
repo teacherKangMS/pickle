@@ -79,7 +79,8 @@
   var gfxPipeline = null, tightShadow = null;
   var gfxContacts = [], gfxHeroContact = null;
   var gfxRim = { hero: null, dragon: null };
-  var gfxExposure = 1.08;
+  var gfxExposure = 0.97;
+  var PA = window.PassAShade || null;   /* Pass A 셰이딩 라이브러리(vendor/w02.passA.js) */
   if (GFX) {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     /* 픽셀비 상한을 graphics.core 티어(dprMax)에도 맞춤 (모바일 balanced 1.5 · lite 1.0) */
@@ -160,11 +161,12 @@
   if (GFX) {
     gfxPipeline = GFX.createPipeline({
       tone: 'agx',                 // AgX + 쉐도우 쿨블루 × 하이라이트 웜골드 그레이딩
-      threshold: 1.15, knee: 0.45, // Selective HDR Bloom: HDR 하이라이트·발광만
+      threshold: 1.35, knee: 0.42, // Pass A: Selective HDR Bloom threshold ≥ 1.35 (화이트아웃 금지)
       sharpness: 0.35,             // RCAS 샤프닝 (0.32~0.38)
       vignetteStrength: 0.30,
-      look: { contrast: 1.12, slope: 1.06, saturation: 1.30 },
-      grading: { saturation: 1.10, split: 1.0, shadowCool: [0.88, 0.96, 1.14], highlightWarm: [1.13, 1.02, 0.83] }
+      look: { contrast: 1.13, slope: 1.05, saturation: 1.28 },
+      /* Complementary Split Toning — 밝은 곳 따뜻 / 그림자 청록-코발트 미세 보정 */
+      grading: { saturation: 1.10, split: 1.0, shadowCool: [0.885, 0.96, 1.135], highlightWarm: [1.12, 1.03, 0.865] }
     });
     sizePost();
   }
@@ -181,7 +183,7 @@
   function renderFrame() {
     if (gfxPipeline) {
       syncGfxFrame();
-      gfxPipeline.render({ exposure: gfxExposure, bloom: 0.20, threshold: 1.15, knee: 0.45, time: simTime || 0 });
+      gfxPipeline.render({ exposure: gfxExposure, bloom: 0.18, threshold: 1.35, knee: 0.42, time: simTime || 0 });
       return;
     }
     if (post) {
@@ -295,9 +297,14 @@
         initSkyDome(bgTex, bgInt, S.backgroundContrast === undefined ? 1.0 : S.backgroundContrast);
       } catch (e) { console.warn('[world] skydome failed', e); scene.background = bgTex; scene.backgroundIntensity = bgInt; }
       if (sunHint && sunHint.dir && sunHint.dir.y > 0.05) {
-        sunDirV = V3(sunHint.dir.x, Math.max(0.35, sunHint.dir.y), sunHint.dir.z).normalize();
+        /* Pass A: 골든아워 태양 고도 ~26° — 하늘 힌트의 방위각은 유지하고 고도만 낮춘다 */
+        var pEl = 26 * Math.PI / 180;
+        var phx = sunHint.dir.x, phz = sunHint.dir.z, phl = Math.sqrt(phx * phx + phz * phz) || 1;
+        sunDirV = V3((phx / phl) * Math.cos(pEl), Math.sin(pEl), (phz / phl) * Math.cos(pEl)).normalize();
         skyInfo.sun = sunHint;
+        skyInfo.goldenEl = 26;
       }
+      if (PA) PA.setSun(sunDirV);
       skyInfo.ready = true;
       return true;
     });
@@ -431,6 +438,17 @@
       obj.traverse(function (o) { if (o.isMesh) o.visible = def.only.indexOf(o.name) >= 0; });
     }
     prepScene(obj);
+    /* Pass A · Pillar 2: 부유섬 암반(이끼 윗면 블렌드·슬레이트 측면·지층) / 석상·석조 유물(대리석 톤 매칭) */
+    if (PA) {
+      var paUrl = def.url || '';
+      if (/mountainside|rock_face|coastal_cliff/.test(paUrl)) {
+        obj.traverse(function (o) { if (o.isMesh && o.material) { var pms = Array.isArray(o.material) ? o.material : [o.material]; pms.forEach(function (m) { PA.rock(m); }); } });
+      } else {
+        var paStKey = null;
+        for (var paSk in PA.STATUE_CFG) if (paUrl.indexOf(paSk) >= 0) { paStKey = paSk; break; }
+        if (paStKey) obj.traverse(function (o) { if (o.isMesh && o.material) { var pms = Array.isArray(o.material) ? o.material : [o.material]; pms.forEach(function (m) { PA.statue(m, PA.STATUE_CFG[paStKey]); }); } });
+      }
+    }
     /* Round 6: 섬 하부 암반(mountainside · rock_face)은 단면(오픈 껍질)이라 안쪽이 비쳐 보이므로 양면 렌더 */
     if (/mountainside|rock_face_0[12]/.test(def.url || '')) {
       obj.traverse(function (o) {
@@ -517,6 +535,16 @@
      ===================================================================== */
   var texLoader = new THREE.TextureLoader();
   var M = {};      // material registry
+  /* Pass A: 로컬 제작 커스텀 텍스처 (vendor/textures · 외부 URL 0) — 박공 부조 · 포털 룬 석조 · 보텍스 · 천체 마법진 */
+  var PA_TEX = { pediment: {}, portalStone: {}, vortex: null, astrolabe: null };
+  function paLoadTex(url, srgb) {
+    return new Promise(function (res) {
+      texLoader.load(url, function (t) {
+        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        tuneTex(t); res(t);
+      }, undefined, function () { res(null); });
+    });
+  }
   var texReady = (function () {
     var jobs = [];
     Object.keys(C.mats).forEach(function (key) {
@@ -533,6 +561,17 @@
         }));
       });
     });
+    if (PA) {
+      var PTT = 'vendor/textures/';
+      jobs.push(paLoadTex(PTT + 'temple_pediment_albedo.jpg', true).then(function (t) { PA_TEX.pediment.diff = t; }));
+      jobs.push(paLoadTex(PTT + 'temple_pediment_normal.jpg', false).then(function (t) { PA_TEX.pediment.nor = t; }));
+      jobs.push(paLoadTex(PTT + 'temple_pediment_rough.jpg', false).then(function (t) { PA_TEX.pediment.arm = t; }));
+      jobs.push(paLoadTex(PTT + 'portal_stone_albedo.jpg', true).then(function (t) { if (t) t.wrapS = t.wrapT = THREE.RepeatWrapping; PA_TEX.portalStone.diff = t; }));
+      jobs.push(paLoadTex(PTT + 'portal_stone_normal.jpg', false).then(function (t) { if (t) t.wrapS = t.wrapT = THREE.RepeatWrapping; PA_TEX.portalStone.nor = t; }));
+      jobs.push(paLoadTex(PTT + 'portal_stone_rough.jpg', false).then(function (t) { if (t) t.wrapS = t.wrapT = THREE.RepeatWrapping; PA_TEX.portalStone.arm = t; }));
+      jobs.push(paLoadTex(PTT + 'portal_vortex.jpg', true).then(function (t) { if (t) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; } PA_TEX.vortex = t; }));
+      jobs.push(paLoadTex(PTT + 'astrolabe_albedo.jpg', true).then(function (t) { PA_TEX.astrolabe = t; }));
+    }
     return Promise.all(jobs).then(function () {
       Object.keys(C.mats).forEach(function (key) {
         var d = C.mats[key], e = M[key];
@@ -548,8 +587,29 @@
         mat.name = 'pbr:' + key;
         /* Round 6: 바닥 원판(floor·mosaic·grass)과 테두리 스커트(rimrock)는 아래에서 올려다보는 각도에서도 뚫리지 않게 양면 */
         if (key === 'rimrock' || key === 'floor' || key === 'grass' || key === 'mosaic') mat.side = THREE.DoubleSide;
+        /* Pass A · Pillar 2: 석조 다층 입체 셰이딩(높이 그라데이션·노이즈/줄눈·캐비티·선별 clearcoat·태양 림) */
+        if (PA) {
+          if (PA.STONE_CFG[key]) mat = PA.stone(mat, PA.STONE_CFG[key]) || mat;
+          else if (key === 'gigarock') mat = PA.rock(mat) || mat;
+        }
         M[key].material = mat;
       });
+      /* Pass A: 신전 박공 부조 프리즈 전용 재질 (커스텀 알베도/노멀/러프니스 + 석조 셰이딩) */
+      if (PA && PA_TEX.pediment.diff) {
+        var pdm = new THREE.MeshPhysicalMaterial({
+          map: PA_TEX.pediment.diff, normalMap: PA_TEX.pediment.nor, roughnessMap: PA_TEX.pediment.arm,
+          roughness: 1.0, metalness: 0.0, color: 0xddd3be, envMapIntensity: 0.78,
+          clearcoat: 1.0, clearcoatRoughness: 0.42
+        });
+        pdm.normalScale.set(1.8, 1.8);
+        pdm.name = 'pbr:pediment';
+        M.pediment = { material: PA.stone(pdm, {
+          key: 'pediment', clearcoat: 1.0, clearcoatRough: 0.40,
+          bottomAmt: 0.0, bottomEnd: 0.2, topAmt: 0.30, topTint: [1.12, 1.04, 0.86],
+          noiseAmt: 0.035, noiseScale: 0.9, jointAmt: 0, cavityAmt: 0.22,
+          rimAmt: 0.15, rimPow: 3.0, bounceAmt: 0.05, roughVar: 0.03, fallbackY: [4.86, 6.28]
+        }) };
+      }
       return true;
     });
   })();
@@ -689,9 +749,16 @@
     var g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false });
     var t = tileOf(mmKey);
     var uv = g.attributes.uv;
-    for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / t, uv.getY(i) / t);
+    var useRelief = !!(mmKey === 'marble' && M.pediment && M.pediment.material);
+    if (useRelief) {
+      /* Pass A: 커스텀 박공 부조 프리즈 텍스처를 위한 정규화 UV (u -halfW..halfW → 0..1, v 0..height → 0..1) */
+      var pos = g.attributes.position;
+      for (var i = 0; i < uv.count; i++) uv.setXY(i, clamp((pos.getX(i) + halfW) / (2 * halfW), 0, 1), clamp(pos.getY(i) / height, 0, 1));
+    } else {
+      for (var j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) / t, uv.getY(j) / t);
+    }
     g.computeVertexNormals();
-    var m = new THREE.Mesh(g, matOf(mmKey));
+    var m = new THREE.Mesh(g, useRelief ? M.pediment.material : matOf(mmKey));
     m.castShadow = true; m.receiveShadow = true;
     return m;
   }
@@ -995,7 +1062,12 @@
           o.frustumCulled = false;
           if (o.material) {
             var ms = Array.isArray(o.material) ? o.material : [o.material];
-            ms.forEach(function (m) { m.envMapIntensity = 1.05; if (m.map) tuneTex(m.map); });
+            ms.forEach(function (m, mi) {
+              m.envMapIntensity = 1.05; if (m.map) tuneTex(m.map);
+              /* Pass A · Pillar 1: Silver Mage 하늘섬 톤 매칭 + 이중 림 + 높이/캐비티 + 재질 분리 + 미세 SSS */
+              if (PA && /tripo/i.test(String(m.name || ''))) { var pm = PA.hero(m); if (pm) ms[mi] = pm; }
+            });
+            o.material = Array.isArray(o.material) ? ms : ms[0];
             if (renderer.shadowMap && renderer.shadowMap.enabled) o.castShadow = true;
           }
         }
@@ -1036,6 +1108,14 @@
     getHero: function () { return { x: hero.pos.x, z: hero.pos.z, y: hero.pos.y }; },
     getGlowTex: function () { return vfxTex.glow; },
     maxAniso: MAX_ANISO,
+    /* Pass A (Steering): 포털 석재 아치 → 실사 석조 PBR + 금박 룬/금박 에지 림, 중앙 → 다층 회전 소용돌이 셰이더 */
+    tuneMat: function (mm, nm, def, mesh) {
+      if (!PA) return null;
+      if (/body/i.test(nm)) return PA.portalBody(mm, { def: def, mesh: mesh, stone: PA_TEX.portalStone, repeat: [1.0, 1.0], uvScale: 0.45, tint: 0xffffff });
+      if (/portal_pink/i.test(nm)) return PA.portalSwirl(mm, { def: def, kind: 'front', vortex: PA_TEX.vortex });
+      if (/portal_lilac/i.test(nm)) return PA.portalSwirl(mm, { def: def, kind: 'back', vortex: PA_TEX.vortex });
+      return null;
+    },
     addCollider: function (x0, y0, z0, x1, y1, z1, label) {
       registerCollider((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, y1, label, y0, true);
     },
@@ -1105,7 +1185,7 @@
       });
     })).then(function () { return true; });
   })();
-  portalReady = portalSystem ? vfxReady.then(function () { return portalSystem.init(); }) : Promise.resolve(false);
+  portalReady = portalSystem ? Promise.all([vfxReady, texReady]).then(function () { return portalSystem.init(); }) : Promise.resolve(false);
 
   function createDriftField(cfg) {
     var count = cfg.count || 150;
@@ -1674,6 +1754,27 @@
       facts.appendChild(row);
     });
     qs('.dr-index', ui.drawer).textContent = fmt(TX.drawerIndex, { i: idx + 1, n: C.artifacts.length });
+    /* 학습 스테이션(edu.station.js v1.0) 연동 — 이 성물이 속한 구역의 학습 단원을 여는 금빛 버튼 */
+    var eduBtn = qs('#drawerEdu', ui.drawer);
+    if (eduBtn) {
+      var ezid = a.eduZone || null, ezName = '', ezDone = false;
+      if (ezid && window.EduStation) {
+        try {
+          var eu = window.EduStation.getUnits();
+          if (eu && eu.zones) for (var ek = 0; ek < eu.zones.length; ek++) if (String(eu.zones[ek].id) === String(ezid)) { ezName = eu.zones[ek].name; break; }
+          var est = window.EduStation.getState(); ezDone = !!(est && est.completed && est.completed[ezid]);
+        } catch (e) {}
+        eduBtn.hidden = false;
+        eduBtn.className = 'drawer-edu' + (ezDone ? ' is-done' : '');
+        eduBtn.setAttribute('data-edu-zone', ezid);
+        eduBtn.setAttribute('aria-label', '[학습 스테이션] ' + (ezName || ezid) + ' 단원 열기');
+        eduBtn.innerHTML = '<span class="de-ico" aria-hidden="true">' + (ezDone ? '✓' : '📚') + '</span>' +
+          '<span class="de-tx"><b>' + (ezDone ? '[학습 완료 · 다시 보기]' : '[학습 스테이션]') + '</b><em>' + (ezName || ezid) + ' · ' + ezid + ' 구역</em></span>' +
+          '<span class="de-arrow" aria-hidden="true">→</span>';
+      } else {
+        eduBtn.hidden = true; eduBtn.className = 'drawer-edu'; eduBtn.removeAttribute('data-edu-zone'); eduBtn.innerHTML = '';
+      }
+    }
     qs('.dr-prev', ui.drawer).textContent = TX.drawerPrev;
     qs('.dr-next', ui.drawer).textContent = TX.drawerNext;
     qs('.dr-close', ui.drawer).textContent = TX.drawerClose;
@@ -1721,6 +1822,7 @@
 
   function update(dt) {
     simTime += dt;
+    if (PA) PA.tick(simTime);
     if (editorOn()) {
       hero.target = null;
       updateHero(dt, IDLE_KIN);
@@ -1745,6 +1847,7 @@
       var s = flameGlows[k];
       s.material.opacity = 0.38 + 0.12 * Math.sin(simTime * 9.0 + k * 1.7) + 0.06 * Math.sin(simTime * 23.0 + k);
     }
+    for (var pa_i = 0; pa_i < paSpinners.length; pa_i++) paSpinners[pa_i].rotation.y += dt * 0.035;
     for (var a = 0; a < C.artifacts.length; a++) {
       var art = C.artifacts[a], ref = artifactRefs[art.id];
       if (!ref || !ref.beacon) continue;
@@ -1929,7 +2032,7 @@
       var obj = gl.scene.clone(true);
       obj.position.set(px, py, pz); obj.rotation.order = 'YXZ'; obj.rotation.y = ry;
       obj.scale.set(sH, sy, sH);
-      obj.traverse(function (o) { if (o.isMesh) { o.castShadow = !!shadow; o.receiveShadow = false; if (o.material) { var ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(function (mm) { if (mm.map) tuneTex(mm.map); mm.envMapIntensity = 0.5; mm.side = THREE.DoubleSide; }); } } });
+      obj.traverse(function (o) { if (o.isMesh) { o.castShadow = !!shadow; o.receiveShadow = false; if (o.material) { var ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(function (mm) { if (mm.map) tuneTex(mm.map); mm.envMapIntensity = 0.5; mm.side = THREE.DoubleSide; if (PA) PA.rock(mm); }); } } });
       scene.add(obj);
     }).catch(function () {}));
   }
@@ -2087,6 +2190,7 @@
             ['map', 'normalMap', 'roughnessMap', 'metalnessMap'].forEach(function (k) { if (m[k]) tuneTex(m[k]); });
             if (m.envMapIntensity === undefined || m.envMapIntensity === 1) m.envMapIntensity = 0.85;
             if (/cliff|rock/i.test(url)) m.side = THREE.DoubleSide;
+            if (PA && /cliff|rock|boulder/i.test(url)) PA.rock(m);
             subs.push({ geo: o.geometry, mat: m, local: o.matrixWorld.clone() });
           }
         });
@@ -2250,7 +2354,7 @@
       var obj = gl.scene.clone(true);
       obj.position.set(D.x, D.y, D.z);
       obj.rotation.order = 'YXZ'; obj.rotation.y = D.rotY; obj.scale.setScalar(D.scale);
-      obj.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) { var ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(function (m) { ['map', 'normalMap', 'roughnessMap', 'metalnessMap'].forEach(function (k) { if (m[k]) tuneTex(m[k]); }); m.envMapIntensity = 1.0; }); } } });
+      obj.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) { var ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(function (m) { ['map', 'normalMap', 'roughnessMap', 'metalnessMap'].forEach(function (k) { if (m[k]) tuneTex(m[k]); }); m.envMapIntensity = 1.0; /* Pass A · Pillar 2: 브러시드 골드 PBR */ if (PA) PA.dragon(m); }); } } });
       scene.add(obj);
       gigaDragon = obj;
       if (GFX) gfxRim.dragon = GFX.applyRimLight(obj, 0xffd27a, 0.30, { power: 3.0 });   // 금룡 수호자 Rim Light 0.30
@@ -2331,7 +2435,54 @@
     if (contactShadow) contactShadow.visible = false;
   }
 
+  function islandBaseAt(x, z) {
+    if (GIGA) {
+      for (var i = 0; i < gigaIslands.length; i++) {
+        var s = gigaIslands[i], dx = x - s.cx, dz = z - s.cz, rr = s.r + 4;
+        if (dx * dx + dz * dz <= rr * rr) return s.y;
+      }
+    }
+    return 0;
+  }
+
+  /* Pass A: 엔타블라처 프리즈 띠(박공 부조 텍스처 하단 띠 재활용) + 제단/광장 천체 마법진 데칼 */
+  var paSpinners = [];
+  function buildPassADecals() {
+    if (!PA) return;
+    if (PA_TEX.pediment.diff) {
+      var fgeo = new THREE.PlaneGeometry(10.28, 0.235);
+      var mk = function (ttex) {
+        if (!ttex) return null;
+        var c = ttex.clone(); c.needsUpdate = true;
+        c.wrapS = THREE.RepeatWrapping; c.wrapT = THREE.ClampToEdgeWrapping;
+        c.repeat.set(1, 0.085); c.offset.set(0, 0.004);
+        return c;
+      };
+      var fm = new THREE.MeshPhysicalMaterial({
+        map: mk(PA_TEX.pediment.diff), normalMap: mk(PA_TEX.pediment.nor), roughnessMap: mk(PA_TEX.pediment.arm),
+        roughness: 1.0, metalness: 0.0, color: 0xd9cfba, envMapIntensity: 0.75, clearcoat: 1.0, clearcoatRoughness: 0.42
+      });
+      fm.normalScale.set(1.5, 1.5);
+      PA.stone(fm, { key: 'frieze', clearcoat: 1.0, clearcoatRough: 0.42, bottomAmt: 0, topAmt: 0.22, topTint: [1.12, 1.04, 0.86], noiseAmt: 0.04, noiseScale: 1.1, jointAmt: 0, cavityAmt: 0.25, rimAmt: 0.10, rimPow: 3.0, bounceAmt: 0.045, roughVar: 0.03, fallbackY: [4.4, 4.7] });
+      var ffront = new THREE.Mesh(fgeo, fm); ffront.position.set(0, 4.56, -4.552); ffront.receiveShadow = true; scene.add(ffront);
+      var fback = new THREE.Mesh(fgeo, fm); fback.position.set(0, 4.56, -5.448); fback.rotation.y = Math.PI; fback.receiveShadow = true; scene.add(fback);
+    }
+    if (PA_TEX.astrolabe) {
+      var amat = new THREE.MeshBasicMaterial({ map: PA_TEX.astrolabe, color: 0xd9b268, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      var addDecal = function (r, x, y, z, spin) {
+        var g = new THREE.CircleGeometry(r, 96); g.rotateX(-Math.PI / 2);
+        var m = new THREE.Mesh(g, amat); m.position.set(x, y, z); m.renderOrder = 2; scene.add(m);
+        if (spin) paSpinners.push(m);
+        return m;
+      };
+      addDecal(2.66, 0, 0.026, 0, 0.035);        // 성역 광장 중앙 모자이크 위 천체 마법진
+      addDecal(1.50, 0, 0.548, -6.72, 0);        // 신전 제단 앞 바닥 마법진
+    }
+  }
+
   var boot = Promise.all([skyReady, archReady, propsReady, artifactsReady, heroReady, vfxReady, portalReady, gigaReady]).then(function () {
+    buildPassADecals();
+    if (PA) { scene.updateMatrixWorld(true); PA.bakeHeights(scene, islandBaseAt); PA.setSun(sunDirV); PA.tick(simTime); }
     if (GFX) { GFX.applyMaxAnisotropy(scene, renderer); buildGfxStage(); }
     initVfx();
     for (var ak in artifactRefs) { if (artifactRefs[ak].beacon && vfxTex.glow) { artifactRefs[ak].beacon.material.map = vfxTex.glow; artifactRefs[ak].beacon.material.needsUpdate = true; } }
@@ -2519,6 +2670,11 @@
       return { x: Math.round((v.x * 0.5 + 0.5) * r.width + r.left), y: Math.round((-v.y * 0.5 + 0.5) * r.height + r.top), behind: v.z > 1 };
     },
     ctxLost: function () { return ctxLost; },
+    passA: PA ? {
+      info: function () { return PA.info(); },
+      setTime: function (t) { simTime = t; PA.tick(t); renderFrame(); return simTime; },
+      sun: function () { return { dir: sunDirV.toArray().map(function (v) { return +v.toFixed(3); }), el: +(Math.asin(sunDirV.y) * 180 / Math.PI).toFixed(1) }; }
+    } : null,
     info: function () { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }; },
     sceneStats: function () {
       var meshes = 0, tris = 0;
