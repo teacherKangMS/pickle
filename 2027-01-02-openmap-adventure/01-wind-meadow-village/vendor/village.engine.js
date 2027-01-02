@@ -56,8 +56,10 @@
     var _dbg = _gl.getExtension('WEBGL_debug_renderer_info');
     if (_dbg) { var _rn = String(_gl.getParameter(_dbg.UNMASKED_RENDERER_WEBGL) || ''); IS_SOFTWARE = /swiftshader|llvmpipe|software/i.test(_rn); }
   } catch (e) {}
+  /* GIGA: 모바일·소프트웨어 렌더러 = LITE (그림자 해상도·DPR·구역 컬링 자동 절감) */
+  var LITE = IS_SOFTWARE || (window.innerWidth < 760 && window.innerHeight > window.innerWidth);
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, C.dprMax || 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (LITE ? Math.min(1, C.dprMax || 1.75) : (C.dprMax || 1.75))));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = C.exposure || 1.0;
@@ -171,6 +173,7 @@
   /* =====================================================================
      SKY — HDRI → PMREMGenerator IBL (no rotation: sun measured)
      ===================================================================== */
+  var lastHdrTex = null;
   var skyReady = new Promise(function (res) {
     if (!T.RGBELoader) { res(false); return; }
     var ld = new T.RGBELoader();
@@ -178,8 +181,11 @@
       try {
         tex.mapping = T.EquirectangularReflectionMapping;
         tex.minFilter = T.LinearFilter; tex.magFilter = T.LinearFilter;
-        scene.background = tex;
-        scene.backgroundIntensity = C.sky.backgroundIntensity === undefined ? 1 : C.sky.backgroundIntensity;
+        lastHdrTex = tex;
+        if (!C.sky.bgUrl) {
+          scene.background = tex;
+          scene.backgroundIntensity = C.sky.backgroundIntensity === undefined ? 1 : C.sky.backgroundIntensity;
+        }
         try {
           var pm = new T.PMREMGenerator(renderer);
           pm.compileEquirectangularShader();
@@ -192,6 +198,27 @@
       } catch (e) { console.warn('[meadow] sky setup failed', e); }
       res(true);
     }, undefined, function () { console.warn('[meadow] sky load failed'); res(false); });
+  });
+
+  /* GIGA: 4K 선명 스카이박스 → scene.background 전용 (IBL/PMREM 은 기존 HDR 유지) */
+  var skyBgReady = new Promise(function (res) {
+    if (!C.sky.bgUrl || !T.TextureLoader) { res(false); return; }
+    new T.TextureLoader().load(C.sky.bgUrl, function (tex) {
+      try {
+        tex.mapping = T.EquirectangularReflectionMapping;
+        tex.colorSpace = T.SRGBColorSpace;
+        tex.minFilter = T.LinearFilter; tex.magFilter = T.LinearFilter; tex.generateMipmaps = false;
+        tex.needsUpdate = true;
+        scene.background = tex;
+        scene.backgroundIntensity = C.sky.bgIntensity === undefined ? 1 : C.sky.bgIntensity;
+        W.info.skyBg = { ok: true, w: tex.image && tex.image.width, h: tex.image && tex.image.height };
+      } catch (e) { console.warn('[meadow] sky bg failed', e); }
+      res(true);
+    }, undefined, function () {
+      console.warn('[meadow] sky bg failed to load — HDR background fallback');
+      if (lastHdrTex) { scene.background = lastHdrTex; scene.backgroundIntensity = C.sky.backgroundIntensity === undefined ? 1 : C.sky.backgroundIntensity; }
+      res(false);
+    });
   });
 
   /* =====================================================================
@@ -257,10 +284,11 @@
         var hx = C.terrainH(x + 1.2, z) - C.terrainH(x - 1.2, z);
         var hz = C.terrainH(x, z + 1.2) - C.terrainH(x, z - 1.2);
         var slope = Math.min(1, Math.hypot(hx, hz) / 3.0);
-        var k = 0.80 + 0.18 * n1 + 0.08 * n2 - 0.12 * slope;
-        col[i * 3] = k * (0.985 + 0.05 * n1);
+        var n0 = vnoise(x * 0.018 + 3.7, z * 0.016 + 8.2);
+        var k = (0.80 + 0.18 * n1 + 0.08 * n2 - 0.12 * slope) * (0.84 + 0.30 * n0);
+        col[i * 3] = k * (0.965 + 0.05 * n1 + 0.07 * n0);
         col[i * 3 + 1] = k * 1.0;
-        col[i * 3 + 2] = k * (0.90 + 0.03 * n2);
+        col[i * 3 + 2] = k * (0.88 + 0.03 * n2 - 0.03 * n0);
       }
       geo.setAttribute('color', new T.BufferAttribute(col, 3));
       geo.computeVertexNormals();
@@ -487,7 +515,20 @@
         im.name = 'inst|' + (g.pick || g.url) + '|' + scatterPlaced;
         scatterRoot.add(im); scatterPlaced++;
         scatterStats.tris += tm * live.length;
+        tagZone(im, g.zone);
+        if (g.liteSkip) im.userData.liteSkip = true;
+        if (g.zone && im.computeBoundingSphere) { try { im.computeBoundingSphere(); im.frustumCulled = true; } catch (e) {} }
       });
+      /* GIGA: 인스턴스별 충돌체 (trunk/rock 등) — g.colInst { cyl, f, h } */
+      if (g.colInst) {
+        var cs = g.colInst, maxXZ = Math.max(size.x, size.z);
+        for (var ci = 0; ci < live.length; ci++) {
+          var cit = live[ci], cs2 = cit.s === undefined ? 1 : cit.s;
+          var cgy = C.terrainH(cit.x || 0, cit.z || 0) + (cit.y || 0);
+          if (cs.cyl) pushCyl(cit.x || 0, cit.z || 0, cgy, cgy + size.y * cs.h * cs2, Math.max(0.16, maxXZ * cs.f * cs2), 'giga-inst');
+          else pushBox(new T.Box3(V3((cit.x || 0) - size.x * cs.fx * cs2, cgy, (cit.z || 0) - size.z * cs.fz * cs2), V3((cit.x || 0) + size.x * cs.fx * cs2, cgy + size.y * cs.h * cs2, (cit.z || 0) + size.z * cs.fz * cs2)), 'prop', 'giga-inst');
+        }
+      }
       return;
     }
 
@@ -508,6 +549,8 @@
       wrap.updateMatrixWorld(true);
       scatterRoot.add(wrap);
       scatterPlaced++;
+      tagZone(wrap, g.zone);
+      if (g.liteSkip) wrap.userData.liteSkip = true;
       if (!it.noCol && !g.noCol) {
         if (g.trunk !== undefined) {
           var hy = Math.min(size.y * s, 2.4);
@@ -528,6 +571,14 @@
     });
   }
 
+  /* GIGA: 구역별 노드 묶음 (모바일 자동 컬링 · 감사 통계용) */
+  var zoneNodes = {};
+  function tagZone(obj, zone) {
+    if (!zone) return;
+    obj.userData.zone = zone;
+    (zoneNodes[zone] = zoneNodes[zone] || []).push(obj);
+  }
+
   var gltfSources = {};   /* Round 5: clean source scenes kept for the decorate palette */
   var scatterReady = (function () {
     var list = C.scatter || [];
@@ -539,13 +590,59 @@
   })();
 
   /* =====================================================================
+     GIGA 확장 — 절차적 구조물(giga.build.js) · 구역 자동 컬링 · 프레임 틱
+     ===================================================================== */
+  var gigaTick = null;
+  var gigaReady = Promise.resolve(true);
+  if (window.GIGA && window.GIGA.build) {
+    try {
+      gigaReady = window.GIGA.build({
+        scene: scene, terrainH: C.terrainH, maxAniso: MAX_ANISO,
+        colBox: function (minX, minZ, maxX, maxZ, y0, y1, label) { pushBox(new T.Box3(V3(minX, y0, minZ), V3(maxX, y1, maxZ)), 'prop', label || 'giga'); },
+        colCyl: function (cx, cz, r, y0, y1, label) { pushCyl(cx, cz, y0, y1, r, label || 'giga'); },
+        onTick: function (fn) { gigaTick = fn; }
+      });
+    } catch (e) { console.warn('[meadow] giga build failed', e); }
+  }
+  var FORCE_FULL = QS.get('full') === '1';
+  var zoneDefs = null, zoneVis = {}, cullTick = 0;
+  function initZoneDefs() {
+    zoneDefs = {};
+    var D = C.gigaDistricts || [];
+    for (var i = 0; i < D.length; i++) zoneDefs[D[i].id] = { cx: D[i].cx, cz: D[i].cz, r: D[i].r };
+    zoneDefs.M = { cx: 0, cz: 0, r: 132 };
+  }
+  var zoneMode = -1;
+  function updateZoneCulling(force) {
+    if (!zoneDefs || !C.gigaDistricts || FORCE_FULL) return;
+    var camX = camera.position.x, camZ = camera.position.z;
+    var ov = C.camera.overview || {};
+    var zoomedOut = orbit.dist > (ov.from === undefined ? 30 : ov.from) + 4;
+    /* 0 = 전체 표시 / 1 = 모바일·저사양: 카메라 주변 구역만 / 2 = 모바일·저사양 조감: 소품 레이어 숨김 */
+    var mode = LITE ? (zoomedOut ? 2 : 1) : 0;
+    for (var id in zoneNodes) {
+      var z = zoneDefs[id]; if (!z) continue;
+      var d = Math.hypot(camX - z.cx, camZ - z.cz);
+      var arr = zoneNodes[id];
+      for (var i = 0; i < arr.length; i++) {
+        var o = arr[i], vis = true;
+        if (mode === 1) vis = d < z.r + 48;
+        else if (mode === 2) vis = !o.userData.liteSkip;
+        if (o.visible !== vis) o.visible = vis;
+      }
+    }
+    zoneMode = mode;
+  }
+
+  /* =====================================================================
      LIGHTS — sun aligned to HDRI sun + hemi + bounce + point lights
      ===================================================================== */
   var sunDir = V3(C.sky.sunDir[0], C.sky.sunDir[1], C.sky.sunDir[2]).normalize();
   var hemi = new T.HemisphereLight(C.hemi.sky, C.hemi.ground, C.hemi.intensity); scene.add(hemi);
   var sunLight = new T.DirectionalLight(C.sun.color, C.sun.intensity); scene.add(sunLight); scene.add(sunLight.target);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(C.sun.shadowSize || 2048, C.sun.shadowSize || 2048);
+  var SHADOW_SIZE = LITE ? Math.min(1024, C.sun.shadowSize || 2048) : (C.sun.shadowSize || 2048);
+  sunLight.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
   var SR = C.sun.shadowRange || 32;
   sunLight.shadow.camera.near = 4; sunLight.shadow.camera.far = 120;
   sunLight.shadow.camera.left = -SR; sunLight.shadow.camera.right = SR; sunLight.shadow.camera.top = SR; sunLight.shadow.camera.bottom = -SR;
@@ -2235,13 +2332,13 @@
   /* =====================================================================
      UI — pins, minimap, intro/loader
      ===================================================================== */
-  var mm = { base: null, size: 320, span: 59 };
+  var mm = { base: null, size: 320, span: (C.mapSpan || 59), baseSize: (C.mapBaseSize || 320) };
   var _pv = new T.Vector3(), _camDir = new T.Vector3();
 
   function buildMinimapBase() {
-    var c = doc.createElement('canvas'); c.width = mm.size; c.height = mm.size;
+    var c = doc.createElement('canvas'); c.width = mm.baseSize; c.height = mm.baseSize;
     var g = c.getContext('2d');
-    var S = mm.size, span = mm.span;
+    var S = mm.baseSize, span = mm.span;
     var img = g.createImageData(S, S);
     for (var py = 0; py < S; py++) {
       for (var px = 0; px < S; px++) {
@@ -2452,6 +2549,8 @@
     updatePins();
     if (portalSystem) portalSystem.update(dt, time);
     updateDeers(dt);
+    if (gigaTick) gigaTick(dt, time);
+    updateZoneCulling(false);
   }
 
   /* =====================================================================
@@ -2477,13 +2576,16 @@
     buildGlows(); buildRecords(); buildVfx();
     initEditor();
     buildMinimapBase();
+    initZoneDefs();
 
     updateCamera(0.016, true);
     tick(0.016);
+    updateZoneCulling(true);
     renderFrame();
 
     W.ready = true; W.frames = 0;
     W.info.world = { colliders: colliders.length, scatter: scatterPlaced, glows: glows.length, pointLights: pointLights.length, tris: Math.round(scatterStats.tris), palette: ED.defList.length };
+    W.info.lite = LITE; W.info.software = IS_SOFTWARE; W.info.bounds = C.bounds.radius;
     W.mode = 'intro';
     doc.body.dataset.mode = 'intro';
     if (ui.loader) ui.loader.classList.add('is-hidden');
@@ -2508,7 +2610,7 @@
   }
 
   bindUi();
-  Promise.all([skyReady, groundReady, scatterReady, vfxReady, heroReady, deerReady, portalReady]).then(function () {
+  Promise.all([skyReady, skyBgReady, groundReady, scatterReady, vfxReady, heroReady, deerReady, portalReady, gigaReady]).then(function () {
     afterReady();
   }).catch(function (e) {
     console.error('[meadow] boot failed', e);
@@ -2517,7 +2619,7 @@
   });
 
   window.addEventListener('resize', function () {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, C.dprMax || 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (LITE ? Math.min(1, C.dprMax || 1.75) : (C.dprMax || 1.75))));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight; applyFov();
     sizePost();

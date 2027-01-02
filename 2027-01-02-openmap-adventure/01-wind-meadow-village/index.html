@@ -10,11 +10,12 @@
   ─────────────────────────────────────────────────────────────
   1) 문구 수정 : vendor/village.config.js 의 V.copy · V.records [대괄호] 안 내용만 바꾸면 됩니다.
   2) 색·분위기 : 이 파일 <style> 의 :root 변수 · village.config.js 의 V.post / V.sky / V.sun
-  3) 조작     : WASD/방향키 · Shift 달리기 · 바닥 클릭 이동 · 드래그 궤도 카메라 · 휠/핀치 거리(최대 85 m, 26 m 초과 시 맵 전체 조감)
+  3) 조작     : WASD/방향키 · Shift 달리기 · 바닥 클릭 이동 · 드래그 궤도 카메라 · 휠/핀치 거리(최대 270 m, 30 m 초과 시 260 m 맵 전체 조감)
                 · 관문/망루/화덕/노점/석상/쉼터/전망대 클릭(Raycaster) 또는 1~7 키 → 슬라이드 드로어
   4) Round 5  : [꾸미기] 스튜디오 에디터 (팔레트 20종 · 배치/이동/회전/스케일 · Undo/Redo · layout.json · 콜라이더 자동 갱신)
   5) Round 4  : 북쪽 석조 요새형 쉼터 2배 스케일업 · 관문 틈 밀봉 · 밝고 산뜻한 톤 보정
-  6) 출처·라이선스 : README.md · vendor/vfx/CREDITS.txt 참고 (화면에는 표기하지 않습니다)
+  6) GIGA 확장 : 반경 130 m(지름 260 m) · 8구역(vendor/giga.world.js · giga.build.js) · 4K 스카이박스 · InstancedMesh 외곽 배치
+  7) 출처·라이선스 : README.md · vendor/vfx/CREDITS.txt 참고 (화면에는 표기하지 않습니다)
 -->
 <style>
 @font-face{font-family:'Pretendard';font-weight:300;font-display:swap;src:url('vendor/fonts/Pretendard-Light.woff') format('woff')}
@@ -457,6 +458,8 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
 <script src="vendor/gltf-loader.js"></script>
 <script src="vendor/rgbe-loader.js"></script>
 <script src="vendor/village.config.js"></script>
+<script src="vendor/giga.world.js"></script>
+<script src="vendor/giga.build.js"></script>
 <script src="vendor/portal.system.js"></script>
 <script src="vendor/village.engine.js"></script>
 </body>
