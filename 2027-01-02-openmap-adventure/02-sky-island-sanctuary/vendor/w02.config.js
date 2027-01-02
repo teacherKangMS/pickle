@@ -60,6 +60,8 @@ window.WORLD_CONFIG = {
   arch: [
     /* ===== 성역 광장 바닥 ===== */
     { t: 'disc', mat: 'floor', r: 11.2, x: 0, z: 0, y: 0.0 },
+    /* Round 6: 섬 하부 밀봉 캡 — 바닥 원판 아래(y -0.045)를 암반 색 석조로 덮어 아래에서 올려다봐도 틈·타일 천장 없음 */
+    { t: 'disc', mat: 'rimrock', r: 11.96, x: 0, z: 0, y: -0.045 },
     { t: 'ring', mat: 'block', r0: 11.2, r1: 12.0, y: 0.03 },
     { t: 'skirt', mat: 'rimrock', x: 0, z: 0, r: 12.0, y0: -0.70, y1: 0.03 },
     { t: 'disc', mat: 'mosaic', r: 2.75, x: 0, z: 0, y: 0.014 },
@@ -118,6 +120,7 @@ window.WORLD_CONFIG = {
 
     /* ===== 공중 정원 (서쪽 이슬) ===== */
     { t: 'disc', mat: 'grass', r: 4.35, x: -19.6, z: 0, y: -0.03 },
+    { t: 'disc', mat: 'rimrock', r: 4.34, x: -19.6, z: 0, y: -0.05 },
     { t: 'skirt', mat: 'rimrock', x: -19.6, z: 0, r: 4.35, y0: -0.55, y1: -0.03 },
     { t: 'disc', mat: 'cobble', r: 2.3, x: -18.35, z: 0, y: 0.0 },
     { t: 'box', mat: 'cobble', x: -16.0, y: -0.02, z: 0, w: 0.75, h: 0.07, d: 1.9 },
@@ -228,18 +231,20 @@ window.WORLD_CONFIG = {
     { url: 'vendor/scene/shrub_03.glb', pos: [4.3, -1.0, -33.0], scale: 3.0, rotY: 1.0 },
 
     /* ===== 하늘섬 절벽 하부 (Poly Haven cliff/mountain GLB, 100% PBR 텍스처) ===== */
-    { url: 'vendor/scene/mountainside.glb', pos: [0, -0.62, -0.3], rotX: 3.14159, rotY: 0, scale: [1.9, 1.05, 1.9] },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [-8.2, -1.3, -6.4], rotX: 2.9, rotY: 0.9, scale: 2.0 },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [8.2, -1.3, -6.4], rotX: 3.1, rotY: -0.9, scale: 2.0 },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [0, -1.2, -9.4], rotX: 3.0, rotY: 0.0, scale: 2.1 },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [9.0, -1.4, 3.6], rotX: 2.8, rotY: -1.9, scale: 1.9 },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [-9.0, -1.4, 3.6], rotX: 3.0, rotY: 1.9, scale: 1.9 },
-    { url: 'vendor/scene/rock_face_02.glb', pos: [0, -1.4, 9.4], rotX: 2.9, rotY: 3.1, scale: 2.0 },
-    { url: 'vendor/scene/rock_face_02.glb', pos: [5.0, -2.6, 2.4], rotX: 2.95, rotY: -0.6, scale: 2.2 },
-    { url: 'vendor/scene/rock_face_02.glb', pos: [-4.8, -2.8, -2.0], rotX: 2.85, rotY: 2.6, scale: 2.2 },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [-19.6, -1.0, -0.4], rotX: 2.95, rotY: 1.2, scale: 1.7 },
-    { url: 'vendor/scene/rock_face_02.glb', pos: [-21.3, -0.6, 1.7], rotX: 2.9, rotY: 0.6, scale: 1.5 },
-    { url: 'vendor/scene/rock_face_01.glb', pos: [-18.0, -0.7, -1.9], rotX: 2.8, rotY: 1.0, scale: 1.35 },
+    { url: 'vendor/scene/mountainside.glb', pos: [0, -0.29, -0.3], rotX: 3.14159, rotY: 0, scale: [1.9, 1.05, 1.9] },
+    /* Round 6: 북쪽 절반 하부 암반 보강(180° 회전 재사용 · 같은 파일 캐시) — 바닥 원판 아래 틈 0 */
+    { url: 'vendor/scene/mountainside.glb', pos: [0, -0.29, -6.4], rotX: 3.14159, rotY: 3.14159, scale: [1.85, 1.0, 1.85] },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-8.2, -0.28, -6.4], rotX: 2.9, rotY: 0.9, scale: 2.0 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [8.2, -0.17, -6.4], rotX: 3.1, rotY: -0.9, scale: 2.0 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [0, -0.23, -9.4], rotX: 3.0, rotY: 0.0, scale: 2.1 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [9.0, -0.33, 3.6], rotX: 2.8, rotY: -1.9, scale: 1.9 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-9.0, -0.22, 3.6], rotX: 3.0, rotY: 1.9, scale: 1.9 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [0, 0.05, 9.4], rotX: 2.9, rotY: 3.1, scale: 2.0 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [5.0, -0.03, 2.4], rotX: 2.95, rotY: -0.6, scale: 2.2 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-4.8, 0.15, -2.0], rotX: 2.85, rotY: 2.6, scale: 2.2 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-19.6, -0.20, -0.4], rotX: 2.95, rotY: 1.2, scale: 1.7 },
+    { url: 'vendor/scene/rock_face_02.glb', pos: [-21.3, 0.05, 1.7], rotX: 2.9, rotY: 0.6, scale: 1.5 },
+    { url: 'vendor/scene/rock_face_01.glb', pos: [-18.0, -0.23, -1.9], rotX: 2.8, rotY: 1.0, scale: 1.35 },
     /* ===== 먼 하늘섬 절벽 하부 (원판 아래를 mountainside + rock_face 암반으로 감싸 부유섬 하체 구성) ===== */
     /* A ruinst (-27.5, -1.2, -31.0) r=5.2 */
     { url: 'vendor/scene/mountainside.glb', pos: [-27.5, -1.32, -31], rotX: 3.14159, rotY: 0.35, scale: [0.87, 0.49, 0.87] },
@@ -299,9 +304,9 @@ window.WORLD_CONFIG = {
     { url: 'vendor/scene/rock_face_02.glb', pos: [-14.43, -0.49, 30.61], rotX: 2.9, rotY: 8.81, scale: 0.95 },
     /* 남쪽 먼 하늘섬 식생 */
     { url: 'vendor/scene/shrub_03.glb', pos: [1.5, 1.2, 34.6], scale: 3.2, rotY: 0.7 },
-    /* 허공에 떠 있는 작은 바위 */
-    { url: 'vendor/scene/rock_face_02.glb', pos: [13, -4.4, -15], rotX: 0.7, rotY: 1.4, scale: 1.5 },
-    { url: 'vendor/scene/rock_face_02.glb', pos: [-14.5, -5.2, 11.5], rotX: 2.2, rotY: 0.4, scale: 1.3 }
+    /* Round 6: 허공에 떠 있던 바위 파편 2조각(13,-4.4,-15 · -14.5,-5.2,11.5)은 제거 — 섬 하부를 한 덩어리 암반으로 밀봉 */
+    /* Round 6: 제단 옆 보물상자 (보상·탐험 소품) */
+    { url: 'vendor/scene/chest_treasure.glb', pos: [3.15, 0.54, -8.3], scale: 1.3, rotY: -0.25, collider: { hx: 0.69, hz: 0.5, top: 1.36, baseY: 0.54, label: 'chest' } }
   ],
 
   /* ---------- 클릭형 유물 5점 (Raycaster → 슬라이드 드로어) ---------- */
@@ -426,6 +431,18 @@ window.WORLD_CONFIG = {
     radius: 0.30, turnRate: 14.0, faceGateDot: 0.88,
     accel: 22.0, decel: 30.0, dirSmooth: 28.0
   },
+
+  /* ---------- Round 6 · 마법 포털 (02 ↔ 01 ↔ 03) ----------
+     남쪽 광장 왼쪽 → 01 초원 바람 마을 · 오른쪽 → 03 야간 등불 축제 거리.
+     포털 중심 2.2 m 안에서 [E] / 클릭 → 이동 버튼 · 자동 텔레포트 없음. */
+  portals: [
+    { id: 'to01', x: -3.5, z: 9.0, rotY: 3.14159, scale: 1.0, radius: 2.2,
+      target: '[초원 바람 마을]', label: '[초원 바람 마을] 이동', href: '../01-wind-meadow-village/',
+      accent: 0xa9f0c4, glowOpacity: 0.15, glowScale: 2.6, lightIntensity: 8, lightDist: 9, emissive: 0.72 },
+    { id: 'to03', x: 3.5, z: 9.0, rotY: 3.14159, scale: 1.0, radius: 2.2,
+      target: '[야간 등불 축제 거리]', label: '[야간 등불 축제 거리] 이동', href: '../03-lantern-night-market/',
+      accent: 0xffc27a, glowOpacity: 0.15, glowScale: 2.6, lightIntensity: 8, lightDist: 9, emissive: 0.72 }
+  ],
 
   /* ---------- UI 문구 (모두 [대괄호] 공양식) ---------- */
   texts: {

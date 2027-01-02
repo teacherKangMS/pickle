@@ -209,6 +209,28 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
   .d-points li{font-size:.75rem}
   .d-lore{font-size:.75rem}
 }
+
+/* ---------- portal prompt + fade ---------- */
+#portalPrompt{position:fixed;left:50%;bottom:26px;z-index:40;display:inline-flex;align-items:center;gap:9px;
+  padding:11px 20px 11px 13px;border-radius:999px;border:1px solid rgba(255,196,132,.5);
+  background:linear-gradient(165deg, rgba(26,22,46,.92), rgba(10,12,28,.88));-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);
+  box-shadow:0 18px 46px rgba(0,0,0,.5), 0 0 34px rgba(255,170,80,.16), inset 0 1px 0 rgba(255,220,170,.10);color:#fff1d8;font-size:14px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
+  cursor:pointer;opacity:0;transform:translate(-50%,12px) scale(.96);pointer-events:none;
+  transition:opacity .26s ease, transform .3s cubic-bezier(.2,.8,.25,1), box-shadow .2s}
+#portalPrompt.is-on{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
+#portalPrompt.is-on:hover{transform:translate(-50%,-2px) scale(1.02)}
+#portalPrompt .pp-key{display:inline-grid;place-items:center;min-width:34px;height:28px;padding:0 8px;border-radius:9px;
+  background:linear-gradient(160deg,#ffd98a,#ffab4d);color:#2a1604;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5), 0 4px 10px rgba(120,70,10,.28)}
+#portalPrompt .pp-or{color:#a58a6a;font-weight:500}
+#portalPrompt .pp-click{color:#d7b98f;font-weight:600}
+#portalPrompt .pp-arrow{color:#ffb45c;font-weight:800}
+#portalPrompt .pp-target{color:#fff1d8;font-weight:800}
+#portalFade{position:fixed;inset:0;z-index:60;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at 50% 54%, #fffdf6 0%, #fff5dc 38%, #ffe4a6 72%, #f0c165 100%);
+  transition:opacity .52s ease}
+#portalFade.is-on{opacity:1;pointer-events:auto}
+@media (max-width:760px){#portalPrompt{bottom:24px;font-size:13px;padding:10px 16px 10px 11px}}
 </style>
 </head>
 <body>
@@ -293,10 +315,17 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 </div>
 <div class="nogl"><p>[이 브라우저에서는 3D를 표시할 수 없습니다. 최신 Chrome · Safari · Edge에서 열어 주세요.]</p></div>
 
+<!-- portal prompt + fade (01↔02↔03) -->
+<button id="portalPrompt" class="portal-prompt" type="button" aria-hidden="true" tabindex="-1">
+  <span class="pp-key">[E]</span><span class="pp-or">/</span><span class="pp-click">클릭</span><span class="pp-arrow">→</span><span class="pp-target" id="portalTarget">[초원 바람 마을] 이동</span>
+</button>
+<div id="portalFade" class="portal-fade" aria-hidden="true"></div>
+
 <script src="vendor/three.min.js"></script>
 <script src="vendor/gltf-loader.js"></script>
 <script src="vendor/rgbe-loader.js"></script>
 <script src="vendor/w03.config.js"></script>
+<script src="vendor/portal.system.js"></script>
 <script src="vendor/night.engine.js"></script>
 </body>
 </html>

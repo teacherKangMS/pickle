@@ -21,6 +21,16 @@ Round 4의 요새·콜라이더·톤업·`__world.audit()` 수치는 그대로 �
 실제 클립 이름 `Idle` / `Walk` / `Jog` · 정면 `+Z` · 발바닥 접지 보정 `+0.019 m`에 맞춰 `V.hero` 설정과 로딩부를 1:1로 맞췄습니다. 이동·충돌·에디터·조감·감사 수치는 그대로입니다.
 런타임 외부 요청 0 · 모든 하늘·지형·건축·자연·소품·주인공·VFX 로컬 번들.
 
+**Round 6 · 마법 포털 + 살아 움직이는 사슴 (2027-01-02)**
+- **마법 포털 2기** — `01 초원 바람 마을 ↔ 02 부유 하늘섬 신전 ↔ 03 야간 등불 축제 거리`를 실제로 걸어서 오갑니다.
+  - 동쪽 전망대 옆 `(36.25, 2.5)` → **`[부유 하늘섬 신전]`**, 서쪽 관문 밖 `(-15.4, -4.3)` → **`[야간 등불 축제 거리]`**.
+  - 포털 중심 **2.2 m 안**에 들어오면 화면 하단에 **`[E] / 클릭 → [대상 월드] 이동`** 버튼이 뜹니다(자동 텔레포트 없음).
+  - `E` 키 · 하단 버튼 클릭 · 포털 메시 클릭 → **화이트/골드 페이드(0.52 s)** 뒤 상대 경로(`../02-sky-island-sanctuary/` · `../03-lantern-night-market/`)로 실제 이동.
+  - 멀리서 포털을 클릭하면 포털 앞 접근 지점으로 걸어갑니다(도착하면 프롬프트 표시).
+  - 3색 발광(시안 룬 · 라일락/핑크 스월)은 `emissiveIntensity` 맥동 · 부드러운 헤일로 스프라이트 · 약한 포인트라이트. 포털 몸체는 `Box3` 콜라이더(관통 0).
+- **살아 움직이는 사슴 2마리** — 꽃언덕 `(-31.2, 9.2)` · `(-28.1, 11.5)` (위치 고정). 24본 · 11클립 중 `Idle` / `LookAround` / `Eat`를 0.6 s 수동 크로스페이드로 순환 재생, 몸통 앞뒤 2원 콜라이더(관통 0).
+- 보물상자는 40MB 용량 규칙상 `02` · `03`에만 배치(01은 폴더 37.3MB 유지).
+
 ## 실행
 
 ```bash
@@ -38,6 +48,7 @@ python3 -m http.server 8080
 | 휠 / 두 손가락 핀치 | 카메라 거리 (3.8 m ~ 85 m, 26 m 초과 시 맵 전체 조감으로 자동 전환) |
 | 기록물 클릭 / 번호 핀 클릭 / `1`~`7` | 기록 드로어 열기 (배경 유지) |
 | `ESC` / 배경 클릭 / `[닫기]` | 드로어 닫기 |
+| 포털 앞 2.2 m 안에서 `E` / 하단 `[E] / 클릭 → [대상 월드] 이동` 버튼 / 포털 클릭 | 화이트·골드 페이드 후 `02 부유 하늘섬 신전` · `03 야간 등불 축제 거리` 로 실제 이동 (자동 텔레포트 없음) |
 | `[꾸미기]` 버튼 (우상단) | 스튜디오 에디터 열기/닫기 (관람 조작·기록 열람 일시 정지) |
 
 ### 꾸미기 모드
@@ -164,6 +175,11 @@ python3 -m http.server 8080
 - 폴더 전체 `33.8MB` (35,486,148 B) · 화면 문구 내 에셋·출처 표기 `0`건 · 최대 줌아웃 `85 m`(세로 174.25 m)
 - Round 5 검수: 프리뷰 3장(`preview/editor-zoomout.png`·`editor-active.png`·`mobile-editor.png`) 직접 확인
 - 주인공 교체 검수: 프리뷰 2장(`preview/w01-mage-front.png`·`preview/w01-mage-walk.png`) 직접 확인 · 꾸미기 열기/배치(콜라이더 222)/되돌리기(221)/닫기 100% 동작 · 조감 `dist 85 m`(카메라 높이 71.6 m) 유지
+- **Round 6 실측**: 콜라이더 `227`개(기존 221 + 포털 2 + 사슴 4) · 라우트 `80/80` 웨이포인트 도달 · `stuck` 없음 · `dotMin 0.8916` · 경로/슬라이딩 관통 `0` · 카메라 벽 내부 `0` · 지면 여유 `0.85m` — Round 5.5 수치 그대로 유지
+- 사슴 클립 순환 실측: `Idle → LookAround → Eat`(가중치 합 항상 `1.000`, 0.6 s 크로스페이드) · 사슴 몸통으로 걸어 들어가면 `(-31.2, 9.2)` 중심에서 `0.95 m` 앞에서 멈춤(관통 0)
+- 포털 프롬프트 실측: 스폰 지점에서는 숨김 · 동쪽 포털 `(34.5, 2.5)`에서 `[E] / 클릭 → [부유 하늘섬 신전] 이동` 표시 · 멀리서 포털 클릭 → 앞 접근 지점 `(34.67, 2.5)`으로 걸어가 도착 후 프롬프트 표시 · 1.6 s 대기해도 자동 이동 없음
+- 왕복 이동 실측(헤드리스 Chromium): `01 → 02`(`E` 키) · `02 → 03`(하단 버튼 클릭) · `03 → 01`(포털 메시 클릭) · `01 → 03`(포털 메시 클릭) · `03 → 02`(`E` 키) · `02 → 01`(`E` 키) — 6회 모두 페이드 후 실제 URL 이동 · 콘솔 에러 `0` · 비로컬 요청 `0`
+- Round 6 검수: 프리뷰 `preview/w01-portal-deer.png` 직접 확인 · 폴더 `37.3MB`(40MB 이하)
 
 ## 에셋 출처 · 라이선스 (Poly Haven · Silver Mage · Kenney — 전부 CC0 1.0)
 
@@ -178,6 +194,8 @@ python3 -m http.server 8080
 | 초원 자연 | `quiver_tree_02`(감면 18k) · `shrub_02` · `fern_02` · `flower_gazania` · `periwinkle_plant` · `flower_empodium` · `weed_plant_02` · `grass_bermuda_01` · `namaqualand_cliff_01`(감면 26k) · `rock_face_01/02` · `namaqualand_boulder_02/04`(감면) · `rock_moss_set_01` · `rock_07` | CC0 1.0 |
 | Round 3 추가 자연 | `shrub_01`(저관목) · `flower_ursinia`(주황 들꽃 5종) · `namaqualand_boulder_03`(감면 15k) | CC0 1.0 |
 | 주인공 리깅 캐릭터 (내장 클립 10종 — 사용: `Idle` / `Walk` / `Jog`, 정면 `+Z`, 65본 · 59,046 tris · 키 1.80 m) | `#9 Silver Mage — Game GLB` (https://almighty.you/samples/avatars/mage-game.glb) | CC0 1.0 |
+| Round 6 마법 포털 (3색 발광 룬·스월, 18,818 tris, 정면 `+Z`) | Grab3D — Magic Portal (`grab3d.com/models/props/magic-portal/`) | CC0 1.0 |
+| Round 6 살아 움직이는 사슴 (24본 · 11클립 중 `Idle`/`LookAround`/`Eat` 사용, 정면 `+Z`) | Mint — Deer (Moving Pack) (`mint.gg/free-3d-models/deer`) | CC0 1.0 |
 | VFX 스프라이트 | Kenney Particle Pack · Foliage Sprites (`glow` · `spark` · `smoke_a` · `leaf_atlas` · `flame_atlas`) | CC0 1.0 |
 | 엔진 | three.js r159 (`three.min.js` · `GLTFLoader` · `RGBELoader`) | MIT |
 | 폰트 | Pretendard · Instrument Serif · JetBrains Mono | SIL OFL 1.1 |

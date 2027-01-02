@@ -815,6 +815,94 @@
   });
 
   /* =====================================================================
+     ROUND 6 — 살아 움직이는 사슴 2마리 (꽃언덕) + 마법 포털 (01 ↔ 02 ↔ 03)
+     ===================================================================== */
+  var deers = [];
+  var deerReady = (function () {
+    var list = C.deers || [];
+    if (!list.length) return Promise.resolve(false);
+    var jobs = list.map(function (d, i) {
+      /* 같은 GLB를 개체마다 따로 파싱해 스켈레톤·믹서를 완전히 독립시킨다 */
+      return loadGLTF(d.url).then(function (gltf) {
+        var model = gltf.scene;
+        var gy = C.terrainH(d.x, d.z);
+        var wrap = new T.Group(); wrap.name = 'deer:' + i;
+        wrap.position.set(d.x, gy, d.z); wrap.rotation.y = d.rotY || 0;
+        wrap.scale.setScalar(d.scale || 1);
+        model.traverse(function (o) {
+          if (!o.isMesh) return;
+          o.castShadow = true; o.receiveShadow = true; o.frustumCulled = true;
+          if (o.material) { o.material.envMapIntensity = 1.0; tuneMat(o.material); }
+          if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+        });
+        wrap.add(model); scene.add(wrap); wrap.updateMatrixWorld(true);
+        var mixer = new T.AnimationMixer(model);
+        var clipMap = {};
+        gltf.animations.forEach(function (c) { clipMap[c.name.toLowerCase()] = c; });
+        var seq = (d.clips && d.clips.length ? d.clips : ['Idle', 'LookAround', 'Eat']);
+        var acts = [];
+        seq.forEach(function (nm) {
+          var c = clipMap[String(nm).toLowerCase()];
+          if (!c) return;
+          var a = mixer.clipAction(c); a.enabled = true; a.setLoop(T.LoopRepeat, Infinity);
+          acts.push({ a: a, dur: c.duration || 3 });
+        });
+        if (!acts.length) return false;
+        acts.forEach(function (x) { x.a.play(); x.a.setEffectiveWeight(0); });
+        var startAt = (d.startAt || 0) % acts.length;
+        var wts = acts.map(function () { return 0; });
+        wts[startAt] = 1; acts[startAt].a.setEffectiveWeight(1);
+        var st = { wrap: wrap, mixer: mixer, acts: acts, wts: wts, cur: startAt, t: 0, dur: acts[startAt].dur * 0.9, x: d.x, z: d.z, y: gy, scale: d.scale || 1 };
+        deers.push(st);
+        /* 위치 고정 · 몸통 앞뒤 2원 콜라이더 → 주인공 관통 0 */
+        var fx = Math.sin(d.rotY || 0), fz = Math.cos(d.rotY || 0), sc = d.scale || 1;
+        pushCyl(d.x + fx * 0.34 * sc, d.z + fz * 0.34 * sc, gy, gy + 1.55 * sc, 0.40 * sc, 'deer');
+        pushCyl(d.x - fx * 0.34 * sc, d.z - fz * 0.34 * sc, gy, gy + 1.55 * sc, 0.40 * sc, 'deer');
+        return true;
+      }).catch(function (e) { console.warn('[meadow] deer fail', e); return false; });
+    });
+    return Promise.all(jobs).then(function () { return true; });
+  })();
+  function updateDeers(dt) {
+    for (var i = 0; i < deers.length; i++) {
+      var d = deers[i];
+      d.t += dt;
+      if (d.t >= d.dur) {
+        var ni = (d.cur + 1) % d.acts.length, next = d.acts[ni];
+        next.a.reset().play();
+        d.cur = ni; d.t = 0;
+        d.dur = next.dur * (0.9 + 0.2 * (((i * 3 + ni) % 3) / 3));
+      }
+      /* 수동 크로스페이드: 현재 클립 1, 나머지 0 으로 가중치를 부드럽게 보간 */
+      for (var k = 0; k < d.acts.length; k++) {
+        var target = (k === d.cur) ? 1 : 0;
+        d.wts[k] = damp(d.wts[k], target, 5.5, dt);
+        if (d.wts[k] < 0.002) d.wts[k] = 0;
+        d.acts[k].a.setEffectiveWeight(d.wts[k]);
+      }
+      d.mixer.update(dt);
+    }
+  }
+
+  var portalSystem = (window.WorldPortal && C.portals && C.portals.length) ? window.WorldPortal.create({
+    THREE: T, scene: scene, portals: C.portals, url: 'vendor/scene/portal_magic.glb',
+    terrainH: function (x, z) { return C.terrainH(x, z); },
+    getHero: function () { return heroPos; },
+    getGlowTex: function () { return vfxTex.glow; },
+    maxAniso: MAX_ANISO,
+    addCollider: function (x0, y0, z0, x1, y1, z1, label) { pushBox(new T.Box3(V3(x0, y0, z0), V3(x1, y1, z1)), 'portal', label); },
+    canPrompt: function () { return W.mode === 'explore' && !editorActive() && activeIdx < 0; },
+    canEnter: function () { return W.mode === 'explore' && !editorActive() && activeIdx < 0; },
+    walkTo: function (x, z) {
+      if (!inBounds(x, z)) return false;
+      if (blockedAt(x, z, 0.42)) return false;
+      setDest({ x: x, z: z });
+      return true;
+    }
+  }) : null;
+  var portalReady = portalSystem ? vfxReady.then(function () { return portalSystem.init(); }) : Promise.resolve(false);
+
+  /* =====================================================================
      RECORDS — Raycaster proxy boxes, halo sprites, floating pins, drawer
      ===================================================================== */
   var recordProxies = [], recordHalos = [], recordMarkers = [];
@@ -1026,6 +1114,10 @@
     if (wasDrag || W.mode !== 'explore') return;
     setPointerFromEvent(e);
     if (editorActive()) { editorCanvasClick(e); return; }
+    if (portalSystem && activeIdx < 0) {
+      var pi = portalSystem.pick(ndc, camera);
+      if (pi >= 0 && portalSystem.clickPortal(pi) !== 'none') return;
+    }
     var idx = pickRecord();
     if (idx >= 0) { openDrawer(idx); return; }
     if (activeIdx >= 0) { closeDrawer(); }
@@ -2358,6 +2450,8 @@
       if (dm.dot) { dm.dot.scale.setScalar(0.85 + 0.25 * dp); dm.dot.material.opacity = 0.65 + 0.3 * dp; }
     }
     updatePins();
+    if (portalSystem) portalSystem.update(dt, time);
+    updateDeers(dt);
   }
 
   /* =====================================================================
@@ -2414,7 +2508,7 @@
   }
 
   bindUi();
-  Promise.all([skyReady, groundReady, scatterReady, vfxReady, heroReady]).then(function () {
+  Promise.all([skyReady, groundReady, scatterReady, vfxReady, heroReady, deerReady, portalReady]).then(function () {
     afterReady();
   }).catch(function (e) {
     console.error('[meadow] boot failed', e);
@@ -2467,6 +2561,22 @@
     return { x: heroPos.x, y: heroY, z: heroPos.z, yaw: heroYaw, speed: curSpeed, animSpeed: animSpeed, orbit: { theta: orbit.theta, phi: orbit.phi, dist: orbit.dist }, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, weights: [wI, wW, wR], activeIdx: activeIdx, hoverIdx: hoverIdx, dest: dest ? { x: dest.x, z: dest.z } : null, mode: W.mode };
   };
   W.heroInfo = function () { return heroInfo; };
+  W.portals = portalSystem ? {
+    state: function () { return portalSystem.state(); },
+    enter: function () { return portalSystem.tryEnter(); },
+    click: function (idx) { return portalSystem.clickPortal(idx); },
+    anchor: function (id) { return portalSystem.anchorOf(id); },
+    screenOf: function (id) {
+      var a = portalSystem.anchorOf(id); if (!a) return null;
+      _pv.set(a.x, a.y + 1.2 * a.scale, a.z); _pv.project(camera);
+      return { x: (_pv.x * 0.5 + 0.5) * window.innerWidth, y: (-_pv.y * 0.5 + 0.5) * window.innerHeight, z: _pv.z };
+    }
+  } : null;
+  W.deers = function () {
+    return deers.map(function (d) {
+      return { x: d.x, z: d.z, y: +d.y.toFixed(3), scale: d.scale, clip: d.acts[d.cur].a.getClip().name, clipTime: +d.acts[d.cur].a.time.toFixed(2), weight: +d.acts[d.cur].a.getEffectiveWeight().toFixed(3), weights: d.wts.map(function (w) { return +w.toFixed(3); }), weightSum: +d.wts.reduce(function (a, b) { return a + b; }, 0).toFixed(3), clips: d.acts.map(function (a) { return a.a.getClip().name; }), mixerTime: +d.mixer.time.toFixed(2) };
+    });
+  };
   W.screenOf = function (i) {
     var r = C.records[i]; _pv.set(r.anchor[0], r.anchor[1], r.anchor[2]); _pv.project(camera);
     return { x: (_pv.x * 0.5 + 0.5) * window.innerWidth, y: (-_pv.y * 0.5 + 0.5) * window.innerHeight, z: _pv.z };

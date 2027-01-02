@@ -290,6 +290,28 @@ html.no3d .no3d-tip{display:grid;position:fixed;inset:0;place-items:center;z-ind
   .rbtn.edit span{display:none}
   .rbtn.edit{padding:0 10px}
 }
+
+/* ---------- portal prompt + fade ---------- */
+#portalPrompt{position:fixed;left:50%;bottom:98px;z-index:40;display:inline-flex;align-items:center;gap:9px;
+  padding:11px 20px 11px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.9);
+  background:linear-gradient(160deg, rgba(255,253,246,.95), rgba(246,250,255,.84));-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);
+  box-shadow:0 16px 40px rgba(23,49,77,.28), inset 0 1px 0 rgba(255,255,255,.95);color:#17314d;font-size:14px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
+  cursor:pointer;opacity:0;transform:translate(-50%,12px) scale(.96);pointer-events:none;
+  transition:opacity .26s ease, transform .3s cubic-bezier(.2,.8,.25,1), box-shadow .2s}
+#portalPrompt.is-on{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
+#portalPrompt.is-on:hover{transform:translate(-50%,-2px) scale(1.02)}
+#portalPrompt .pp-key{display:inline-grid;place-items:center;min-width:34px;height:28px;padding:0 8px;border-radius:9px;
+  background:linear-gradient(160deg,#ffd98a,#c08c2e);color:#2c1a04;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5), 0 4px 10px rgba(120,70,10,.28)}
+#portalPrompt .pp-or{color:#7f93a8;font-weight:500}
+#portalPrompt .pp-click{color:#45627f;font-weight:600}
+#portalPrompt .pp-arrow{color:#b0781f;font-weight:800}
+#portalPrompt .pp-target{color:#17314d;font-weight:800}
+#portalFade{position:fixed;inset:0;z-index:60;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at 50% 54%, #fffdf6 0%, #fff5dc 38%, #ffe4a6 72%, #f0c165 100%);
+  transition:opacity .52s ease}
+#portalFade.is-on{opacity:1;pointer-events:auto}
+@media (max-width:640px){#portalPrompt{bottom:96px;font-size:13px;padding:10px 16px 10px 11px}}
 </style>
 </head>
 <body>
@@ -356,9 +378,16 @@ html.no3d .no3d-tip{display:grid;position:fixed;inset:0;place-items:center;z-ind
 </div>
 <div class="no3d-tip">[이 브라우저에서는 3D 월드를 표시할 수 없습니다]</div>
 
+<!-- portal prompt + fade (01↔02↔03) -->
+<button id="portalPrompt" class="portal-prompt" type="button" aria-hidden="true" tabindex="-1">
+  <span class="pp-key">[E]</span><span class="pp-or">/</span><span class="pp-click">클릭</span><span class="pp-arrow">→</span><span class="pp-target" id="portalTarget">[초원 바람 마을] 이동</span>
+</button>
+<div id="portalFade" class="portal-fade" aria-hidden="true"></div>
+
 <script src="vendor/three.min.js"></script>
 <script src="vendor/gltf-loader.js"></script>
 <script src="vendor/w02.config.js"></script>
+<script src="vendor/portal.system.js"></script>
 <script src="vendor/world.engine.js"></script>
 <script src="vendor/w02.editor.js"></script>
 </body>

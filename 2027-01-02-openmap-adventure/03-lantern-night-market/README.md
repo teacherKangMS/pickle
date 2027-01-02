@@ -74,6 +74,13 @@
 - **조명**: 등불·화덕 포인트라이트에 층상 사인 + 느린 돌풍(gust) 플리커와 색온도 드리프트 추가, 쿨 스카이 IBL(0.85)로
   그림자 속 석조 질감 가독성 확보. 기존 등불 소품·Kenney VFX·hero.glb 클립·충돌/카메라/모션 로직은 그대로 유지.
 
+**Round 6 · 마법 포털 2기 + 달빛 정원 보물상자 (2027-01-02)**
+- **마법 포털 2기** — 서쪽 달빛 정원 `(-19.0, -17.75)` → **`[초원 바람 마을]`**, 동쪽 회랑 쉼터 `(22.0, -17.0)` → **`[부유 하늘섬 신전]`** (0.85배 · 2.03 m 높이).
+  포털 중심 **2.2 m 안**에서 하단에 **`[E] / 클릭 → [대상 월드] 이동`** 버튼이 뜨고(자동 텔레포트 없음), `E` 키 · 버튼 클릭 · 포털 메시 클릭 → **화이트/골드 페이드(0.52 s)** 뒤 상대 경로(`../01-wind-meadow-village/` · `../02-sky-island-sanctuary/`)로 실제 이동합니다.
+  야간 조명에 맞춰 3색 발광(시안 룬 · 라일락/핑크 스월) 맥동 + 헤일로 스프라이트 + 포인트라이트(13)를 쓰고, 포털 몸체는 `Box3` 콜라이더(관통 0). 멀리서 포털을 클릭하면 앞 접근 지점으로 걸어갑니다.
+- **보물상자 1개** — 달빛 정원 남서쪽 알코브 `(-31.65, -9.65)` · 1.25배 · `Box3` 콜라이더(관통 0) · 옆에 작은 촛불 글로우 1개. 회랑 쉼터 기록 07의 클릭 판정과 겹치던 구간은 포털 메시 클릭을 먼저 판정하도록 정리했습니다.
+- 폴더 용량 `36.8MB`(40MB 이하).
+
 ## 실행
 
 ```bash
@@ -91,6 +98,7 @@ python3 -m http.server 8080
 | 휠 / 두 손가락 핀치 | 카메라 거리 (3.6m ~ 72m, 11.5m 초과 시 맵 전체 조감으로 자동 전환) |
 | 기록물 클릭 / 마커·목록 클릭 / `1`~`7` | 기록 드로어 열기 |
 | `ESC` / 배경 클릭 | 드로어 닫기 (배경 클릭은 이동하지 않음) |
+| 포털 앞 2.2 m 안에서 `E` / 하단 `[E] / 클릭 → [대상 월드] 이동` 버튼 / 포털 클릭 | 화이트·골드 페이드 후 `01 초원 바람 마을` · `02 부유 하늘섬 신전` 로 실제 이동 (자동 텔레포트 없음) |
 | `[꾸미기]` 버튼 | 스튜디오 에디터 열기/닫기 (관람 조작·기록 열람 일시 정지) |
 
 ### 꾸미기 모드
@@ -141,7 +149,12 @@ python3 -m http.server 8080
 - `layout.json` 본문·에디터 패널 DOM에 `.glb`·`vendor/`·출처 문자열 없음(팔레트 카드 이름은 한국어만)
 - 줌아웃: 휠 45회로 `dist 72m` / 카메라 높이 62.2m 도달, 맵 네 모서리·관문·정원·회랑이 화면 안(NDC −0.9‥0.81 x, −1.07‥0.68 y) · 세로 430px에서는 핀치 줌 정상 동작(최대 147.6m)
 - Round 5 검수: 프리뷰 3장(`preview/editor-zoomout.png`·`editor-active.png`·`mobile-editor.png`) 직접 확인 · 430px 가로 넘침 0(패널 좌우 8px, 하단 시트 52vh에 전체 내용 수납)
-- 콘솔 에러 0 · 비로컬 요청 0 · 폴더 용량 `32.1MB`(35MB 이하)
+- 콘솔 에러 0 · 비로컬 요청 0 · 폴더 용량 `32.1MB`(35MB 이하) — Round 5 기준
+- **Round 6 실측**: 콜라이더 `229`개(기존 226 + 포털 2 + 보물상자 1) · 배치 인스턴스 `391`개 · 글로우 `69`개 · 관통 `0`건 · `dotMin 0.9973` · 웨이포인트 미도달 `0` · 카메라 벽 내부 `0` · 지면 여유 `1.292m` — Round 5 수치 유지(스프링암 당김 2992→3021프레임)
+- 포털 프롬프트 실측: 정원 포털 `(-19.0, -16.2)`에서 `[E] / 클릭 → [초원 바람 마을] 이동` · 회랑 포털 `(23.4, -15.9)`에서 `[E] / 클릭 → [부유 하늘섬 신전] 이동` · 정원 포털로 걸어 들어가면 `z -17.0`에서 멈춤(관통 0) · 1.6 s 대기해도 자동 이동 없음
+- 보물상자 실측: `(-31.65, -12.2)`에서 상자 쪽으로 걸어 들어가면 `z -10.65`에서 멈춤(관통 0)
+- 왕복 이동 실측: `03 → 01`(포털 메시 클릭) · `03 → 02`(`E` 키) 실제 URL 이동 · 콘솔 에러 `0` · 비로컬 요청 `0`
+- Round 6 검수: 프리뷰 `preview/w03-portal.png` 직접 확인 · 폴더 `36.8MB`(40MB 이하)
 
 ## 에셋 출처 · 라이선스
 
@@ -158,5 +171,7 @@ python3 -m http.server 8080
 | Round 3 확장 소품 (18종, 128~512px 최적화): WoodenTable_01 · wooden_table_02 · small_wooden_table_01 · painted_wooden_bench · standing_chalkboard_01 · wooden_crate_02 · wooden_bucket_01 · brass_goblets · antique_ceramic_vase_01 · lemon · yellow_onion · marble_bust_01 · horse_statue_01 · planter_box_01 · planter_box_03 · planter_pot_clay · potted_plant_04 · fern_02 | Poly Haven | CC0 1.0 |
 | 주인공 Silver Mage — 은발 마법사 (게임용 GLB, 65본 · 클립 10종(`Idle`·`Walk`·`Jog` 사용) · 표정 morph 10종) | almighty.you `samples/avatars/mage-game.glb` — founden-bot/free-rigged-game-characters (Almighty, 모션 Quaternius CC0) | CC0 1.0 |
 | VFX 스프라이트 (glow · spark · flame_atlas · smoke_atlas) | Kenney Particle Pack | CC0 1.0 |
+| Round 6 마법 포털 (3색 발광 룬·스월, 18,818 tris) | Grab3D — Magic Portal (`grab3d.com/models/props/magic-portal/`) | CC0 1.0 |
+| Round 6 보물상자 (1k PBR, 0.96×0.62×0.52 m) | Poly Haven — Treasure Chest (Rico Cilliers) | CC0 1.0 |
 | 엔진 | three.js r159 (GLTFLoader · RGBELoader) | MIT |
 | 폰트 | Pretendard · Instrument Serif · JetBrains Mono | SIL OFL 1.1 |

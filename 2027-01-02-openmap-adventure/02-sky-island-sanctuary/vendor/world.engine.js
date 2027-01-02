@@ -334,6 +334,14 @@
       obj.traverse(function (o) { if (o.isMesh) o.visible = def.only.indexOf(o.name) >= 0; });
     }
     prepScene(obj);
+    /* Round 6: 섬 하부 암반(mountainside · rock_face)은 단면(오픈 껍질)이라 안쪽이 비쳐 보이므로 양면 렌더 */
+    if (/mountainside|rock_face_0[12]/.test(def.url || '')) {
+      obj.traverse(function (o) {
+        if (!o.isMesh || !o.material) return;
+        var ms = Array.isArray(o.material) ? o.material : [o.material];
+        ms.forEach(function (m) { m.side = THREE.DoubleSide; m.needsUpdate = true; });
+      });
+    }
     scene.add(obj);
     if (def.collider) {
       var c = def.collider;
@@ -441,6 +449,8 @@
         if (e.nor) e.nor.repeat.set(1 / e.tile, 1 / e.tile);
         if (e.arm) e.arm.repeat.set(1 / e.tile, 1 / e.tile);
         mat.name = 'pbr:' + key;
+        /* Round 6: 바닥 원판(floor·mosaic·grass)과 테두리 스커트(rimrock)는 아래에서 올려다보는 각도에서도 뚫리지 않게 양면 */
+        if (key === 'rimrock' || key === 'floor' || key === 'grass' || key === 'mosaic') mat.side = THREE.DoubleSide;
         M[key].material = mat;
       });
       return true;
@@ -917,6 +927,24 @@
     }).catch(function (e) { console.warn('[world] hero', e); return false; });
   })();
 
+  /* =====================================================================
+     ROUND 6 — 마법 포털 (02 ↔ 01 ↔ 03) · 남쪽 광장 좌우 → 초원 마을 / 야간 거리
+     ===================================================================== */
+  var portalSystem = (window.WorldPortal && C.portals && C.portals.length) ? window.WorldPortal.create({
+    THREE: THREE, scene: scene, portals: C.portals, url: 'vendor/scene/portal_magic.glb',
+    terrainH: function (x, z) { return terrainH(x, z); },
+    getHero: function () { return { x: hero.pos.x, z: hero.pos.z, y: hero.pos.y }; },
+    getGlowTex: function () { return vfxTex.glow; },
+    maxAniso: MAX_ANISO,
+    addCollider: function (x0, y0, z0, x1, y1, z1, label) {
+      registerCollider((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, y1, label, y0);
+    },
+    canPrompt: function () { return window.__world.ready && !editorOn() && !root.classList.contains('drawer-open'); },
+    canEnter: function () { return window.__world.ready && !editorOn() && !root.classList.contains('drawer-open'); },
+    walkTo: function (x, z) { return setMoveTarget(x, z); }
+  }) : null;
+  var portalReady = null;   /* vfxReady(아래에서 정의) 이후 portalSystem.init() 으로 채운다 */
+
   /* contact shadow blob */
   var contactShadow = null;
   function makeRadialTex() {
@@ -973,6 +1001,7 @@
       });
     })).then(function () { return true; });
   })();
+  portalReady = portalSystem ? vfxReady.then(function () { return portalSystem.init(); }) : Promise.resolve(false);
 
   function createDriftField(cfg) {
     var count = cfg.count || 150;
@@ -1284,6 +1313,10 @@
 
   function handleClick(ev) {
     if (editorOn()) { if (EHOOKS.emptyClick) EHOOKS.emptyClick(ev); return; }
+    if (portalSystem && !root.classList.contains('drawer-open')) {
+      var pi = portalSystem.pick(ndcFromEvent(ev), camera);
+      if (pi >= 0 && portalSystem.clickPortal(pi) !== 'none') return;
+    }
     var id = pickArtifact(ev);
     if (id) { openArtifact(id); return; }
     var pt = pickGround(ev);
@@ -1625,6 +1658,7 @@
       moveMarker.group.visible = markerPop > 0.01;
     }
     if (ui.zone && ((simTime * 10) | 0) % 3 === 0) updateZone();
+    if (portalSystem) portalSystem.update(dt, simTime);
   }
 
   function frame(now) {
@@ -1647,7 +1681,7 @@
   /* =====================================================================
      BOOT
      ===================================================================== */
-  var boot = Promise.all([skyReady, archReady, propsReady, artifactsReady, heroReady, vfxReady]).then(function () {
+  var boot = Promise.all([skyReady, archReady, propsReady, artifactsReady, heroReady, vfxReady, portalReady]).then(function () {
     initVfx();
     for (var ak in artifactRefs) { if (artifactRefs[ak].beacon && vfxTex.glow) { artifactRefs[ak].beacon.material.map = vfxTex.glow; artifactRefs[ak].beacon.material.needsUpdate = true; } }
     bindUI();
@@ -1840,7 +1874,25 @@
     },
     pause: function (v) { paused = !!v; },
     resume: function () { paused = false; },
-    stepFrames: function (n, dt) { dt = dt || 1 / 60; for (var i = 0; i < n; i++) update(dt); renderFrame(); return true; }
+    stepFrames: function (n, dt) { dt = dt || 1 / 60; for (var i = 0; i < n; i++) update(dt); renderFrame(); return true; },
+    /* 검수용 자유 카메라(일시정지 상태에서 아래에서 올려다보기 등) */
+    freeCam: function (px, py, pz, tx, ty, tz) {
+      paused = true; camFly = null;
+      camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld(true);
+      renderFrame(); return true;
+    },
+    portals: portalSystem ? {
+      state: function () { return portalSystem.state(); },
+      enter: function () { return portalSystem.tryEnter(); },
+      click: function (idx) { return portalSystem.clickPortal(idx); },
+      anchor: function (id) { return portalSystem.anchorOf(id); },
+      screenOf: function (id) {
+        var a = portalSystem.anchorOf(id); if (!a) return null;
+        var v = new THREE.Vector3(a.x, a.y + 1.2 * a.scale, a.z).project(camera);
+        var r = canvas.getBoundingClientRect();
+        return { x: Math.round((v.x * 0.5 + 0.5) * r.width + r.left), y: Math.round((-v.y * 0.5 + 0.5) * r.height + r.top), behind: v.z > 1 };
+      }
+    } : null
   };
 
   /* =====================================================================

@@ -815,6 +815,29 @@
   });
 
   /* =====================================================================
+     ROUND 6 — 마법 포털 (03 ↔ 01 ↔ 02) · 서쪽 달빛 정원 / 동쪽 회랑 쉼터
+     ===================================================================== */
+  var portalSystem = (window.WorldPortal && C.portals && C.portals.length) ? window.WorldPortal.create({
+    THREE: THREE, scene: scene, portals: C.portals, url: 'vendor/scene/portal_magic.glb',
+    terrainH: function (x, z) { return C.terrainH(x, z); },
+    getHero: function () { return heroPos; },
+    getGlowTex: function () { return vfxTex.glow; },
+    maxAniso: MAX_ANISO,
+    addCollider: function (x0, y0, z0, x1, y1, z1, label) { pushBox(new THREE.Box3(V3(x0, y0, z0), V3(x1, y1, z1)), 'portal', label); },
+    canPrompt: function () { return W03.ready && !editorActive() && activeIdx < 0 && !(drawer && drawer.classList.contains('open')); },
+    canEnter: function () { return W03.ready && !editorActive() && activeIdx < 0 && !(drawer && drawer.classList.contains('open')); },
+    walkTo: function (x, z) {
+      if (x < C.bounds.xMin || x > C.bounds.xMax || z < C.bounds.zMin || z > C.bounds.zMax) return false;
+      if (blockedAt(x, z, H.radius + 0.08)) return false;
+      _reach = buildReach();
+      if (!reachable(x, z)) return false;
+      setDest({ x: x, z: z });
+      return true;
+    }
+  }) : null;
+  var portalReady = portalSystem ? vfxReady.then(function () { return portalSystem.init(); }) : Promise.resolve(false);
+
+  /* =====================================================================
      RECORDS — invisible Raycaster proxies, glow halos, DOM markers, drawer
      ===================================================================== */
   var recordProxies = [], recordHalos = [], recordMarkers = [], legendBtns = [];
@@ -1084,9 +1107,13 @@
     if (wasDrag) return;
     setPointerFromEvent(e);
     if (editorActive()) { editorCanvasClick(e); return; }
+    if (activeIdx >= 0) { closeRecord(); return; } /* a click on the backdrop only closes the drawer */
+    if (portalSystem) {
+      var pi = portalSystem.pick(ndc, camera);
+      if (pi >= 0 && portalSystem.clickPortal(pi) !== 'none') return;
+    }
     var idx = pickRecord();
     if (idx >= 0) { openRecord(idx); return; }
-    if (activeIdx >= 0) { closeRecord(); return; } /* a click on the backdrop only closes the drawer */
     var g = pickGround();
     if (g) { setDest(g); }
   }
@@ -2349,6 +2376,7 @@
       gmm.m.emissiveIntensity = gmm.base * (0.94 + 0.045 * Math.sin(time * 1.9 + gmm.seed) + 0.025 * Math.sin(time * 4.7 + gmm.seed * 1.7));
     }
     /* overlay */
+    if (portalSystem) portalSystem.update(dt, time);
     updateMarkers();
     mmTimer -= dt;
     if (mmTimer <= 0) { mmTimer = 0.08; drawMinimap(); }
@@ -2435,7 +2463,7 @@
     requestAnimationFrame(frame);
   }
 
-  Promise.all([skyReady, groundReady, scatterReady, vfxReady, heroReady]).then(function () {
+  Promise.all([skyReady, groundReady, scatterReady, vfxReady, heroReady, portalReady]).then(function () {
     afterReady();
   }).catch(function (e) {
     console.error('[w03] boot failed', e);
@@ -2467,6 +2495,20 @@
     updateCamera(0.016, true); tick(0.016);
   };
   W03.openRecord = openRecord; W03.closeRecord = closeRecord;
+  W03.portals = portalSystem ? {
+    state: function () { return portalSystem.state(); },
+    enter: function () { return portalSystem.tryEnter(); },
+    click: function (idx) { return portalSystem.clickPortal(idx); },
+    anchor: function (id) { return portalSystem.anchorOf(id); },
+    screenOf: function (id) {
+      var a = portalSystem.anchorOf(id); if (!a) return null;
+      _pv.set(a.x, a.y + 1.2 * a.scale, a.z); _pv.project(camera);
+      return { x: (_pv.x * 0.5 + 0.5) * window.innerWidth, y: (-_pv.y * 0.5 + 0.5) * window.innerHeight, z: _pv.z };
+    }
+  } : null;
+  W03.colliderList = function () {
+    return colliders.map(function (c) { return { minX: +c.minX.toFixed(2), maxX: +c.maxX.toFixed(2), minZ: +c.minZ.toFixed(2), maxZ: +c.maxZ.toFixed(2), minY: +c.minY.toFixed(2), maxY: +c.maxY.toFixed(2), kind: c.kind, label: String(c.label || '').split('/').pop() }; });
+  };
   W03.editor = {
     open: function () { openEditor(); }, close: function () { closeEditor(); }, toggle: function () { toggleEditor(); },
     state: function () {

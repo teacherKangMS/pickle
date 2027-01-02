@@ -131,6 +131,25 @@
     arriveRadius: 1.85, stopRadius: 0.22, maxFacingErr: 0.47
   };
   V.spawn = { x: 0.2, z: 23.5, yaw: PI };
+
+  /* =====================================================================
+     Round 6 · 마법 포털 (01 ↔ 02 ↔ 03) + 살아 움직이는 사슴 2마리
+     - 01 동쪽 전망대 옆 → 02 부유 하늘섬 신전 / 서쪽 관문 밖 → 03 야간 등불 축제 거리
+     - 포털 중심 2.2 m 안에 들어오면 [E] / 클릭 → [대상 월드] 이동 버튼 · 자동 텔레포트 없음
+     - 사슴 2마리: 꽃언덕(-29, 8) 근처 · 위치 고정 · Idle / LookAround / Eat 순환
+     ===================================================================== */
+  V.portals = [
+    { id: 'to02', x: 36.25, z: 2.5, rotY: -PI / 2, scale: 1.0, radius: 2.2,
+      target: '[부유 하늘섬 신전]', label: '[부유 하늘섬 신전] 이동', href: '../02-sky-island-sanctuary/',
+      accent: 0x8fe3ff, glowOpacity: 0.13, glowScale: 2.6, lightIntensity: 7, lightDist: 9, emissive: 0.72 },
+    { id: 'to03', x: -15.4, z: -4.3, rotY: PI / 2, scale: 1.0, radius: 2.2,
+      target: '[야간 등불 축제 거리]', label: '[야간 등불 축제 거리] 이동', href: '../03-lantern-night-market/',
+      accent: 0xffc27a, glowOpacity: 0.13, glowScale: 2.6, lightIntensity: 7, lightDist: 9, emissive: 0.72 }
+  ];
+  V.deers = [
+    { url: 'vendor/scene/animal_deer_animated.glb', x: -31.2, z: 9.2, rotY: 2.2, scale: 1.12, clips: ['Idle', 'LookAround', 'Eat'], startAt: 0 },
+    { url: 'vendor/scene/animal_deer_animated.glb', x: -28.1, z: 11.5, rotY: -2.15, scale: 1.0, clips: ['LookAround', 'Idle', 'Eat'], startAt: 1 }
+  ];
   /* Round 5 zoom-out: maxDist 26 -> 85m (portrait auto-scales to 2.05x), beyond 26m the camera
      blends to a whole-map quarter/top overview: focus glides to the map centre (2.0, -8.0) and the
      elevation rises toward 0.94 rad (54 deg) so the village plaza, east ridge watch and north
