@@ -81,6 +81,7 @@
   var gfxRim = { hero: null, dragon: null };
   var gfxExposure = 0.97;
   var PA = window.PassAShade || null;   /* Pass A 셰이딩 라이브러리(vendor/w02.passA.js) */
+  var PB = window.PassBAtmos || null;   /* Pass B 대기 원근·갓레이·파티클 라이브러리(vendor/w02.passB.js) */
   if (GFX) {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     /* 픽셀비 상한을 graphics.core 티어(dprMax)에도 맞춤 (모바일 balanced 1.5 · lite 1.0) */
@@ -227,6 +228,8 @@
       ].join('\n'),
       side: THREE.BackSide, depthTest: true, depthWrite: false, fog: false, toneMapped: false
     });
+    /* Pass B: 하늘 수평선 컨버전스 밴드 + 하반구 구름바다 블렌드 */
+    if (PB) PB.patchSkyDome(mat);
     skyDome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat);
     skyDome.frustumCulled = false;
     skyDome.renderOrder = -1000;
@@ -305,6 +308,7 @@
         skyInfo.goldenEl = 26;
       }
       if (PA) PA.setSun(sunDirV);
+      if (PB) PB.setSun(sunDirV);
       skyInfo.ready = true;
       return true;
     });
@@ -416,6 +420,8 @@
         if (renderer.shadowMap && renderer.shadowMap.enabled) { o.castShadow = true; o.receiveShadow = true; }
       }
     });
+    /* Pass B: 높이 기반 공중 안개 주입 (스튜디오 에디터가 나중에 놓는 소품에도 적용) */
+    if (PB) PB.applyHaze(rootObj);
   }
 
   function instantiate(gltf, def) {
@@ -1823,6 +1829,7 @@
   function update(dt) {
     simTime += dt;
     if (PA) PA.tick(simTime);
+    if (PB) PB.tick(simTime);
     if (editorOn()) {
       hero.target = null;
       updateHero(dt, IDLE_KIN);
@@ -2483,6 +2490,8 @@
   var boot = Promise.all([skyReady, archReady, propsReady, artifactsReady, heroReady, vfxReady, portalReady, gigaReady]).then(function () {
     buildPassADecals();
     if (PA) { scene.updateMatrixWorld(true); PA.bakeHeights(scene, islandBaseAt); PA.setSun(sunDirV); PA.tick(simTime); }
+    /* Pass B: 높이 안개 적용 + 신의 빛줄기 4장 + 3단 깊이 파티클 + 스플릿 토닝 미세 튜닝 */
+    if (PB) { PB.init({ scene: scene, camera: camera, renderer: renderer, sunDir: sunDirV, gfx: gfxPipeline, isMobile: IS_MOBILE }); PB.applyHaze(scene); }
     if (GFX) { GFX.applyMaxAnisotropy(scene, renderer); buildGfxStage(); }
     initVfx();
     for (var ak in artifactRefs) { if (artifactRefs[ak].beacon && vfxTex.glow) { artifactRefs[ak].beacon.material.map = vfxTex.glow; artifactRefs[ak].beacon.material.needsUpdate = true; } }
@@ -2674,6 +2683,11 @@
       info: function () { return PA.info(); },
       setTime: function (t) { simTime = t; PA.tick(t); renderFrame(); return simTime; },
       sun: function () { return { dir: sunDirV.toArray().map(function (v) { return +v.toFixed(3); }), el: +(Math.asin(sunDirV.y) * 180 / Math.PI).toFixed(1) }; }
+    } : null,
+    passB: PB ? {
+      info: function () { return PB.info(); },
+      setTime: function (t) { simTime = t; if (PA) PA.tick(t); PB.tick(t); renderFrame(); return simTime; },
+      sun: function () { return PB.sunInfo(); }
     } : null,
     info: function () { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }; },
     sceneStats: function () {

@@ -70,6 +70,22 @@ Round 5에서 **전체 조감 카메라 줌아웃 · 스튜디오급 `[꾸미기
 - **검증(헤드리스 Chromium SwiftShader · 2027-01-02)** — 콘솔 에러 0 · 경고 0 · 비로컬 요청 0 · 콜라이더 582(동일) · 관통 0 · `sim` minDot 0.9664 / 0.8931 / 0.9996(기존과 동일) · 카메라 감사 128샘플 35차단 minClear 1.742(동일) · `edu.station` 정상 오픈(정의와 공정한 분배 · 3문항) · 포털 9기 · `graphics.core.js` 8/8 기능 유지 · 폴더 약 44.7MB.
 - 최종 산출물(비교샷): `tmp/flagship-02-a/compare-cover.png` · `compare-hero.png` · `compare-temple-dragon.png` · `compare-portal.png` · `compare-temple.png` · `compare-dragon.png` · `compare-templewide.png` · `compare-mobile.png` · `after-mobile.png`.
 
+**Pass B · 대기 원근·신의 빛줄기·3단 파티클·스플릿 토닝 (2027-01-02 · Pillar 3 + Pillar 4)**
+- **모듈** — `vendor/w02.passB.js` v1.0.0 (전역 `PassBAtmos`, 약 25KB · 외부 요청 0). `world.engine.js` boot에서 `PB.init()` · `PB.applyHaze(scene)` 호출, 검증 API `__world.passB.info()/sun()/setTime(t)`.
+- **높이 기반 공중 안개 (Height-based Aerial Haze)** — 모든 월드 재질(석조·암반·금룡·주인공·소품·인스턴스·데칼, 600+ 머티리얼)에 `onBeforeCompile` 체인으로 `#include <fog_fragment>` 대체 주입(PassA 셰이더와 공존 · 스튜디오 에디터가 나중에 놓는 소품에도 적용).
+  - 근경 0~35m: 안개 0(선명·고대비 유지) → 85m ≈ 8% → 140m ≈ 28% → 200m ≈ 54% → 250m ≈ 69% (`1 − exp(−((d−32)/170)^2.0) × 0.86`).
+  - **구름바다 높이 띠**: y 1.5m 아래부터 짙어져 y −8.5m 이하에서 최대(0.76) — 발밑 구름바다를 따뜻한 크림-세룰리안 안개로 감싸 부유섬 하부를 자연스럽게 융해(근거리는 10~72m 거리 램프로 서서히).
+  - **청금색 원근**: 안개 색 = 세룰리안 `#B4CCE6` ↔ 태양측 웜골드 `#EFD6A6`(태양 방향 정렬 `pow 3.0`), 구름바다 띠는 크림 `#ECE3D0` ↔ 그늘 `#93B4D9`. 고도 8~26m 이상은 30% 옅게, 원경은 채도 20% 감쇠.
+  - **하늘 돔 블렌드** — `sky-dome-4k` 프래그먼트 셰이더 교체: 수평선 ±4.9° 컨버전스 밴드(안개색 0.58) + 하반구를 절차 FBM 구름바다(크림-세룰리안 · 느린 드리프트 · 태양측 금빛)로 블렌드해 수평선과 원경 부유섬 경계의 끊김 제거.
+- **볼류메트릭 신의 빛줄기 (God Rays)** — 태양 벡터(`__world.passA.sun()` el 26° · `[-0.509, 0.438, 0.741]`)와 정확히 같은 진행 방향 `-sun`으로 정렬된 **4장**의 알파 빌보드 쿼드(단일 `BufferGeometry` + 전용 `ShaderMaterial`, AdditiveBlending · depthTest 유지로 열주·지붕에 자연 차폐):
+  `temple-arch-main`(opacity 0.14 · 13m · 폭 3.0m) · `temple-arch-left`(0.095 · 11.5m · 1.9m) · `temple-altar`(0.11 · 12m · 1.55m) · `dragon-altar`(E7 금룡 관통 · 0.13 · 16m · 3.4m).
+  카메라 축 빌보드 + 폭 가우시안 테이퍼 + 스트리크 FBM·미세 명멸, 축 정면 정렬(>0.88)·근접(<3.5m) 각도/거리 페이드 — 최대 알파 0.14(클램프 0.15), 블룸 임계 1.35 미만, 시야 방해·화이트아웃 0.
+- **3단 깊이 파티클** — 정점 셰이더 구동 `THREE.Points` 3레이어(CPU 0 · 시드 고정 · 모바일 0.72×):
+  `near` 하늘 티끌 150개(카메라 추적 20×9×20m · 2.4~5.2cm · 상승 0.10~0.26m/s · 황금), `mid` 황금 꽃가루 200개(56×26×56m · 9~19cm), `far` 원경 보케 200개(군도 ±105m × y −22~30m · 0.50~1.05m · 세룰리안↔골드). 천천히 상승·사인 흔들림·명멸, 근접/원거리 페이드, 픽셀 크기 상한(42/34/26px).
+- **시네마틱 스플릿 토닝 최종 미세 튜닝 (Pillar 4)** — AgX 유지 · `bloom threshold ≥ 1.35`(knee 0.42 · bloom 0.18) · IGN Dither ON · RCAS ON(sharpness 0.36 · denoise 0.34). 분리 톤: 그림자 청록-코발트 `shadowCool [0.878, 0.966, 1.152]` · 하이라이트 따뜻한 골드 `highlightWarm [1.128, 1.032, 0.858]` · look contrast 1.14 · slope 1.05 · saturation 1.29 · grade saturation 1.105 · vignette 0.30.
+- **검증(헤드리스 Chromium SwiftShader · 2027-01-02 · `tmp/gfx-w0203/audit-02-passB.json`)** — 콘솔 에러 0 · 경고 0 · 비로컬 요청 0(요청 295 · w02.passB.js 1건 증가) · 콜라이더 582 · 관통 0(자유 셀 이동 8,920건) · `sim` minDot 0.9664 / 0.8931 / 0.9996(Pass A와 동일) · 카메라 감사 128샘플 35차단 minClear 1.742(동일) · 포털 9기 · 에디터 열기/닫기 정상 · `edu.station` 기능 테스트 통과(8단원 · 퀴즈 스탬프 · 리로드 유지) · `graphics.core` 8/8 · 폴더 약 44.7MiB(45 이하).
+- 최종 산출물(비교샷): `tmp/flagship-02-b/compare-cover-ab.png` · `compare-overview-ab.png` · `compare-temple-dragon-ab.png`(아치·신전·금룡 3단) · `after-mobile-b.png` · 보너스 `compare-farsea-ab.png`.
+
 ## 실행
 
 ```bash
@@ -191,6 +207,7 @@ python3 -m http.server 8080
 - `vendor/scene/portal_magic.glb` · `vendor/scene/chest_treasure.glb` — Round 6 포털 · 보물상자
 - `vendor/w02.config.js` — 문구 · 팔레트(`editor.palette` 22종) · 카메라 · 조명/포스트 · 배치
 - `vendor/w02.passA.js` — Pass A 셰이딩 라이브러리(`PassAShade`) — Silver Mage 톤 매칭 · 석조/암반/금룡 입체 셰이딩 · 포털 룬 석조/소용돌이 셰이더 · `aH` 높이 베이킹
+- `vendor/w02.passB.js` — Pass B 대기 라이브러리(`PassBAtmos`) — 높이 기반 공중 안개 · 하늘 돔 구름바다 블렌드 · 신의 빛줄기 4장 · 3단 깊이 파티클 · 스플릿 토닝 미세 튜닝
 - `vendor/textures/` — Pass A 로컬 제작 커스텀 텍스처 8장(729KB): `temple_pediment_{albedo,normal,rough}.jpg` · `portal_stone_{albedo,normal,rough}.jpg` · `portal_vortex.jpg` · `astrolabe_albedo.jpg`
 - `vendor/world.engine.js` — 렌더러 · 스카이/포스트 · 건축 · 충돌 · 카메라 · 꾸미기용 호스트 훅(`__world.host`)
 - `vendor/w02.editor.js` — 꾸미기 스튜디오(팔레트 · 썸네일 · 기즈모 · 히스토리 · 저장/내보내기) · 검증 API `__world.editor`
