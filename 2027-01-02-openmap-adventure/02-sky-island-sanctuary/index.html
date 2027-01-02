@@ -27,6 +27,16 @@
 @font-face{font-family:'Pretendard';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-SemiBold.woff') format('woff')}
 @font-face{font-family:'Pretendard';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Bold.woff') format('woff')}
 @font-face{font-family:'Cinzel';font-weight:400 900;font-style:normal;font-display:swap;src:url('vendor/fonts/Cinzel.ttf') format('truetype')}
+/* 게임 폰트 — 메이플스토리 Light/Bold + 여기어때 잘난체 고딕 (로컬 번들, 외부 요청 0) */
+@font-face{font-family:'Maplestory';font-weight:300;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:500;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:800;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
 
 *,*::before,*::after{box-sizing:border-box}
 :root{
@@ -34,8 +44,9 @@
   --gold:#c8922f; --gold-hi:#e8b95a; --sky:#3f8fd0; --aqua:#58b7c9;
   --glass:rgba(248,252,255,.72); --glass-2:rgba(248,252,255,.88);
   --hair:rgba(255,255,255,.55); --hair-2:rgba(28,58,92,.16);
-  --sans:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-  --serif:'Cinzel',Georgia,'Times New Roman',serif;
+  --sans:'Maplestory','Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+  --display:'JalnanGothic','Maplestory',sans-serif;
+  --serif:'Cinzel','JalnanGothic',Georgia,'Times New Roman',serif;
   --shadow:0 18px 44px -20px rgba(14,40,72,.45);
   --pad:clamp(16px,2.4vw,34px);
 }
@@ -58,7 +69,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   background:radial-gradient(circle at 34% 30%, #fff7e2, #f3d891 58%, #dcae52 100%);
   box-shadow:0 0 0 1px rgba(255,255,255,.7) inset, 0 8px 22px -10px rgba(120,80,10,.6)}
 .emblem svg{width:25px;height:25px;display:block}
-.brand h1{margin:0;font-family:var(--sans);font-weight:300;font-size:clamp(1.36rem,2.2vw,1.9rem);letter-spacing:.06em;line-height:1.05;color:#10253c;text-shadow:0 1px 14px rgba(255,255,255,.75)}
+.brand h1{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(1.36rem,2.2vw,1.9rem);letter-spacing:.04em;line-height:1.1;color:#10253c;text-shadow:0 1px 14px rgba(255,255,255,.75)}
 .brand-sub{margin-top:5px;font-family:var(--serif);font-weight:500;font-size:.66rem;letter-spacing:.28em;color:#2f5d8c;text-shadow:0 1px 10px rgba(255,255,255,.7)}
 
 .hud-tr{right:var(--pad);top:clamp(14px,2.2vh,26px);display:flex;align-items:center;gap:8px}
@@ -107,7 +118,7 @@ html.drawer-open .dock #chips{pointer-events:none}
 .dr-head{position:relative;padding:30px 30px 20px 32px;border-bottom:1px solid var(--hair-2)}
 .dr-no{margin:0 0 14px;font-family:var(--serif);font-weight:600;font-size:.7rem;letter-spacing:.22em;color:var(--accent)}
 .dr-kick{margin:0 0 10px;font-size:.68rem;font-weight:600;letter-spacing:.22em;color:var(--ink3)}
-.dr-title{margin:0;font-family:var(--sans);font-weight:300;font-size:clamp(1.7rem,2.6vw,2.15rem);letter-spacing:.02em;line-height:1.14;color:#0f2439}
+.dr-title{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(1.7rem,2.6vw,2.15rem);letter-spacing:.02em;line-height:1.18;color:#0f2439}
 .dr-sub{margin:9px 0 0;font-family:var(--serif);font-weight:500;font-size:.74rem;letter-spacing:.24em;color:var(--accent)}
 .dr-close{position:absolute;top:22px;right:22px;padding:7px 12px;border-radius:999px;border:1px solid var(--hair-2);
   font-size:.68rem;letter-spacing:.08em;color:var(--ink2);background:rgba(255,255,255,.5);transition:background .2s,color .2s}
@@ -151,7 +162,7 @@ html.editor-open .rail>*{pointer-events:none}
 .st-head{position:relative;padding:22px 24px 14px 26px;border-bottom:1px solid var(--hair-2)}
 .st-armhint{display:none}
 .st-kick{margin:0 0 6px;font-family:var(--serif);font-weight:600;font-size:.6rem;letter-spacing:.24em;color:#2f8fe0}
-.st-title{margin:0;font-weight:300;font-size:1.5rem;letter-spacing:.03em;line-height:1.1;color:#0d2238}
+.st-title{margin:0;font-family:var(--display);font-weight:400;font-size:1.5rem;letter-spacing:.02em;line-height:1.15;color:#0d2238}
 .st-close{position:absolute;top:20px;right:20px;padding:7px 13px;border-radius:999px;border:1px solid var(--hair-2);font-size:.68rem;letter-spacing:.06em;color:var(--ink2);background:rgba(255,255,255,.6);transition:background .2s,color .2s}
 .st-close:hover{background:#17314d;color:#f2f8ff}
 .st-tools{display:flex;flex-wrap:wrap;gap:6px;padding:10px 22px 10px 24px;border-bottom:1px solid var(--hair-2)}
@@ -218,7 +229,7 @@ html.editor-open .dock #chips{pointer-events:none}
   box-shadow:0 0 0 1px rgba(255,255,255,.8) inset, 0 16px 34px -16px rgba(120,80,10,.55);animation:breath 2.6s ease-in-out infinite}
 .ld-emblem svg{width:34px;height:34px}
 @keyframes breath{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.03)}}
-.ld-main{margin:4px 0 0;font-weight:300;font-size:1.16rem;letter-spacing:.14em;color:#16324f}
+.ld-main{margin:4px 0 0;font-family:var(--display);font-weight:400;font-size:1.16rem;letter-spacing:.07em;color:#16324f}
 .ld-sub{margin:0;font-family:var(--serif);font-weight:500;font-size:.68rem;letter-spacing:.26em;color:#5681ab}
 .ld-bar{width:190px;height:2px;margin-top:8px;background:rgba(30,72,116,.16);overflow:hidden;border-radius:2px}
 .ld-bar i{display:block;width:40%;height:100%;background:linear-gradient(90deg, var(--gold), var(--gold-hi));animation:slide 1.3s ease-in-out infinite}
@@ -301,7 +312,7 @@ html.no3d .no3d-tip{display:grid;position:fixed;inset:0;place-items:center;z-ind
 #portalPrompt.is-on{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
 #portalPrompt.is-on:hover{transform:translate(-50%,-2px) scale(1.02)}
 #portalPrompt .pp-key{display:inline-grid;place-items:center;min-width:34px;height:28px;padding:0 8px;border-radius:9px;
-  background:linear-gradient(160deg,#ffd98a,#c08c2e);color:#2c1a04;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;
+  background:linear-gradient(160deg,#ffd98a,#c08c2e);color:#2c1a04;font-family:'JetBrains Mono','Maplestory',ui-monospace,monospace;font-size:12px;font-weight:700;
   box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5), 0 4px 10px rgba(120,70,10,.28)}
 #portalPrompt .pp-or{color:#7f93a8;font-weight:500}
 #portalPrompt .pp-click{color:#45627f;font-weight:600}
