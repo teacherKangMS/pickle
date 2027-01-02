@@ -4,8 +4,12 @@
      · humanoid bone map from gltf json (extensions.VRM.humanoid)
      · expression (blendshape) groups from extensions.VRM.blendShapeMaster
      · spring bones (secondary animation) from extensions.VRM.secondaryAnimation
-     · procedural skeleton animation authored for this rig (idle / walk / run /
-       jump / glide / land) — no cross-skeleton retargeting
+     · idle: real VRM Animation clip vendor/neutral1.vrma (CC0 1.0, Almighty
+       VRM animation writer — 52 humanoid bones incl. all 30 finger bones,
+       2.5 s Idle_Loop) retargeted onto this rig by the lightweight built-in
+       VRMA loader below (VRM 1.0 +Z → VRM 0.x −Z 180° conjugation)
+     · walk / run / jump / glide / land: procedural skeleton layers authored
+       for this rig; fingers always use the clip's relaxed 5-finger hand pose
    ===================================================================== */
 (function (global) {
   'use strict';
@@ -21,10 +25,144 @@
   var _v1 = new T.Vector3(), _v2 = new T.Vector3(), _v3 = new T.Vector3(), _v4 = new T.Vector3();
   var _m1 = new T.Matrix4();
   var _e1 = new T.Euler();
+  var _e2 = new T.Euler();
 
   function qx(a) { return _q1.setFromAxisAngle(_v1.set(1, 0, 0), a); }
   function qy(a) { return _q1.setFromAxisAngle(_v1.set(0, 1, 0), a); }
   function qz(a) { return _q1.setFromAxisAngle(_v1.set(0, 0, 1), a); }
+
+  /* =====================================================================
+     VRMA — lightweight loader for the CC0 idle clip neutral1.vrma
+     · binary glTF 2.0 (JSON chunk + BIN chunk) + VRMC_vrm_animation
+     · 52 humanoid rotation tracks + hips translation; the 30 finger tracks are
+       constant in neutral1 (a softly closed hand, eased to a relaxed hand by
+       TUNE.vrma.fingerRelax so all five digits read clearly on this rig)
+     · VRM 1.0 normalized rest pose faces +Z with left = +X; this VRM 0.x rig
+       rests facing −Z with left = −X and identity rest rotations, so every
+       local rotation is conjugated by the 180° Y turn:  (x,y,z,w) → (−x,y,−z,w)
+       and the hips translation delta flips x/z: (dx,dy,dz) → (−dx,dy,−dz)
+     · sampled directly with THREE.Quaternion (no ESM / three-vrm-animation)
+     ===================================================================== */
+  var VRMA_SCRIPT_DIR = (function () {
+    try {
+      var s = typeof document !== 'undefined' ? document.currentScript : null;
+      if (s && s.src) return s.src.replace(/[?#].*$/, '').replace(/\/[^\/]*$/, '/');
+    } catch (e) {}
+    return '';
+  })();
+  var VRMA_DEFAULT_URL = VRMA_SCRIPT_DIR + 'neutral1.vrma';
+
+  /* VRM 1.0 humanoid bone name → VRM 0.x humanoid key (our rig's map) */
+  function vrmaBoneToVrm0(n) {
+    if (/ThumbMetacarpal$/.test(n)) return n.replace(/ThumbMetacarpal$/, 'ThumbProximal');
+    if (/ThumbProximal$/.test(n)) return n.replace(/ThumbProximal$/, 'ThumbIntermediate');
+    return n;   /* ThumbDistal + Index/Middle/Ring/Little + body bones share names */
+  }
+
+  function parseVRMA(buf) {
+    var dv = new DataView(buf);
+    if (dv.byteLength < 20 || dv.getUint32(0, true) !== 0x46546C67) return null;  /* 'glTF' */
+    var off = 12, json = null, binStart = -1, binLen = 0;
+    while (off + 8 <= dv.byteLength) {
+      var clen = dv.getUint32(off, true), ctype = dv.getUint32(off + 4, true);
+      off += 8;
+      if (ctype === 0x4E4F534A) {                                                 /* 'JSON' */
+        var u8 = new Uint8Array(buf, off, clen);
+        var txt = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8').decode(u8) : String.fromCharCode.apply(null, u8);
+        json = JSON.parse(txt);
+      } else if (ctype === 0x004E4942) {                                           /* 'BIN\0' */
+        binStart = off; binLen = clen;
+      }
+      off += clen;
+      if (json && binStart >= 0) break;
+    }
+    if (!json || binStart < 0) return null;
+    var ext = json.extensions && json.extensions.VRMC_vrm_animation;
+    var hb = ext && ext.humanoid && ext.humanoid.humanBones;
+    var anim = json.animations && json.animations[0];
+    if (!hb || !anim) return null;
+    var nodes = json.nodes || [];
+
+    function readAcc(idx) {
+      var a = json.accessors[idx], bv = json.bufferViews[a.bufferView];
+      var comps = a.type === 'SCALAR' ? 1 : a.type === 'VEC3' ? 3 : a.type === 'VEC4' ? 4 : 0;
+      if (!comps || a.componentType !== 5126) return null;                        /* float32 only */
+      var base = binStart + (bv.byteOffset || 0) + (a.byteOffset || 0);
+      var stride = bv.byteStride || comps * 4;
+      var out = new Float32Array(a.count * comps);
+      for (var i = 0; i < a.count; i++) {
+        for (var c = 0; c < comps; c++) out[i * comps + c] = dv.getFloat32(base + i * stride + c * 4, true);
+      }
+      return out;
+    }
+
+    var nodeBone = {};
+    for (var k in hb) { if (Object.prototype.hasOwnProperty.call(hb, k)) nodeBone[hb[k].node] = vrmaBoneToVrm0(k); }
+
+    var clip = { duration: 0, tracks: {}, hipsTrans: null, hipsRestY: 0 };
+    var chs = anim.channels || [], smps = anim.samplers || [];
+    for (var ci = 0; ci < chs.length; ci++) {
+      var ch = chs[ci];
+      var boneKey = nodeBone[ch.target.node];
+      if (!boneKey) continue;
+      var sp = smps[ch.sampler];
+      var times = readAcc(sp.input), vals = readAcc(sp.output);
+      if (!times || !vals) continue;
+      var cnt = times.length;
+      var tt = times[cnt - 1];
+      if (tt > clip.duration) clip.duration = tt;
+      if (ch.target.path === 'rotation') {
+        var q = new Float32Array(cnt * 4);
+        for (var i = 0; i < cnt; i++) {
+          q[i * 4] = -vals[i * 4]; q[i * 4 + 1] = vals[i * 4 + 1]; q[i * 4 + 2] = -vals[i * 4 + 2]; q[i * 4 + 3] = vals[i * 4 + 3];
+        }
+        clip.tracks[boneKey] = { t: times, q: q, n: cnt };
+      } else if (ch.target.path === 'translation' && boneKey === 'hips') {
+        var nd = nodes[ch.target.node];
+        var rest = nd && nd.translation ? nd.translation : [0, 0, 0];
+        clip.hipsRestY = rest[1] || 0;
+        var d = new Float32Array(cnt * 3);
+        for (var j = 0; j < cnt; j++) {
+          d[j * 3] = -(vals[j * 3] - rest[0]);
+          d[j * 3 + 1] = (vals[j * 3 + 1] - rest[1]);
+          d[j * 3 + 2] = -(vals[j * 3 + 2] - rest[2]);
+        }
+        clip.hipsTrans = { t: times, d: d, n: cnt };
+      }
+    }
+    if (!clip.tracks.hips || !(clip.duration > 0)) return null;
+    return clip;
+  }
+
+  var _vrmaCache = {};
+  var _vvId = new T.Quaternion(0, 0, 0, 1);
+  function loadVRMA(url, cb) {
+    if (!url || typeof XMLHttpRequest === 'undefined') { cb(null); return; }
+    var ent = _vrmaCache[url];
+    if (ent) {
+      if (ent.clip || ent.failed) { cb(ent.clip); return; }
+      ent.cbs.push(cb); return;
+    }
+    ent = _vrmaCache[url] = { clip: null, failed: false, cbs: [cb] };
+    function finish(clip) {
+      ent.clip = clip || null; ent.failed = !clip;
+      var cbs = ent.cbs; ent.cbs = [];
+      for (var i = 0; i < cbs.length; i++) { try { cbs[i](ent.clip); } catch (e) {} }
+    }
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', url, true);
+      xhr.responseType = 'arraybuffer';
+      xhr.onload = function () {
+        var ok = xhr.response && (xhr.status === 200 || xhr.status === 206 || xhr.status === 0);
+        var clip = null;
+        if (ok) { try { clip = parseVRMA(xhr.response); } catch (e) { clip = null; } }
+        finish(clip);
+      };
+      xhr.onerror = function () { finish(null); };
+      xhr.send();
+    } catch (e) { finish(null); }
+  }
 
   function VRMHero(gltf, opts) {
     opts = opts || {};
@@ -143,7 +281,117 @@
     this.footOffset = 0;
     this.sole = 0;
     this._frame = 0;
+
+    /* ---- VRMA idle clip (vendor/neutral1.vrma, CC0) ---- */
+    this.vrma = null;           // parsed clip once loaded
+    this.vrmaReady = false;
+    this.vrmaFailed = false;
+    this.vrmaTracks = [];       // rotation tracks bound to our bones
+    this.vrmaFingers = null;    // byte-frozen relaxed hand pose (node name → local quat)
+    this.vrmaHips = null;
+    this.vrmaHipsPos = new T.Vector3();
+    this.vrmaHipScale = 1;
+    var vrmaUrl = opts.vrmaUrl === undefined ? VRMA_DEFAULT_URL : opts.vrmaUrl;
+    if (vrmaUrl) {
+      loadVRMA(vrmaUrl, function (clip) { self._bindVRMA(clip); });
+    }
   }
+
+  VRMHero.prototype._bindVRMA = function (clip) {
+    if (!clip || !clip.tracks) { this.vrmaFailed = true; return; }
+    var trs = [], fingers = {};
+    for (var key in clip.tracks) {
+      if (!Object.prototype.hasOwnProperty.call(clip.tracks, key)) continue;
+      var bone = this.h[key];
+      if (!bone) continue;
+      var tk = clip.tracks[key];
+      var isFinger = /^(left|right)(Thumb|Index|Middle|Ring|Little)/.test(key);
+      var restQ = this.restQ[bone.name] || null;
+      if (isFinger) {
+        /* finger channels are constant in neutral1.vrma → bake the natural relaxed
+           5-finger pose (3 joints per digit, thumb included) as the hand base pose.
+           fingerRelax < 1 eases each joint's curl angle toward rest (the raw clip
+           closes the fingers into a soft fist at ~77° per joint). */
+        var fq = new T.Quaternion(tk.q[0], tk.q[1], tk.q[2], tk.q[3]);
+        var fr = TUNE.vrma && TUNE.vrma.fingerRelax !== undefined ? TUNE.vrma.fingerRelax : 1;
+        if (fr < 1) fq.slerp(_vvId, 1 - fr);
+        if (restQ) fq.premultiply(restQ);
+        fingers[bone.name] = fq;
+      }
+      var armSign = key === 'leftUpperArm' ? -1 : (key === 'rightUpperArm' ? 1 : 0);
+      var isUpLeg = key === 'leftUpperLeg' || key === 'rightUpperLeg';
+      trs.push({ key: key, bone: bone, t: tk.t, q: tk.q, n: tk.n, out: new T.Quaternion(), restQ: restQ, isFinger: isFinger, armSign: armSign, isUpLeg: isUpLeg });
+    }
+    if (!trs.length) { this.vrmaFailed = true; return; }
+    this.vrma = clip;
+    this.vrmaTracks = trs;
+    this.vrmaFingers = fingers;
+    this.vrmaHips = clip.hipsTrans || null;
+    this.vrmaHipScale = clip.hipsRestY > 0 ? this.hipY / clip.hipsRestY : 1;
+    this.vrmaReady = true;
+  };
+
+  var _vv1 = new T.Quaternion(), _vv2 = new T.Quaternion(), _vv3 = new T.Quaternion(), _vvAx = new T.Vector3(0, 0, 1);
+  VRMHero.prototype._sampleVRMA = function (t) {
+    var clip = this.vrma;
+    if (!clip) return;
+    var dur = clip.duration || 1e-3;
+    var tt = t % dur; if (tt < 0) tt += dur;
+    var trs = this.vrmaTracks;
+    for (var i = 0; i < trs.length; i++) {
+      var tr = trs[i];
+      if (tr.isFinger) continue;
+      var ts = tr.t, n = tr.n, i0 = 0, i1 = 0, u = 0;
+      if (tt <= ts[0]) { i0 = i1 = 0; }
+      else if (tt >= ts[n - 1]) { i0 = i1 = n - 1; }
+      else {
+        var lo = 0, hi = n - 1;
+        while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (ts[mid] <= tt) lo = mid; else hi = mid; }
+        i0 = lo; i1 = hi; u = (tt - ts[i0]) / (ts[i1] - ts[i0]);
+      }
+      var q = tr.q;
+      _vv1.set(q[i0 * 4], q[i0 * 4 + 1], q[i0 * 4 + 2], q[i0 * 4 + 3]);
+      if (i1 === i0) tr.out.copy(_vv1);
+      else {
+        _vv2.set(q[i1 * 4], q[i1 * 4 + 1], q[i1 * 4 + 2], q[i1 * 4 + 3]);
+        if (_vv1.dot(_vv2) < 0) _vv2.set(-_vv2.x, -_vv2.y, -_vv2.z, -_vv2.w);
+        tr.out.copy(_vv1).slerp(_vv2, u);
+      }
+      if (tr.restQ) tr.out.premultiply(tr.restQ);
+      if (tr.isUpLeg) {
+        var la = TUNE.vrma && TUNE.vrma.legAbd !== undefined ? TUNE.vrma.legAbd : 1;
+        if (la !== 1) {
+          _e2.setFromQuaternion(tr.out, 'YXZ');
+          _e2.z *= la;
+          tr.out.setFromEuler(_e2);
+        }
+      }
+      if (tr.armSign) {
+        /* proportion fix: abduct the upper arms outward so the hands hang clear of
+           this rig's wider skirt (rotation about the model-space Z axis at the shoulder) */
+        var ao = TUNE.vrma && TUNE.vrma.armOut ? TUNE.vrma.armOut : 0;
+        if (ao) tr.out.premultiply(_vv3.setFromAxisAngle(_vvAx, tr.armSign * ao));
+        var af = TUNE.vrma && TUNE.vrma.armFwd ? TUNE.vrma.armFwd : 0;
+        if (af) tr.out.premultiply(_vv3.setFromAxisAngle(_vvAx.set(1, 0, 0), af));
+        _vvAx.set(0, 0, 1);
+      }
+    }
+    if (this.vrmaHips && this.b.hips) {
+      var h = this.vrmaHips, d = h.d, th = h.t, nh = h.n, j0 = 0, j1 = 0, uh = 0;
+      if (tt <= th[0]) { j0 = j1 = 0; }
+      else if (tt >= th[nh - 1]) { j0 = j1 = nh - 1; }
+      else {
+        var lo2 = 0, hi2 = nh - 1;
+        while (hi2 - lo2 > 1) { var mid2 = (lo2 + hi2) >> 1; if (th[mid2] <= tt) lo2 = mid2; else hi2 = mid2; }
+        j0 = lo2; j1 = hi2; uh = (tt - th[j0]) / (th[j1] - th[j0]);
+      }
+      var sc = this.vrmaHipScale;
+      this.vrmaHipsPos.copy(this.restHip);
+      this.vrmaHipsPos.x += (d[j0 * 3] + (d[j1 * 3] - d[j0 * 3]) * uh) * sc;
+      this.vrmaHipsPos.y += (d[j0 * 3 + 1] + (d[j1 * 3 + 1] - d[j0 * 3 + 1]) * uh) * sc;
+      this.vrmaHipsPos.z += (d[j0 * 3 + 2] + (d[j1 * 3 + 2] - d[j0 * 3 + 2]) * uh) * sc;
+    }
+  };
 
   VRMHero.prototype.applyMaterials = function (opt) {
     var self = this, o = opt || {};
@@ -239,6 +487,7 @@
           kind: isSleeve ? 'sleeve' : 'cloth',
           side: rp.x < 0 ? -1 : 1,
           frontness: Math.max(0, -rp.z) / 0.09,    // 1 = front panel, ~0.5 = side, 0 = back
+          lateral: (rp.x * rp.x) / Math.max(1e-6, rp.x * rp.x + rp.z * rp.z),  // 1 = side panel, 0 = front/back centre
           driveQ: new T.Quaternion()
         });
       }
@@ -333,9 +582,9 @@
       elbow: 0.340, elbowBr: 0.028,           // ~19.5° soft elbow flexion
       shoulderDrop: 0.050, shoulderBr: 0.020, // shoulder girdle relaxes, lifts on inhale
       wristFlex: 0.050,                       // hand hangs neutral, slight palmar flexion
-      curl: 0.42, curlBr: 0.018,              // relaxed finger curl (≈60° total per finger)
-      thumb: 0.50, thumbAdd: 0.18,            // thumb curls softly and rests near the index
-      splay: 1.0,                             // close the T-pose finger fan
+      curl: 0.95, curlBr: 0.018,              // fallback hand only (neutral1.vrma supplies the real relaxed hand)
+      thumb: 0.32, thumbAdd: 0.0,             // no sideways thumb break (spider-hand fix)
+      splay: 2.5,                             // fallback only: closes the T-pose finger fan
       breath: 1.75, breathBob: 0.0030,
       sway: 0.50,                             // slow weight shift (~12.5 s cycle)
       shift: 0.013, roll: 0.028, yaw: 0.020,  // pelvis glide / tilt / turn
@@ -348,20 +597,30 @@
       armLower: 1.270, armSwing: 0.22, armSwingBias: 0.42, armTwist: 0.46,
       armOut: 0.42, elbowBack: 1.0,           // as an arm drifts back the elbow bends and lifts it off the skirt
       shoulderDrop: 0.05, elbowBase: 0.36, elbowSwing: 0.22, wristFlex: 0.05,
-      curl: 0.46, thumb: 0.55, thumbAdd: 0.20, splay: 0.85
+      curl: 0.95, thumb: 0.32, thumbAdd: 0.0, splay: 2.5
     },
     run: {
       armLower: 1.250, armSwing: 0.60, armSwingBias: 0.16, armTwist: 0.46,
       shoulderDrop: 0.05, elbowBase: 1.16, elbowSwing: 0.26, wristFlex: 0.05,
-      curl: 0.78, thumb: 0.60, thumbAdd: 0.22, splay: 0.70
+      curl: 1.05, thumb: 0.35, thumbAdd: 0.0, splay: 2.5
     },
-    jump: { armLower: 0.80, elbow: 0.62, curl: 0.52, thumb: 0.55, thumbAdd: 0.20 },
-    glide: { armLower: 0.52, elbow: 0.24, curl: 0.34, thumb: 0.40, thumbAdd: 0.16 },
-    land: { armLower: 0.92, elbow: 0.48, curl: 0.46, thumb: 0.50, thumbAdd: 0.18 },
+    jump: { armLower: 0.80, elbow: 0.62, curl: 0.95, thumb: 0.32, thumbAdd: 0.0 },
+    glide: { armLower: 0.52, elbow: 0.24, curl: 0.85, thumb: 0.28, thumbAdd: 0.0 },
+    land: { armLower: 0.92, elbow: 0.48, curl: 0.95, thumb: 0.32, thumbAdd: 0.0 },
     /* skirt cloth drive: panels follow their same-side thigh (kBase + kFront·frontness),
-       forward-thigh panels also lift with the knee (same response as the v3.0 rig) */
-    cloth: { kBase: 0.95, kFront: 0.04, knee: 0.10 },
-    /* per-digit curl multipliers [proximal, middle, distal] and fan closing (rad at splay=1) */
+       forward-thigh panels also lift with the knee (same response as the v3.0 rig);
+       kAbd adds the thigh's sideways (abduction) angle so a wide idle stance keeps the
+       thigh inside its panel */
+    cloth: { kBase: 0.95, kFront: 0.04, knee: 0.10, kAbd: 1.35, abdMin: 0.90 },
+    /* neutral1.vrma retarget proportion fix: this rig's shoulders are narrower and its
+       skirt wider than the clip's authoring skeleton, so the hanging arms abduct a
+       little outward to clear the skirt (radians), the stance's thigh abduction is
+       scaled (legAbd) to fit the skirt, and the clip's closed-hand finger curl (77°
+       per joint → a fist on these shorter fingers) is eased to a natural relaxed hand
+       (fingerRelax 0.40 → ~31° per joint, all 5 digits clearly readable, no thumb pinch) */
+    vrma: { armOut: 0.295, armFwd: 0.0, legAbd: 0.85, fingerRelax: 0.40 },
+    /* per-digit curl multipliers [proximal, middle, distal] — fallback path only:
+       with neutral1.vrma loaded the 30 finger bones take the clip's relaxed hand pose */
     fingers: {
       seg: {
         Index: [0.80, 1.00, 0.72],
@@ -541,7 +800,7 @@
     A.lArm.twist += -0.10 * w; A.rArm.twist += 0.10 * w;
     A.lFore.bend += K.elbow * w; A.rFore.bend += K.elbow * w;
     A.head.x += -0.06 * w;
-    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += 0.6 * w;
+    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += 2.5 * w;
   }
 
   /* --- GLIDE (body tilted forward by the engine; arms swept like wings, legs trailing) --- */
@@ -558,7 +817,7 @@
     A.lArm.swing += -0.34 * w; A.rArm.swing += -0.34 * w;
     A.lArm.twist += -0.30 * w; A.rArm.twist += 0.30 * w;
     A.lFore.bend += K.elbow * w; A.rFore.bend += K.elbow * w;
-    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += 0.5 * w;
+    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += 2.5 * w;
   }
 
   /* --- LAND (soft knee absorb) --- */
@@ -574,7 +833,7 @@
     A.lArm.swing += 0.20 * w; A.rArm.swing += 0.20 * w;
     A.lFore.bend += K.elbow * w; A.rFore.bend += K.elbow * w;
     A.head.x += 0.04 * w;
-    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += 0.6 * w;
+    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += 2.5 * w;
   }
 
   /* --- apply accumulated pose to the skeleton --- */
@@ -621,29 +880,41 @@
     if (b.lHand) { _e1.set(A.lHand.x, A.lHand.y, A.lHand.z, 'XYZ'); b.lHand.quaternion.setFromEuler(_e1); }
     if (b.rHand) { _e1.set(-A.rHand.x, -A.rHand.y, -A.rHand.z, 'XYZ'); b.rHand.quaternion.setFromEuler(_e1); }
 
-    /* fingers: curl about local Z (+ left / − right), splay about local Y (closes the T-pose fan) */
-    var FS = TUNE.fingers;
-    for (var sd = 0; sd < 2; sd++) {
-      var side = sd === 0 ? 'l' : 'r';
-      var sign = sd === 0 ? 1 : -1;
-      var sets = this.fingerSets[side];
-      var ampCurl = A.curl + (sd === 0 ? A.curlL : A.curlR);
-      for (var d = 0; d < DIGITS.length; d++) {
-        var dg = DIGITS[d], chain = sets[dg];
-        if (!chain) continue;
-        var segs = FS.seg[dg];
-        for (var k = 0; k < chain.length && k < 3; k++) {
-          var q = chain[k].quaternion.copy(restQ(chain[k]));
-          if (k === 0) q.multiply(_q2.setFromAxisAngle(_v1.set(0, 1, 0), sign * SPLAY_SIGN[dg] * FS.close[dg] * A.splay));
-          q.multiply(_q1.setFromAxisAngle(_v1.set(0, 0, 1), sign * ampCurl * segs[k]));
-        }
+    /* fingers: relaxed 5-finger hand pose baked from neutral1.vrma (30 finger
+       bones · thumb metacarpal/proximal/distal + 4 digits × 3 joints) — used in
+       every state so walk/run keep the same natural hand. Procedural curl only
+       runs as a fallback when the clip could not be loaded (no splay/thumbAdd
+       sideways breaking any more). */
+    if (this.vrmaFingers) {
+      for (var fn in this.vrmaFingers) {
+        if (!Object.prototype.hasOwnProperty.call(this.vrmaFingers, fn)) continue;
+        var fb = this.bones[fn];
+        if (fb) fb.quaternion.copy(this.vrmaFingers[fn]);
       }
-      /* thumb: adduction about Z (mirrored sign), curl about Y (same side sign) */
-      var th = this.thumbSets[side];
-      for (var m = 0; m < th.length && m < 3; m++) {
-        var qt = th[m].quaternion.copy(restQ(th[m]));
-        if (FS.thumbAddF[m]) qt.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), -sign * A.thumbAdd * FS.thumbAddF[m]));
-        if (FS.thumbCurlF[m]) qt.multiply(_q1.setFromAxisAngle(_v1.set(0, 1, 0), sign * A.thumb * FS.thumbCurlF[m]));
+    } else {
+      var FS = TUNE.fingers;
+      for (var sd = 0; sd < 2; sd++) {
+        var side = sd === 0 ? 'l' : 'r';
+        var sign = sd === 0 ? 1 : -1;
+        var sets = this.fingerSets[side];
+        var ampCurl = A.curl + (sd === 0 ? A.curlL : A.curlR);
+        for (var d = 0; d < DIGITS.length; d++) {
+          var dg = DIGITS[d], chain = sets[dg];
+          if (!chain) continue;
+          var segs = FS.seg[dg];
+          for (var k = 0; k < chain.length && k < 3; k++) {
+            var q = chain[k].quaternion.copy(restQ(chain[k]));
+            if (k === 0 && A.splay) q.multiply(_q2.setFromAxisAngle(_v1.set(0, 1, 0), sign * SPLAY_SIGN[dg] * FS.close[dg] * A.splay));
+            q.multiply(_q1.setFromAxisAngle(_v1.set(0, 0, 1), sign * ampCurl * segs[k]));
+          }
+        }
+        /* thumb: adduction about Z (mirrored sign), curl about Y (same side sign) */
+        var th = this.thumbSets[side];
+        for (var m = 0; m < th.length && m < 3; m++) {
+          var qt = th[m].quaternion.copy(restQ(th[m]));
+          if (FS.thumbAddF[m] && A.thumbAdd) qt.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), -sign * A.thumbAdd * FS.thumbAddF[m]));
+          if (FS.thumbCurlF[m]) qt.multiply(_q1.setFromAxisAngle(_v1.set(0, 1, 0), sign * A.thumb * FS.thumbCurlF[m]));
+        }
       }
     }
 
@@ -705,15 +976,45 @@
     this.walkPhase %= PI * 2 * 1000; this.runPhase %= PI * 2 * 1000;
 
     var A = makeAcc();
-    if (wI > 0.001) addIdle(A, t, wI);
-    if (wW > 0.001) addWalk(A, this.walkPhase, wW);
-    if (wR > 0.001) addRun(A, this.runPhase, wR);
-    if (wJ > 0.001) addJump(A, wJ);
-    if (wG > 0.001) addGlide(A, t, wG);
-    if (wL > 0.001) addLand(A, wL);
+    var vrmaOn = !!(this.vrma && this.vrmaTracks && this.vrmaTracks.length);
+    if (vrmaOn) {
+      /* idle comes from neutral1.vrma; the procedural layers only carry the
+         locomotion states (renormalised so a half-walk/half-idle transition
+         slerps pure walk → pure clip pose) */
+      var wNon = wW + wR + wJ + wG + wL;
+      if (wNon > 1e-4) {
+        var kw = 1 / wNon;
+        if (wW > 0.001) addWalk(A, this.walkPhase, wW * kw);
+        if (wR > 0.001) addRun(A, this.runPhase, wR * kw);
+        if (wJ > 0.001) addJump(A, wJ * kw);
+        if (wG > 0.001) addGlide(A, t, wG * kw);
+        if (wL > 0.001) addLand(A, wL * kw);
+      }
+    } else {
+      /* fallback when the clip is unavailable: procedural idle as before */
+      if (wI > 0.001) addIdle(A, t, wI);
+      if (wW > 0.001) addWalk(A, this.walkPhase, wW);
+      if (wR > 0.001) addRun(A, this.runPhase, wR);
+      if (wJ > 0.001) addJump(A, wJ);
+      if (wG > 0.001) addGlide(A, t, wG);
+      if (wL > 0.001) addLand(A, wL);
+    }
 
-    /* --- flight pose override blend: while airborne keep the legs/arms from idle mixing oddly --- */
     this._applyPose(A);
+
+    /* --- neutral1.vrma idle layer: retargeted clip slerped over the procedural
+           pose by the idle weight (wI = 1 while standing → pure clip) --- */
+    if (vrmaOn && wI > 0.0005) {
+      this._sampleVRMA(t);
+      for (var vi = 0; vi < this.vrmaTracks.length; vi++) {
+        var vtr = this.vrmaTracks[vi];
+        if (vtr.isFinger) continue;                 /* fingers already hold the clip's hand pose */
+        vtr.bone.quaternion.slerp(vtr.out, wI);
+      }
+      if (this.vrmaHips && this.vrmaHipsPos && this.b.hips) {
+        this.b.hips.position.lerp(this.vrmaHipsPos, wI);
+      }
+    }
 
     /* --- foot planting: lowest sole point sits exactly on the rig floor (local y = 0) --- */
     this._syncWorld();
@@ -728,17 +1029,28 @@
       this.footOffset = this.sole;
     }
 
-    /* --- skirt panels follow the same-side thigh (keeps the leg from clipping the cloth) --- */
+    /* --- skirt panels follow the same-side thigh (keeps the leg from clipping the cloth).
+           Thigh swing / knee bend are read back from the FINAL bone rotations so the
+           cloth follows the neutral1.vrma idle thigh as well as the procedural walk/run. --- */
     var CK = TUNE.cloth;
     for (var si = 0; si < this.springs.length; si++) {
       var ch = this.springs[si];
       if (ch.kind !== 'cloth') { ch.driveQ.identity(); continue; }
-      var legSw = ch.side < 0 ? A.lUpLeg.x : A.rUpLeg.x;
-      var legKn = ch.side < 0 ? A.lLowLeg.bend : A.rLowLeg.bend;
+      var upB = ch.side < 0 ? this.b.lUpLeg : this.b.rUpLeg;
+      var loB = ch.side < 0 ? this.b.lLowLeg : this.b.rLowLeg;
+      var legSw = 0, legKn = 0, legZ = 0;
+      if (upB) { _e2.setFromQuaternion(upB.quaternion, 'YXZ'); legSw = _e2.x; legZ = _e2.z; }
+      if (loB) { _e2.setFromQuaternion(loB.quaternion, 'YXZ'); legKn = -_e2.x; }
       var f = ch.frontness;                                   // 0..1
       var k = CK.kBase + CK.kFront * f;                       // every panel follows its same-side thigh
       var th = legSw * k + Math.max(0, legSw) * legKn * CK.knee * f;
       ch.driveQ.setFromAxisAngle(_v1.set(1, 0, 0), th);
+      var kAbd = CK.kAbd === undefined ? 0 : CK.kAbd;
+      if (kAbd) {
+        var lat = ch.lateral === undefined ? 1 : ch.lateral;
+        var aMin = CK.abdMin === undefined ? 0 : CK.abdMin;
+        ch.driveQ.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), legZ * kAbd * (aMin + (1 - aMin) * lat)));
+      }
     }
 
     /* --- spring bones (cloth + sleeves) --- */
@@ -848,6 +1160,7 @@
     out.blink = +(this._blinkVal || 0).toFixed(2); out.joy = +(this._joyVal || 0).toFixed(2);
     out.springs = this.springs.length;
     out.morph = this.morphMesh ? this.morphMesh.morphTargetInfluences.length : 0;
+    out.vrma = this.vrmaReady ? (this.vrmaTracks ? this.vrmaTracks.length : 0) : (this.vrmaFailed ? 'failed' : 'pending');
     out.state = this.lastState;
     return out;
   };
