@@ -930,9 +930,7 @@
   heroRoot.rotation.order = 'YXZ';
   scene.add(heroRoot);
   var heroModel = null, headBone = null, bonesByName = {};
-  var mixer = null, actIdle = null, actRun = null, actWalk = null;
-  var heroState = { k: 1, hipY: 0.98, headWorld: V3(0, 1.6, 0) };
-  var ribbons = [];
+  var heroState = { k: 1, hipY: 0.85, headWorld: V3(0, 1.5, 0) };
 
   function loadGLTF(url) {
     return new Promise(function (res, rej) {
@@ -941,191 +939,27 @@
     });
   }
 
-  function rotateBoneWorld(bone, axisLocal, angle) {
-    if (!bone || !angle) return;
-    var hq = heroRoot.getWorldQuaternion(new THREE.Quaternion());
-    var axis = axisLocal.clone().normalize().applyQuaternion(hq);
-    var qW = new THREE.Quaternion().setFromAxisAngle(axis, angle);
-    var pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-    var lq = pq.clone().invert().multiply(qW).multiply(pq);
-    bone.quaternion.premultiply(lq);
-  }
-  function rot(name, ax, ay, az, ang, w) {
-    if (!w) return;
-    rotateBoneWorld(bonesByName[name], V3(ax, ay, az), ang * w);
-  }
-  var AX = V3(1, 0, 0), AY = V3(0, 1, 0), AZ = V3(0, 0, 1);
+  /* hero pose is authored for the VRM rig (vendor/vrm-hero.js): humanoid bones only,
+     idle / walk / run / jump / glide layers blended by the locomotion weights. */
 
-  /* --- gentle air poses (clamped to safe anatomical ranges; layered after mixer.update) --- */
-  function poseJump(w) {
-    w = clamp(w, 0, 1) * 0.85;
-    rot('mixamorigLeftUpLeg', 1, 0, 0, -0.42, w);
-    rot('mixamorigLeftLeg', 1, 0, 0, 0.55, w);
-    rot('mixamorigRightUpLeg', 1, 0, 0, -0.10, w);
-    rot('mixamorigRightLeg', 1, 0, 0, 0.28, w);
-    rot('mixamorigLeftArm', 0, 0, 1, 0.30, w); rot('mixamorigLeftArm', 1, 0, 0, -0.18, w);
-    rot('mixamorigRightArm', 0, 0, 1, -0.30, w); rot('mixamorigRightArm', 1, 0, 0, -0.18, w);
-    rot('mixamorigLeftForeArm', 0, 0, 1, 0.22, w); rot('mixamorigRightForeArm', 0, 0, 1, -0.22, w);
-    rot('mixamorigSpine', 1, 0, 0, 0.10, w);
-    rot('mixamorigHead', 1, 0, 0, -0.10, w);
-  }
-  function poseGlide(w) {
-    w = clamp(w, 0, 1) * 0.8;
-    rot('mixamorigLeftArm', 1, 0, 0, 0.28, w); rot('mixamorigRightArm', 1, 0, 0, 0.28, w);
-    rot('mixamorigLeftArm', 0, 0, 1, 0.34, w); rot('mixamorigRightArm', 0, 0, 1, -0.34, w);
-    rot('mixamorigLeftForeArm', 1, 0, 0, -0.14, w); rot('mixamorigRightForeArm', 1, 0, 0, -0.14, w);
-    rot('mixamorigLeftUpLeg', 1, 0, 0, 0.10, w); rot('mixamorigRightUpLeg', 1, 0, 0, 0.04, w);
-    rot('mixamorigLeftLeg', 1, 0, 0, 0.16, w); rot('mixamorigRightLeg', 1, 0, 0, 0.22, w);
-    rot('mixamorigHead', 1, 0, 0, -0.22, w); rot('mixamorigNeck', 1, 0, 0, -0.08, w);
-    rot('mixamorigSpine', 1, 0, 0, -0.04, w);
-  }
-  function poseRunLean(w) {
-    w = clamp(w, 0, 1);
-    rot('mixamorigSpine', 1, 0, 0, 0.08, w);
-    rot('mixamorigHead', 1, 0, 0, -0.08, w);
-  }
-
-  /* --- ribbon (flowing scarf / wings of light) --- */
-  function makeRibbon(cfg) {
-    var N = cfg.segments || 26;
-    var geo = new THREE.BufferGeometry();
-    var pos = new Float32Array((N + 1) * 2 * 3);
-    var uv = new Float32Array((N + 1) * 2 * 2);
-    var idx = [];
-    for (var i = 0; i <= N; i++) {
-      uv[i * 4] = 0; uv[i * 4 + 1] = i / N; uv[i * 4 + 2] = 1; uv[i * 4 + 3] = i / N;
-      if (i < N) { var a = i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, c, b, b, c, d); }
-    }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.setIndex(idx);
-    var mat = new THREE.MeshStandardMaterial({
-      color: cfg.color, roughness: cfg.roughness || 0.45, metalness: cfg.metalness || 0.1,
-      side: THREE.DoubleSide, transparent: true, opacity: cfg.opacity === undefined ? 1 : cfg.opacity,
-      emissive: cfg.emissive || 0x000000, emissiveIntensity: cfg.emissiveIntensity || 0,
-      depthWrite: cfg.depthWrite !== false
-    });
-    if (cfg.additive) { mat.blending = THREE.AdditiveBlending; mat.depthWrite = false; mat.transparent = true; mat.toneMapped = false; }
-    var mesh = new THREE.Mesh(geo, mat);
-    mesh.frustumCulled = false;
-    mesh.position.set(cfg.anchor[0], cfg.anchor[1], cfg.anchor[2]);
-    mesh.renderOrder = cfg.renderOrder || 2;
-    heroRoot.add(mesh);
-    return {
-      mesh: mesh, N: N, cfg: cfg,
-      update: function (t, speed, phase) {
-        var p = geo.attributes.position.array;
-        var L = cfg.length, w0 = cfg.width0, w1 = cfg.width1;
-        var yawOff = cfg.yawOffset || 0;
-        for (var i2 = 0; i2 <= N; i2++) {
-          var s = i2 / N;
-          var flutter = cfg.amp * Math.pow(s, 0.9) * (0.55 + 0.45 * speed);
-          var nyFix = 0;
-          var wave = Math.sin(s * cfg.freq - t * cfg.speed * (0.8 + 0.5 * speed) + phase);
-          var wave2 = Math.sin(s * cfg.freq * 0.55 - t * cfg.speed * 0.6 + phase * 1.7);
-          var back = L * s;
-          var droop = cfg.droop * (1 - 0.72 * speed) * s * s;
-          var x2 = cfg.side + yawOff * s + (wave * flutter + wave2 * flutter * 0.45) * Math.cos(yawOff) + (cfg.flare || 0) * s * (cfg.sideSign || 1);
-          var y2 = cfg.lift * s - droop + wave2 * flutter * 0.55 + (cfg.rise || 0) * s;
-          var z2 = -back * Math.cos(yawOff) + wave * flutter * 0.25;
-          /* keep the cloth behind the back plane and above the ground (no body / floor clipping) */
-          if (z2 > -0.03) z2 = -0.03;
-          var minY = 0.10 - cfg.anchor[1];
-          if (y2 < minY) { y2 = minY; nyFix = 1; }
-          var hw = lerp(w0, w1, s) * 0.5;
-          var tw = wave * 0.35 * s;
-          var nx = Math.cos(tw), ny = Math.min(Math.abs(Math.sin(tw) * 0.8), nyFix ? 0.15 : 1);
-          var o = i2 * 6;
-          p[o] = x2 - nx * hw; p[o + 1] = Math.max(0.10 - cfg.anchor[1], y2 - ny * hw); p[o + 2] = z2 - Math.abs(Math.sin(tw)) * hw * 0.4;
-          p[o + 3] = x2 + nx * hw; p[o + 4] = Math.max(0.10 - cfg.anchor[1], y2 + ny * hw); p[o + 5] = z2 + Math.abs(Math.sin(tw)) * hw * 0.4;
-        }
-        geo.attributes.position.needsUpdate = true;
-        geo.computeVertexNormals();
-        geo.computeBoundingSphere();
-      }
-    };
-  }
-
-  /* ---------- load hero + mask ---------- */
+  /* ---------- load hero: VRM 0.x rig (humanoid bones · expressions · spring bones) ---------- */
+  var heroRig = null;
   var readyPromise = (function () {
     var H = C.hero;
-    return Promise.all([loadGLTF(H.url), loadGLTF(H.maskUrl)]).then(function (res) {
-      var hg = res[0], mg = res[1];
-      heroModel = hg.scene;
+    return loadGLTF(H.vrm).then(function (hg) {
+      heroRig = window.VRMHero.create(hg, {
+        height: H.height || 1.5,
+        yawOffset: Math.PI,          // VRM model faces -Z → rig parent faces +Z (spline tangent)
+        material: H.material || {}
+      });
+      heroModel = heroRig.group;
       heroRoot.add(heroModel);
-      heroModel.traverse(function (o) {
-        if (o.isBone) { bonesByName[o.name] = o; if (o.name === (H.headBone || 'mixamorigHead')) headBone = o; }
-      });
-      mixer = new THREE.AnimationMixer(heroModel);
-      var clips = {};
-      hg.animations.forEach(function (a) { clips[a.name.toLowerCase()] = a; });
-      var pick = function (n) { return clips[n] || clips[(n + '').toLowerCase()]; };
-      actIdle = mixer.clipAction(pick('idle') || hg.animations[0]);
-      actRun = mixer.clipAction(pick('run') || pick('walk') || hg.animations[0]);
-      actWalk = mixer.clipAction(pick('walk') || hg.animations[0]);
-      actIdle.play(); actRun.play(); actWalk.play();
-      actIdle.setEffectiveWeight(1); actRun.setEffectiveWeight(0); actWalk.setEffectiveWeight(0);
-      actRun.timeScale = H.runSpeed || 1.25; actIdle.timeScale = 1.0; actWalk.timeScale = 1.0;
-      mixer.update(0); heroModel.updateMatrixWorld(true);
-
-      var minY = 1e9, maxY = -1e9;
-      for (var k in bonesByName) {
-        var p = bonesByName[k].getWorldPosition(V3(0, 0, 0));
-        if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
-      }
-      var sc = H.height / (maxY - minY);
-      heroModel.scale.setScalar(sc);
-      heroModel.position.y = -minY * sc;
-      heroModel.updateMatrixWorld(true);
-      var hips = bonesByName['mixamorigHips'] || headBone;
-      heroState.hipY = hips.getWorldPosition(V3(0, 0, 0)).y;
-      heroState.k = sc;
-      heroModel.position.y -= heroState.hipY;
-      heroModel.updateMatrixWorld(true);
-
-      var mats = H.materials(ctx, sc);
-      tuneMatTextures(mats.body); tuneMatTextures(mats.joints);
-      heroModel.traverse(function (o) {
-        if (!o.isMesh) return;
-        var n = (o.name || '') + '|' + ((o.material && o.material.name) || '');
-        o.material = /joint/i.test(n) ? mats.joints : mats.body;
-        o.frustumCulled = false; o.castShadow = !!C.shadows; o.receiveShadow = false;
-        o.renderOrder = 1;
-      });
-
-      var maskScene = mg.scene;
-      var mb = new THREE.Box3().setFromObject(maskScene);
-      var msz = mb.getSize(V3(0, 0, 0)), mc = mb.getCenter(V3(0, 0, 0));
-      var maskMats = H.maskMaterials ? H.maskMaterials(ctx, mg) : {};
-      if (maskMats.material) tuneMatTextures(maskMats.material);
-      maskScene.traverse(function (o) {
-        if (o.isMesh) {
-          o.material = maskMats.material || o.material;
-          o.castShadow = !!C.shadows; o.frustumCulled = false; o.renderOrder = 1;
-        }
-      });
-      var wrap = new THREE.Group();
-      maskScene.position.sub(mc);
-      wrap.add(maskScene);
-      var P = H.maskPlace;
-      var headW = headBone.getWorldPosition(V3(0, 0, 0));
-      var headQ = headBone.getWorldQuaternion(new THREE.Quaternion());
-      var headS = headBone.getWorldScale(V3(0, 0, 0));
-      headBone.add(wrap);
-      var wantH = P.h;
-      var ms = wantH / msz.y;
-      var rq = new THREE.Quaternion().setFromEuler(new THREE.Euler(P.rx || 0, P.ry || 0, P.rz || 0));
-      var rootQ = heroRoot.getWorldQuaternion(new THREE.Quaternion());
-      var targetQ = rootQ.clone().multiply(rq);
-      wrap.quaternion.copy(headQ.clone().invert().multiply(targetQ));
-      wrap.scale.setScalar(ms / headS.x);
-      var offW = V3(P.x || 0, P.y || 0, P.z || 0);
-      var targetW = headW.clone().add(offW);
-      var localVec = targetW.sub(headW).applyQuaternion(headQ.clone().invert());
-      wrap.position.copy(localVec);
-
-      (H.ribbons || []).forEach(function (rc) { ribbons.push(makeRibbon(rc)); });
-      ctx.ribbons = ribbons;
+      bonesByName = heroRig.bones;
+      headBone = heroRig.b.head || null;
+      heroState.hipY = heroRig.hipY * heroRig.scale;
+      heroState.k = heroRig.scale;
+      heroModel.position.y = -heroState.hipY;       // heroRoot is anchored at hip height
+      heroRoot.updateMatrixWorld(true);
       return true;
     });
   })();
@@ -1533,22 +1367,16 @@
     var wsum = wIdle + wWalk + wRun;
     if (!(wsum > 1e-6)) { wIdle = 1; wWalk = 0; wRun = 0; wsum = 1; }
     wIdle /= wsum; wWalk /= wsum; wRun /= wsum;
-    actIdle.setEffectiveWeight(wIdle);
-    actWalk.setEffectiveWeight(wWalk);
-    actRun.setEffectiveWeight(wRun);
-    actWalk.timeScale = clamp(moveVel / HERO_STRIDE_WALK, 0.45, 1.9);
-    actRun.timeScale = clamp(moveVel / HERO_STRIDE_RUN, 0.55, 2.1) * (C.hero.runSpeed || 1.25) / 1.25;
-    if (mixer) mixer.timeScale = 1;   // keep the mixer writing a fresh clip pose every frame (a frozen mixer would let pose layers accumulate)
     animDbg.idle = wIdle; animDbg.walk = wWalk; animDbg.run = wRun; animDbg.sum = wIdle + wWalk + wRun;
     animDbg.speed = moveVel; animDbg.grounded = grounded; animDbg.lift = lift;
 
-    /* --- hero pose (gentle clamped air poses layered over frozen locomotion) --- */
-    if (heroModel && mixer) {
-      mixer.update(dt);
-      heroModel.updateMatrixWorld(true);
-      if (wRun > 0.01) poseRunLean(wRun * 0.9 * (A.lean === undefined ? 1 : A.lean));
-      if (A.jumpW > 0.001) poseJump(A.jumpW);
-      if (A.glideW > 0.001) poseGlide(A.glideW);
+    /* --- hero pose: VRM rig (idle / walk / run / jump / glide layers, blended by the weights above) --- */
+    if (heroRig) {
+      heroRig.update(dt, tGlobal, {
+        idle: wIdle, walk: wWalk, run: wRun,
+        jump: A.jumpW || 0, glide: A.glideW || 0, land: 0,
+        air: airW, speed: moveVel
+      });
     }
 
     /* --- hero transform: rotation.y strictly follows the spline tangent (+ in-place turn at cover) --- */
@@ -1562,12 +1390,11 @@
     heroRoot.position.set(hp.x, heroY, hp.z);
     heroRoot.rotation.set(A.pitch || 0, yaw, A.roll || 0);
     heroRoot.updateMatrixWorld(true);
-    animDbg.foot = +(heroRoot.position.y - heroState.hipY - heroGnd).toFixed(3);
+    animDbg.foot = +(heroRoot.position.y - heroState.hipY - heroGnd + (heroRig ? heroRig.sole * heroRig.scale : 0)).toFixed(3);
 
-    /* --- visual speed for ribbons / wind streaks / wisps: actual motion + air phases --- */
+    /* --- visual speed: actual motion + air phases --- */
     var speedN = clamp(Math.max(airW * 0.9, moveVel / 11.0), 0, 1);
     A.speed = speedN;
-    for (var ri = 0; ri < ribbons.length; ri++) ribbons[ri].update(tGlobal, speedN, ri * 1.7);
 
     /* --- camera: damped look target, pointer parallax, subtle bank + FOV kick --- */
     var cp = camCurve.getPoint(p);
@@ -1709,6 +1536,8 @@
         freeCam = pos ? { pos: V3(pos[0], pos[1], pos[2]), target: V3(target[0], target[1], target[2]), fov: fov || 0 } : null;
       },
       collisionReport: function () { return collisionSummary; },
+      heroAudit: function () { return heroRig ? heroRig.jointAudit() : null; },
+      heroMetrics: function () { return heroRig ? heroRig.metrics() : null; },
       cameraAudit: cameraAudit,
       springProbe: function (p, bmin, bmax) {
         var q = heroPointAt(p);
@@ -1767,6 +1596,8 @@
           hero: heroRoot.position.toArray().map(function (v) { return +v.toFixed(3); }), cam: camera.position.toArray().map(function (v) { return +v.toFixed(3); }), fov: +camera.fov.toFixed(1),
           scatter: scatterCount, sky: !!scene.background && !!scene.background.isTexture, env: !!scene.environment,
           anim: { idle: +wIdle.toFixed(3), walk: +wWalk.toFixed(3), run: +wRun.toFixed(3), sum: +(wIdle + wWalk + wRun).toFixed(4), speed: +moveVel.toFixed(3), grounded: animDbg.grounded, lift: +animDbg.lift.toFixed(3), foot: animDbg.foot },
+          footOffset: heroRig ? +(heroRig.sole * heroRig.scale).toFixed(4) : null,
+          heroRig: heroRig ? heroRig.metrics() : null,
           yaw: +heroRoot.rotation.y.toFixed(3),
           spring: { clamped: springState.clamped, hit: springState.hit, clearance: springState.clearance },
           colliders: colliders.length, pathPenetrations: collisionSummary.penetrations.length, nudged: collisionSummary.nudged.length,
