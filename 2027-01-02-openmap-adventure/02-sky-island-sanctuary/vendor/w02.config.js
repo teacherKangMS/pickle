@@ -416,12 +416,13 @@ window.WORLD_CONFIG = {
     }
   },
 
-  /* ---------- 주인공: 자체 내장 클립 보유 리깅 여성 캐릭터 (anime-gamer-girl, CC0, 정면 +Z) ---------- */
+  /* ---------- 주인공: Silver Mage — 은발 마법사 (CC0 1.0 · 65본 · 59,046 tris · 클립 10종 · 표정 morph 10종, 실측 정면 +Z · 키 1.80m) ---------- */
   hero: {
     url: 'vendor/models/hero.glb', scale: 1.0, start: [0, 6.4], startYaw: 3.14159,
-    clipIdle: 'idle-a', clipWalk: 'walk', clipRun: 'jog',
+    clipIdle: 'Idle', clipWalk: 'Walk', clipRun: 'Jog',
     walkSpeed: 1.60, runSpeed: 4.5, clickSpeed: 1.95,
-    walkNatural: 0.648, runNatural: 3.76,
+    /* natural ground speed measured from the clips (stance-foot travel): Walk 1.00 m/s · Jog 5.90 m/s */
+    walkNatural: 1.00, runNatural: 5.90,
     radius: 0.30, turnRate: 14.0, faceGateDot: 0.88,
     accel: 22.0, decel: 30.0, dirSmooth: 28.0
   },

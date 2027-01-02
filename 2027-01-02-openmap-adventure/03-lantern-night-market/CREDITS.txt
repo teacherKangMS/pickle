@@ -25,8 +25,9 @@
             antique_ceramic_vase_01, lemon, yellow_onion, marble_bust_01, horse_statue_01,
             planter_box_01, planter_box_03, planter_pot_clay, potted_plant_04, fern_02 — Poly Haven · CC0 1.0
             (텍스처 128~512px·ARM 256px 로컬 최적화 재패킹 · 거리 벽면 노점 / 달빛 정원 / 회랑 쉼터)
-[주인공] anime-gamer-girl.glb — mintdotgg/free-animated-3d-characters (carrabre) · CC0 1.0
-         (리깅 17본 · 20클립 중 idle-a / walk / jog 사용, 정면 +Z)
+[주인공] Silver Mage — 은발 마법사 (mage-game.glb) — Almighty · founden-bot/free-rigged-game-characters · https://almighty.you/samples/avatars/mage-game.glb · CC0 1.0
+         (리깅 65본 · 59,046 tris · 클립 10종 중 Idle / Walk / Jog 사용 · 표정 morph 10종 · 정면 +Z · 키 1.80m · 모션 Quaternius CC0)
+         (원본 Draco+WebP → 로컬에서 무압축 glTF 2.0/JPEG 1024px 재포장·스킨 가중치 합 1.0 정규화, 확장 요구 0)
 [VFX] Kenney Particle Pack — glow / spark / flame_atlas / smoke_atlas
       — Kenney (www.kenney.nl) · CC0 1.0 · vendor/vfx/ 로컬 번들 (vendor/vfx/CREDITS.txt)
 [엔진] three.js r159 · MIT · GLTFLoader / RGBELoader (three.js examples) · MIT

@@ -1,8 +1,9 @@
 # 02 · 부유 하늘섬 신전 (Track B · 게임형 오픈맵 탐험 · v5.0 실사 PBR + 꾸미기 스튜디오)
 
 구름 바다 위 부유섬의 대리석 성역을 걸어 다니며 다섯 개의 성물을 찾는 3D 오픈맵 월드입니다.
-런타임 외부 요청 0 · 하늘·지형·건축·석조·식생·주인공·VFX 전부 로컬 번들(Poly Haven CC0 100%).
+런타임 외부 요청 0 · 하늘·지형·건축·석조·식생·주인공·VFX 전부 로컬 번들(전 에셋 CC0 1.0).
 Round 5에서 **전체 조감 카메라 줌아웃 · 스튜디오급 `[꾸미기]` 에디터 · 현대적 선명 조명 톤업 · 모바일 경량화**를 더했습니다.
+**Round 5.5 주인공 교체**: 주인공을 **Silver Mage — 은발 마법사**(CC0 1.0 · 65본 · 59,046 tris · 클립 10종 · 표정 morph 10종 · 키 1.80m)로 바꿨습니다. 실측 정면 `+Z`·클립 이름(`Idle`/`Walk`/`Jog`)·접지 발 이동 속도(`walkNatural 1.00` · `runNatural 5.90` m/s)에 맞춰 `W.hero`를 재매칭했고, Draco+WebP 원본은 무압축 glTF 2.0으로 재포장해 r159 로더가 디코더 없이 엽니다(런타임 확장·외부 요청 0).
 
 ## 실행
 
@@ -92,7 +93,8 @@ python3 -m http.server 8080
 - 문구: `vendor/w02.config.js` 의 `texts` · `artifacts` (전부 `[대괄호]`)
 - 분위기: `W.post` · `W.sky` · `W.light` · `W.fog` · `W.mats` · `index.html` `:root`
 - 배치: `W.arch` (신전·회랑·개선문·구름다리·제단·대좌) · `W.props` (석조·제기·식생·절벽)
-- 주인공: `W.hero` (클립 `idle-a` / `walk` / `jog`, 정면 `+Z` 실측, `height 1.62m`)
+- 주인공: `W.hero` (클립 `Idle` / `Walk` / `Jog`, 정면 `+Z` 실측, `height 1.80m` · 65본 · 59,046 tris · 표정 morph 10종)
+  - `walkNatural 1.00` · `runNatural 5.90` m/s — 클립의 접지 발 이동 속도를 실측해 타임스케일이 지면 속도와 맞습니다(발 미끄러짐 0).
 - 식생 원점 보정: `W.pivotFix` (로컬 XZ 중심이 원점이 아닌 GLB의 중심 이동값)
 
 ## 품질 수치 (내장 `__world` 감사 실측 · 헤드리스 Chromium/SwiftShader WebGL2)
@@ -105,7 +107,7 @@ python3 -m http.server 8080
 - 카메라 스프링암 감사 `128`샘플 · 차단 당김 `32`회 · 최소 지면 여유 `1.742m`(≥0.85) · 최대 당김 `5.65m`(7.4→1.75)
 - 카메라 한계 실측: 휠 줌아웃 `7.4 → 82`, 줌인 최소 `2.4`, 핀치 `20 → 82`, 조감 `yaw -0.52 · pitch 0.97 · dist 54`
 - 꾸미기 흐름 실측: 배치(그리드 스냅 `-0.5, 2.0`) → 끌어 이동(`2.5, 3.5`) → 회전 고리 `0°→90°` → 높이 `0→1.2` → 크기 `1.8×` → `Ctrl+Z`×2/`Ctrl+Y`×2 → `Ctrl+D` → `Delete` → `layout.json` 내보내기 → 불러오기(3종) → 초기화(0개·콜라이더 51) → 리로드 후 자동 복원(1개·콜라이더 52) · 콘솔 에러 0 · 비로컬 요청 0
-- 무대 규모 `589` 메시 · `3,410,719` 트라이앵글 · 텍스처 `110` · 콘솔 에러 0 · 비로컬 요청 0
+- 무대 규모(주인공 포함) `618` 메시 · `3,451,609` 트라이앵글 · 콘솔 에러 0 · 비로컬 요청 0
 - 검수 캡처(Round 5): `editor-zoomout.png`(조감 + 우측 레일) · `editor-active.png`(스튜디오 + 선택 기즈모 + 인스펙터) · `mobile-editor.png`(430×932 모바일 시트)
 - Round 2 캡처: `cover.png`(1440×810) · `explore.png` · `modal.png` · `mobile.png`(390×844)
 
@@ -123,7 +125,7 @@ python3 -m http.server 8080
 | 하늘 HDRI `sunflowers_puresky` 2k → 2048×1024 equirect(구름 바다 합성) → PMREM IBL | Poly Haven | CC0 1.0 |
 | 바닥·건축 PBR 텍스처 (marble_tiles · marble_mosaic_tiles · marble_01 · white_sandstone_bricks · cobblestone_floor_08 · leafy_grass) | Poly Haven | CC0 1.0 |
 | 석조 유물·조각·절벽·제기·화분·식생 GLB 21종 (텍스처 512px/ARM 256px 최적화) | Poly Haven | CC0 1.0 |
-| 주인공 리깅 여성 캐릭터 (anime-gamer-girl, 자체 클립 20종) | mintdotgg/free-animated-3d-characters (carrabre) | CC0 1.0 |
+| 주인공 Silver Mage — 은발 마법사 (게임용 GLB, 65본 · 클립 10종(`Idle`·`Walk`·`Jog` 사용) · 표정 morph 10종) | almighty.you `samples/avatars/mage-game.glb` — founden-bot/free-rigged-game-characters (Almighty, 모션 Quaternius CC0) | CC0 1.0 |
 | VFX 스프라이트 (glow · spark · flame_atlas · smoke_atlas) | Kenney Particle Pack | CC0 1.0 |
 | 엔진 | three.js r159 (GLTFLoader) | MIT |
 | 폰트 | Pretendard · Cinzel | SIL OFL 1.1 |

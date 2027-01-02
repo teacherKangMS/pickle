@@ -11,7 +11,7 @@
 | 하늘섬 절벽 (GLB) | `scene/mountainside.glb` `scene/rock_face_01.glb` `scene/rock_face_02.glb` | Poly Haven · https://polyhaven.com/models | CC0 1.0 |
 | 제기·등·화분 | `scene/brass_vase_02.glb` `scene/brass_goblets.glb` `scene/brass_diya_lantern.glb` `scene/antique_ceramic_vase_01.glb` `scene/wooden_lantern_01.glb` | Poly Haven · https://polyhaven.com/models | CC0 1.0 |
 | 공중 정원 식생 | `scene/fern_02.glb` `scene/shrub_03.glb` `scene/calathea_orbifolia_01.glb` `scene/periwinkle_plant.glb` `scene/flower_gazania.glb` `scene/flower_empodium.glb` `scene/potted_plant_02.glb` `scene/potted_plant_04.glb` | Poly Haven · https://polyhaven.com/models | CC0 1.0 |
-| 주인공 (자체 내장 클립 리깅 여성 캐릭터) | `models/hero.glb` | `anime-gamer-girl` — mintdotgg/free-animated-3d-characters (carrabre), 자체 클립 20종(`idle-a`/`walk`/`jog` 포함) · 정면 +Z | CC0 1.0 |
+| 주인공 Silver Mage — 은발 마법사 (게임용 GLB, 65본 · 59,046 tris · 클립 10종 · 표정 morph 10종) | `models/hero.glb` | `mage-game.glb` (Silver Mage — Game GLB) — Almighty · founden-bot/free-rigged-game-characters (모션 Quaternius CC0) · https://almighty.you/samples/avatars/mage-game.glb · 클립 `Idle`/`Walk`/`Jog` 사용 · 정면 +Z · 키 1.80m | CC0 1.0 |
 | VFX 텍스처 | `vfx/glow.png` `vfx/spark.png` `vfx/smoke_atlas.png` `vfx/flame_atlas.png` | Kenney Particle Pack · https://kenney.nl/assets/particle-pack | CC0 1.0 |
 | 웹폰트 | `fonts/Pretendard-*.woff` | Pretendard (길형진) · https://github.com/orioncactus/pretendard | SIL OFL 1.1 |
 | 웹폰트 | `fonts/Cinzel.ttf` | Cinzel (Natanael Gama) · https://github.com/google/fonts/tree/main/ofl/cinzel | SIL OFL 1.1 |
@@ -23,4 +23,5 @@
 - Poly Haven PBR 텍스처는 1k 원본을 diff/nor 512px, arm 256px 로 리사이즈했습니다.
 - 신전·회랑·개선문·구름다리·제단·대좌 등 건축 구조물은 위 Poly Haven PBR 텍스처(diff/nor/ARM)를 입힌 지오메트리로 `world.engine.js` 안에서 생성합니다(단색·저폴리 대체재 없음).
 - 주인공 `hero.glb`는 자체 내장 애니메이션 클립만 사용하며 리타게팅하지 않습니다(`mixer.timeScale = 1`, `Idle↔Walk↔Run` 가중치 합 1.0).
+- 주인공 `hero.glb`는 원본 `mage-game.glb`(glTF-Transform · Draco + WebP)를 로컬에서 **무압축 glTF 2.0**(텍스처 JPEG 1024px, 확장 0 · Draco/WebP 요구 없음)으로 재포장하고 스킨 가중치 합을 1.0으로 정규화한 파일입니다(59,046 tris · 65본 · 1.80m, 3.0MB).
 - 모든 파생 파일은 위 CC0 원본을 로컬에서 수정한 것이며 원본 라이선스 조건은 그대로 유지됩니다.

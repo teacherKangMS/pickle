@@ -10,9 +10,11 @@
   ─────────────────────────────────────────────────────────────
   1) 문구 수정 : vendor/village.config.js 의 V.copy · V.records [대괄호] 안 내용만 바꾸면 됩니다.
   2) 색·분위기 : 이 파일 <style> 의 :root 변수 · village.config.js 의 V.post / V.sky / V.sun
-  3) 조작     : WASD/방향키 · Shift 달리기 · 바닥 클릭 이동 · 드래그 궤도 카메라 · 휠 거리
+  3) 조작     : WASD/방향키 · Shift 달리기 · 바닥 클릭 이동 · 드래그 궤도 카메라 · 휠/핀치 거리(최대 85 m, 26 m 초과 시 맵 전체 조감)
                 · 관문/망루/화덕/노점/석상/쉼터/전망대 클릭(Raycaster) 또는 1~7 키 → 슬라이드 드로어
-  4) 출처·라이선스 : README.md · vendor/vfx/CREDITS.txt 참고 (화면에는 표기하지 않습니다)
+  4) Round 5  : [꾸미기] 스튜디오 에디터 (팔레트 20종 · 배치/이동/회전/스케일 · Undo/Redo · layout.json · 콜라이더 자동 갱신)
+  5) Round 4  : 북쪽 석조 요새형 쉼터 2배 스케일업 · 관문 틈 밀봉 · 밝고 산뜻한 톤 보정
+  6) 출처·라이선스 : README.md · vendor/vfx/CREDITS.txt 참고 (화면에는 표기하지 않습니다)
 -->
 <style>
 @font-face{font-family:'Pretendard';font-weight:300;font-display:swap;src:url('vendor/fonts/Pretendard-Light.woff') format('woff')}
@@ -63,7 +65,7 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
 .brand-title{font-size:19px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
 .brand-sub{font-size:10.5px;color:var(--ink-2);font-weight:500}
 
-.top-right{position:absolute;right:20px;top:20px;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.top-right{position:absolute;right:20px;top:20px;display:flex;flex-direction:row;align-items:center;gap:10px}
 .chip{display:inline-flex;align-items:center;gap:8px;padding:9px 15px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
 .chip .lab{font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.12em;color:var(--ink-2)}
 .chip.prog b{font-family:'JetBrains Mono',monospace;color:#b0691c;font-weight:700;font-size:12.5px;letter-spacing:.02em}
@@ -169,14 +171,105 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
 #loaderBar{display:block;height:100%;width:4%;border-radius:999px;background:linear-gradient(90deg,#f6c467,#e9a23b);transition:width .35s ease}
 #loaderTip{margin:0;font-size:12px;color:#27543a;font-weight:500;max-width:80vw;text-align:center;word-break:keep-all}
 
+/* ---------- Round 5: [꾸미기] toggle + studio decor editor panel ---------- */
+.ed-toggle{pointer-events:auto;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:999px;cursor:pointer;
+  background:linear-gradient(160deg, rgba(255,255,255,.88), rgba(250,252,246,.72));
+  -webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);
+  border:1px solid var(--line-2);box-shadow:var(--shadow);color:var(--ink);font-size:12.5px;font-weight:700;letter-spacing:.01em;
+  transition:background .2s,border-color .2s,color .2s,transform .2s}
+.ed-toggle:hover{background:#fff;transform:translateY(-1px)}
+.ed-toggle .dot{width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 3px rgba(233,162,59,.24)}
+.ed-toggle[aria-pressed="true"]{background:linear-gradient(160deg,#ffd98a,#e9a23b);border-color:rgba(120,70,10,.35);color:#3a2406;box-shadow:0 10px 24px rgba(201,119,42,.32)}
+
+.ed-panel{position:fixed;top:78px;right:20px;bottom:20px;z-index:22;width:min(356px,calc(100vw - 32px));display:flex;flex-direction:column;gap:9px;padding:16px 16px 14px;
+  border-radius:24px;border:1px solid rgba(255,255,255,.85);
+  background:linear-gradient(165deg, rgba(255,255,255,.95), rgba(246,251,243,.9));
+  -webkit-backdrop-filter:blur(20px) saturate(1.2);backdrop-filter:blur(20px) saturate(1.2);
+  box-shadow:0 26px 64px rgba(18,54,32,.24);color:var(--ink);
+  transform:translateX(calc(100% + 48px));opacity:0;pointer-events:none;
+  transition:transform .48s cubic-bezier(.2,.85,.2,1), opacity .32s ease;will-change:transform}
+.ed-panel.open{transform:none;opacity:1;pointer-events:auto}
+.ed-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ed-title{margin:0;font-size:15px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+.ed-x{width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;color:var(--ink-2);font-size:13px;line-height:1;background:rgba(255,255,255,.7);cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+.ed-x:hover{background:#fff;border-color:var(--gold);color:var(--ink)}
+.ed-hint{margin:0;font-size:11px;line-height:1.55;color:var(--ink-2);word-break:keep-all}
+.ed-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ed-btn{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.72);color:var(--ink-2);font-size:11px;font-weight:700;letter-spacing:.01em;cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+.ed-btn:hover{background:#fff;border-color:var(--gold);color:var(--ink)}
+.ed-btn.is-dim{opacity:.35;pointer-events:none}
+.ed-btn.is-on,.ed-chip.is-on{background:rgba(233,162,59,.2);border-color:rgba(201,119,42,.55);color:#8a4d0c}
+.ed-chip{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.72);color:var(--ink-2);font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.02em;cursor:pointer}
+.ed-chip:hover{border-color:var(--gold);color:var(--ink)}
+.ed-seg{display:inline-flex;height:28px;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:rgba(255,255,255,.6)}
+.ed-seg button{height:100%;padding:0 8px;font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--ink-3);border:0;border-right:1px solid var(--line);background:none;cursor:pointer}
+.ed-seg button:last-child{border-right:0}
+.ed-seg button.is-on{background:rgba(233,162,59,.22);color:#8a4d0c}
+.ed-sec{margin:2px 0 0;font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:.16em;color:var(--ink-3)}
+.ed-palette{flex:1 1 auto;min-height:110px;overflow-y:auto;padding-right:4px;margin-right:-4px;display:flex;flex-direction:column;gap:2px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(27,70,48,.25) transparent}
+.ed-palette::-webkit-scrollbar{width:5px}
+.ed-palette::-webkit-scrollbar-thumb{background:rgba(27,70,48,.22);border-radius:4px}
+.ed-cat{margin:6px 0 3px;font-family:'JetBrains Mono',monospace;font-size:8.5px;letter-spacing:.12em;color:var(--ink-3)}
+.ed-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ed-card{display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px 4px 6px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.62);cursor:pointer;transition:border-color .18s,background .18s}
+.ed-card:hover{border-color:var(--gold);background:#fff}
+.ed-card.is-sel{border-color:#d98a22;background:rgba(255,224,168,.55);box-shadow:0 0 0 2px rgba(233,162,59,.22)}
+.ed-thumb{display:block;width:100%;aspect-ratio:1/1;border-radius:9px;overflow:hidden;background:radial-gradient(110% 100% at 50% 26%, rgba(232,242,226,.95) 0%, rgba(206,226,200,.72) 78%);box-shadow:inset 0 0 0 1px rgba(27,70,48,.06)}
+.ed-thumb img{display:block;width:100%;height:100%;object-fit:contain}
+.ed-name{font-size:9.5px;line-height:1.2;color:var(--ink-2);text-align:center;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ed-inspector{display:none;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid rgba(201,119,42,.28);border-radius:13px;background:rgba(255,240,212,.5)}
+.ed-inspector.is-on{display:flex}
+.ed-insp-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:1px}
+.ed-insp-name{font-size:12.5px;font-weight:800;color:#8a4d0c;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ed-insp-pos{font-family:'JetBrains Mono',monospace;font-size:8.5px;color:var(--ink-3);white-space:nowrap}
+.ed-sl{display:grid;grid-template-columns:26px 1fr 52px;align-items:center;gap:7px}
+.ed-sl span:first-child{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--ink-2);letter-spacing:.03em}
+.ed-sl output{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--ink-2);text-align:right;white-space:nowrap}
+.ed-sl input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:16px;background:transparent;cursor:pointer;touch-action:pan-y}
+.ed-sl input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg, rgba(233,162,59,.8), rgba(27,70,48,.18))}
+.ed-sl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#fff;border:2px solid #d98a22;box-shadow:0 0 0 3px rgba(233,162,59,.2)}
+.ed-sl input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(233,162,59,.55)}
+.ed-sl input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #d98a22}
+.ed-acts{display:flex;gap:6px;margin-top:3px}
+.ed-acts .ed-btn{flex:1;text-align:center}
+.ed-io{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.ed-row{display:flex;gap:6px;align-items:center}
+.ed-row .ed-btn{flex:1;text-align:center}
+.ed-sel{flex:1;height:28px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.85);color:var(--ink);font-size:10.5px;padding:0 6px;font-family:inherit}
+.ed-file{flex:1;display:inline-flex;align-items:center;justify-content:center;height:28px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.72);color:var(--ink-2);font-size:11px;font-weight:700;cursor:pointer}
+.ed-file:hover{border-color:var(--gold);color:var(--ink);background:#fff}
+.ed-status{margin:0;min-height:14px;font-family:'JetBrains Mono',monospace;font-size:8.5px;letter-spacing:.02em;color:var(--ink-3);text-align:center}
+.editor-on #pins,.editor-on .hints,.editor-on .hints-mobile,.editor-on .map-card{display:none}
+
 /* ---------- Mobile ---------- */
 @media (max-width: 760px){
+  .ed-toggle{height:32px;padding:0 12px;font-size:11px}
+  .ed-panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:54vh;padding:12px 12px 10px;border-radius:20px;
+    transform:translateY(calc(100% + 24px));overflow-y:auto;overscroll-behavior:contain;gap:7px;
+    -webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(165deg, rgba(255,255,255,.98), rgba(246,251,243,.96))}
+  .ed-panel.open{transform:none}
+  .ed-hint{display:none}
+  .ed-palette{flex:0 0 auto;min-height:0;max-height:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:3px;gap:0}
+  .ed-cat{display:none}
+  .ed-grid{display:flex;flex:0 0 auto;gap:5px}
+  .ed-card{flex:0 0 80px}
+  .ed-name{font-size:9px}
+  .ed-tools{gap:5px}
+  .ed-btn,.ed-chip,.ed-seg{height:26px}
+  .ed-sl{grid-template-columns:28px 1fr 44px;gap:6px}
+  .ed-sl span:first-child{font-size:9px;white-space:nowrap}
+  .ed-sl input[type=range]{height:14px}
+  .ed-inspector{padding:7px 9px;gap:2px}
+  .ed-acts{margin-top:2px}
+  .ed-acts .ed-btn{height:26px}
+  .ed-io{gap:4px;padding-top:6px}
+  .ed-row .ed-btn,.ed-sel,.ed-file{height:26px}
   .brand{left:12px;top:12px;padding:8px 14px 8px 9px;gap:9px}
   .brand-mark{width:36px;height:36px;font-size:18px}
   .brand-title{font-size:15px}
   .brand-sub{display:none}
   .brand-tag{font-size:8.5px}
-  .top-right{right:12px;top:12px;gap:7px}
+  .top-right{right:12px;top:12px;gap:7px;flex-direction:column;align-items:flex-end}
   .chip{padding:7px 11px;font-size:11px;border-radius:999px}
   .chip .lab{font-size:8.5px}
   .chip.prog b{font-size:11px}
@@ -238,6 +331,7 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
 
   <div class="top-right">
     <span class="chip prog glass"><i></i><span class="lab">[기록]</span><b id="discovered">0 / 7</b></span>
+    <button class="ed-toggle" id="editorToggle" type="button" aria-pressed="false"><span class="dot"></span>[꾸미기]</button>
   </div>
 
   <div class="hints glass" id="hints">
@@ -264,6 +358,50 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
   <div class="drawer-foot">
     <span>[ESC] [닫기]</span>
     <button id="drawerClose" type="button">[닫기]</button>
+  </div>
+</aside>
+
+<aside class="ed-panel" id="editorPanel" aria-hidden="true" aria-label="[꾸미기 모드]">
+  <div class="ed-head">
+    <p class="ed-title" id="edTitle">[꾸미기 모드]</p>
+    <button class="ed-x" id="editorClose" type="button" aria-label="[닫기]">✕</button>
+  </div>
+  <p class="ed-hint">[팔레트에서 소품을 골라 바닥에 배치하고, 끌어 옮기거나 화살표 손잡이·슬라이더로 다듬습니다.]</p>
+  <div class="ed-tools">
+    <button class="ed-btn" id="edUndo" type="button" title="Ctrl+Z">[되돌리기]</button>
+    <button class="ed-btn" id="edRedo" type="button" title="Ctrl+Y">[다시하기]</button>
+    <div class="ed-seg" id="edSnapSeg" role="group" aria-label="[그리드 스냅]">
+      <button type="button" data-grid="0.25" class="is-on">0.25m</button><button type="button" data-grid="0.5">0.5m</button><button type="button" data-grid="0">[끔]</button>
+    </div>
+    <button class="ed-chip is-on" id="edRotSnap" type="button">[15° 스냅]</button>
+  </div>
+  <p class="ed-sec">[소품 팔레트]</p>
+  <div class="ed-palette" id="edPalette"></div>
+  <section class="ed-inspector" id="edInspector" aria-hidden="true" aria-label="[선택한 소품]">
+    <div class="ed-insp-head"><span class="ed-insp-name" id="edSelName"></span><span class="ed-insp-pos" id="edSelMeta"></span></div>
+    <label class="ed-sl"><span>X</span><input type="range" id="edX" min="-51" max="51" step="0.05" value="0"><output id="edXv">0.00m</output></label>
+    <label class="ed-sl"><span>Y</span><input type="range" id="edY" min="0" max="9" step="0.05" value="0"><output id="edYv">0.00m</output></label>
+    <label class="ed-sl"><span>Z</span><input type="range" id="edZ" min="-51" max="51" step="0.05" value="0"><output id="edZv">0.00m</output></label>
+    <label class="ed-sl"><span>회전</span><input type="range" id="edR" min="0" max="360" step="1" value="0"><output id="edRv">0°</output></label>
+    <label class="ed-sl"><span>크기</span><input type="range" id="edS" min="0.5" max="2.5" step="0.05" value="1"><output id="edSv">1.00×</output></label>
+    <div class="ed-acts">
+      <button class="ed-btn" id="edDup" type="button" title="D">[복제]</button>
+      <button class="ed-btn" id="edDel" type="button" title="Delete">[삭제]</button>
+      <button class="ed-btn" id="edDeselect" type="button">[선택 해제]</button>
+    </div>
+  </section>
+  <div class="ed-io">
+    <p class="ed-sec">[배치 파일]</p>
+    <div class="ed-row">
+      <button class="ed-btn" id="edExport" type="button">[layout.json 내보내기]</button>
+      <button class="ed-btn" id="edCopy" type="button">[복사]</button>
+    </div>
+    <div class="ed-row">
+      <select class="ed-sel" id="edImportMode" aria-label="[불러오기 방식]"><option value="merge">[병합]</option><option value="replace">[덮어쓰기]</option></select>
+      <label class="ed-file">[불러오기]<input type="file" id="edImportFile" accept="application/json,.json" hidden></label>
+      <button class="ed-btn" id="edReset" type="button">[초기화]</button>
+    </div>
+    <p class="ed-status" id="edStatus">[배치 0개]</p>
   </div>
 </aside>
 

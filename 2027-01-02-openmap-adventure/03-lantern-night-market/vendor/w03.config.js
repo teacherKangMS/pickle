@@ -68,16 +68,16 @@
     wet: { pow: 1.6, mul: 0.95, puddle: 0.5, scale: 0.11 }
   };
 
-  /* ---------- heroine ---------- */
+  /* ---------- heroine (Silver Mage — 은발 마법사, CC0 1.0 · 65본 · 59,046 tris · 클립 10종) ---------- */
   W.hero = {
     url: 'vendor/models/hero.glb',
-    height: 1.62,
-    /* GLB faces +Z (measured: face visible from +Z camera, symmetric X/Z bbox 0.644 x 0.702) */
+    height: 1.80,
+    /* GLB faces +Z (measured: Mouth mesh at +Z, face visible from +Z camera, bbox 1.030 x 0.500, y 0..1.80) */
     facingAxis: '+Z',
-    clipIdle: 'idle-a', clipWalk: 'walk', clipRun: 'jog',
+    clipIdle: 'Idle', clipWalk: 'Walk', clipRun: 'Jog',
     walkSpeed: 1.55, runSpeed: 4.70,
-    /* natural ground speeds measured from the clips: walk 0.81*hipH(0.80)=0.648 m/s, jog 4.7*0.80=3.76 m/s */
-    walkNatural: 0.648, runNatural: 3.76,
+    /* natural ground speeds measured from the clips (stance-foot travel): Walk 1.00 m/s, Jog 5.90 m/s */
+    walkNatural: 1.00, runNatural: 5.90,
     /* Round 2 feel pass: base speeds +17% / +16%, snappier accel/decel + turn, ease-in arrival */
     turnRate: 12.0, radius: 0.34, accel: 19, decel: 25, arriveDist: 0.16, arriveEase: 0.62
   };

@@ -25,3 +25,11 @@ Credit: Kenney (www.kenney.nl) — CC0, credit optional.
     tower_round), stone_fire_pit, wooden_barrels_01 (barrel01/barrel02), painted_wooden_bench, planter_box_01,
     wooden_crate_01, wooden_stool_01, wine_barrel_01, wicker_basket_01, wooden_bucket_02, ceramic_pot,
     wooden_bowl_01, food_apple_01, food_pears_asian_01, street_lamp_01, rock_moss_set_01, rock_07, quiver_tree_02, shrub_02.
+
+Hero character — #9 Silver Mage — Game GLB (CC0 1.0)
+  https://almighty.you/samples/avatars/mage-game.glb
+  Bundled as vendor/models/hero.glb (replaced 2027-01-02): converted to an uncompressed glTF 2.0 GLB
+  (no extensionsUsed/Required — Draco mesh compression and WebP textures removed, textures JPEG),
+  59,046 tris · 65 joints · 10 morph targets · 10 clips (Walk, Jog, Sprint, Jump start, Jump in the air,
+  Jump land, Idle, Hit in the chest, Death, Punch cross) · height 1.80 m · faces +Z.
+  Used clips: Idle / Walk / Jog. Skin weights normalized to sum 1.0.

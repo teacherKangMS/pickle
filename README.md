@@ -2,17 +2,19 @@
 
 3D 인터랙티브 웹 월드 7종 · 외부 요청 0 · 로컬 에셋 번들
 
-## Day 2 · 오픈맵 탐험 3종 (Track B · 02·03 Round 5 꾸미기 스튜디오 · 2027-01-02)
+## Day 2 · 오픈맵 탐험 3종 (Track B · 전 월드 3종 Round 5.5 · 꾸미기 스튜디오 · Silver Mage · 2027-01-02)
 
 | # | 이름 | 특징 | 라이브 | .zip |
 | --- | --- | --- | --- | --- |
-| 01 | **초원 바람 마을** | 실사 PBR · 석조 성벽·쉼터·전망대 · 기록 7곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/01-wind-meadow-village/) | [↓ 23.6 MB](https://teacherkangms.github.io/pickle/downloads/d2-01-wind-meadow-village.zip) |
-| 02 | **부유 하늘섬 신전** | 실사 PBR · 꾸미기 스튜디오 22종 · 조감 줌아웃 82m · 성물 5곳 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/02-sky-island-sanctuary/) | [↓ 14.0 MB](https://teacherkangms.github.io/pickle/downloads/d2-02-sky-island-sanctuary.zip) |
-| 03 | **야간 등불 축제 거리** | 실사 PBR · 꾸미기 스튜디오 20종 · 조감 줌아웃 72m · 기록 7곳 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/03-lantern-night-market/) | [↓ 20.7 MB](https://teacherkangms.github.io/pickle/downloads/d2-03-lantern-night-market.zip) |
+| 01 | **초원 바람 마을** | 실사 PBR · 꾸미기 스튜디오 20종 · 조감 줌아웃 85m · 기록 7곳 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/01-wind-meadow-village/) | [↓ 24.2 MB](https://teacherkangms.github.io/pickle/downloads/d2-01-wind-meadow-village.zip) |
+| 02 | **부유 하늘섬 신전** | 실사 PBR · 꾸미기 스튜디오 22종 · 조감 줌아웃 82m · 성물 5곳 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/02-sky-island-sanctuary/) | [↓ 14.6 MB](https://teacherkangms.github.io/pickle/downloads/d2-02-sky-island-sanctuary.zip) |
+| 03 | **야간 등불 축제 거리** | 실사 PBR · 꾸미기 스튜디오 20종 · 조감 줌아웃 72m · 기록 7곳 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/03-lantern-night-market/) | [↓ 21.3 MB](https://teacherkangms.github.io/pickle/downloads/d2-03-lantern-night-market.zip) |
 
 Round 2 — 드로어·화면의 에셋 출처 표기 제거, HUD 정리, 클릭 이동 목표 링·이동감 개선.
 Round 3 — 01·03 구역 확장·디테일 심화(기록 7곳): 01 석조 쉼터·망루 전망대, 03 달빛 정원·회랑 쉼터.
-Round 5 — 02·03 스튜디오 꾸미기 에디터(02 22종·03 20종) · 조감 줌아웃(02 82m·03 72m) · 현대적 조명 톤업.
+Round 4 — 01 2층 석조 요새형 쉼터 · 성문 틈 밀봉 · 주광 톤업 · 조감 줌아웃 26m.
+Round 5 — 전 월드 3종 스튜디오 꾸미기 에디터(01·03 20종·02 22종) · 조감 줌아웃(01 85m·02 82m·03 72m) · 현대적 조명 톤업.
+Round 5.5 — 전 월드 3종 주인공 교체(Silver Mage — 65본 · 내장 클립 10종 · 키 1.80m).
 
 ## Day 1 · 공양식 4종 (Track A · v3.0 · 2027-01-01)
 
@@ -38,7 +40,7 @@ python3 -m http.server 8080   # http://localhost:8080
 | 하늘 HDRI · PBR 텍스처 · 석조·바위·나무·소품·절벽 GLB (Day 2 · 01~03) | Poly Haven | CC0 1.0 |
 | 고딕 성채 · 석조 유적 키트 (Day 1 · Day 2 · 03) | Carve, Grab3D (Wrenholt Gothic Abbey kit) | CC0 1.0 |
 | 스테인드글라스 텍스처 (Day 2 · 03) | 자체 제작 절차적 텍스처 | 자체 제작 |
-| 주인공 리깅 캐릭터 (Day 2 · 01~03) | anime-gamer-girl — mintdotgg/free-animated-3d-characters | CC0 1.0 |
+| 주인공 리깅 캐릭터 (Day 2 · 01~03) | #9 Silver Mage — Game GLB (almighty.you) | CC0 1.0 |
 | VFX 텍스처 (불티·연기·꽃잎·눈·낙엽) | Kenney Particle Pack · Foliage Sprites | CC0 1.0 |
 | 전시물 (01) | Khronos glTF Sample Assets | CC BY 4.0 / CC0 1.0 |
 | 주인공 캐릭터 (Day 1) | three.js examples | CC0 / MIT |

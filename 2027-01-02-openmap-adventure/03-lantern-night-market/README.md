@@ -3,6 +3,8 @@
 석조 야시장 골목과 화덕 광장을 걸어 다니며 일곱 개의 등불 기록을 찾는 3D 오픈맵 월드입니다.
 런타임 외부 요청 0 · 모든 하늘·지형·건축·소품·주인공·VFX·텍스처 로컬 번들.
 
+**Round 5.5 주인공 교체**: 주인공을 **Silver Mage — 은발 마법사**(CC0 1.0 · 65본 · 59,046 tris · 클립 10종 · 표정 morph 10종 · 키 1.80m)로 바꿨습니다. 실측 정면 `+Z`·클립 이름(`Idle`/`Walk`/`Jog`)·접지 발 이동 속도(`walkNatural 1.00` · `runNatural 5.90` m/s)에 맞춰 `W.hero`를 재매칭했고, Draco+WebP 원본은 무압축 glTF 2.0으로 재포장해 r159 로더가 디코더 없이 엽니다(런타임 확장·외부 요청 0).
+
 **Round 5 스튜디오 꾸미기 에디터 · 맵 전체 줌아웃 · 현대적 조명 (v3.4)**
 - **맵 전체 조감 줌아웃**: 마우스 휠·모바일 두 손가락 핀치 최대 거리 `11.5m → 72m`(세로 화면은 자동 2.05배, 최대 147.6m).
   거리가 11.5m를 넘으면 초점이 주인공에서 맵 중심(0, −5.0)으로 부드럽게 이동하고 고각(1.02rad ≈ 58°)으로 올라가
@@ -121,7 +123,7 @@ python3 -m http.server 8080
 - 분위기: `W.post` · `W.sky`(`grade`, `backgroundIntensity`) · `W.lighting` · `W.ground` · `W.plazaFloor` · `W.camera` · `index.html` `:root`·`.vignette`
 - 줌아웃/조감: `W.camera.maxDist` · `W.camera.overview`(`from`, `toFrac`, `phi`, `cx`, `cz`, `focusY`, `portraitScale`) · `W.fog.overviewMul` · `vendor/night.engine.js` `maxDistNow()` / `updateCamera()`
 - 꾸미기 팔레트·저장: `W.editor`(`storageKey`, `maxItems`, `historyMax`, `palette`의 `id`·`name`·`cat`·`s`) · 에디터 엔진 `night.engine.js` ROUND 5 블록(`ED`, `buildWrap`, `rebuildEditorColliders`, `exportObj`) · 패널 UI는 `index.html` `#editorPanel` · CSS `.ed-*`
-- 주인공: `W.hero` (클립 `idle-a` / `walk` / `jog`, 정면 `+Z` 실측, `height 1.62m`)
+- 주인공: `W.hero` (클립 `Idle` / `Walk` / `Jog`, 정면 `+Z` 실측, `height 1.80m` · 65본 · 59,046 tris · 표정 morph 10종 · `walkNatural 1.00` · `runNatural 5.90` m/s 실측)
 - 석조 PBR: `W.KIT`/각 `kit()` 의 `stoneSet`(`ashlar`·`roughstone`·`slate`) · `triScale` · `stoneColor` · `stoneSat` · `vcGain` · `envIntensity`
 - 스테인드글라스: `glassSet`(`lancet`·`rose`) · `glassIntensity` · `glassTint` (텍스처 `vendor/textures/glass_{lancet,rose}_{map,emit,rough}.jpg`)
 - 젖은 바닥: `W.ground.wet` / `W.plazaFloor.wet` (`pow`·`mul`·`puddle`·`scale`)
@@ -139,7 +141,7 @@ python3 -m http.server 8080
 - `layout.json` 본문·에디터 패널 DOM에 `.glb`·`vendor/`·출처 문자열 없음(팔레트 카드 이름은 한국어만)
 - 줌아웃: 휠 45회로 `dist 72m` / 카메라 높이 62.2m 도달, 맵 네 모서리·관문·정원·회랑이 화면 안(NDC −0.9‥0.81 x, −1.07‥0.68 y) · 세로 430px에서는 핀치 줌 정상 동작(최대 147.6m)
 - Round 5 검수: 프리뷰 3장(`preview/editor-zoomout.png`·`editor-active.png`·`mobile-editor.png`) 직접 확인 · 430px 가로 넘침 0(패널 좌우 8px, 하단 시트 52vh에 전체 내용 수납)
-- 콘솔 에러 0 · 비로컬 요청 0 · 폴더 용량 `31.0MB`(35MB 이하)
+- 콘솔 에러 0 · 비로컬 요청 0 · 폴더 용량 `32.1MB`(35MB 이하)
 
 ## 에셋 출처 · 라이선스
 
@@ -154,7 +156,7 @@ python3 -m http.server 8080
 | 로마 아치 · 수도교 · fire pit | Poly Haven | CC0 1.0 |
 | 등불·노점·음식·소품·석상·철문 (24종, 텍스처 512px 최적화) | Poly Haven | CC0 1.0 |
 | Round 3 확장 소품 (18종, 128~512px 최적화): WoodenTable_01 · wooden_table_02 · small_wooden_table_01 · painted_wooden_bench · standing_chalkboard_01 · wooden_crate_02 · wooden_bucket_01 · brass_goblets · antique_ceramic_vase_01 · lemon · yellow_onion · marble_bust_01 · horse_statue_01 · planter_box_01 · planter_box_03 · planter_pot_clay · potted_plant_04 · fern_02 | Poly Haven | CC0 1.0 |
-| 주인공 리깅 여성 캐릭터 (anime-gamer-girl, 20클립) | mintdotgg/free-animated-3d-characters (carrabre) | CC0 1.0 |
+| 주인공 Silver Mage — 은발 마법사 (게임용 GLB, 65본 · 클립 10종(`Idle`·`Walk`·`Jog` 사용) · 표정 morph 10종) | almighty.you `samples/avatars/mage-game.glb` — founden-bot/free-rigged-game-characters (Almighty, 모션 Quaternius CC0) | CC0 1.0 |
 | VFX 스프라이트 (glow · spark · flame_atlas · smoke_atlas) | Kenney Particle Pack | CC0 1.0 |
 | 엔진 | three.js r159 (GLTFLoader · RGBELoader) | MIT |
 | 폰트 | Pretendard · Instrument Serif · JetBrains Mono | SIL OFL 1.1 |
