@@ -1,6 +1,8 @@
-에셋 출처·라이선스 (Asset Credits & Licenses) — 03 · 야간 등불 축제 거리 (v3.3 · Round 3)
+에셋 출처·라이선스 (Asset Credits & Licenses) — 03 · 야간 등불 축제 거리 (v3.4 · Round 5)
 ─────────────────────────────────────────────────────────────────────────
-이 파일과 README.md 에만 기록합니다. 인게임 HUD/드로어/모달에는 표시하지 않습니다.
+이 파일과 README.md 에만 기록합니다. 인게임 HUD/드로어/모달/에디터 UI에는 표시하지 않습니다.
+[Round 5 꾸미기 팔레트 20종] 은 아래 '시장 소품'·'Round 3 확장 소품'을 그대로 묶어 쓴 것이며
+새 외부 에셋은 추가하지 않았습니다(썸네일은 번들 GLB를 런타임에 촬영해 표시).
 
 [하늘·IBL] kloppenheim_02_puresky (1k HDR, night sky) — Poly Haven · CC0 1.0
 [바닥 PBR] cobblestone_floor_08 · monastery_stone_floor (diffuse / normal / ARM) — Poly Haven · CC0 1.0

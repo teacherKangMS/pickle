@@ -19,6 +19,8 @@
   function qs(s, r) { return (r || doc).querySelector(s); }
   function qsa(s, r) { return Array.prototype.slice.call((r || doc).querySelectorAll(s)); }
   function wrapAngle(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
+  var EHOOKS = null;   // 꾸미기 스튜디오(vendor/w02.editor.js)가 붙이는 입력·상태 훅
+  function editorOn() { return !!(EHOOKS && EHOOKS.active && EHOOKS.active()); }
 
   /* ---------- WebGL probe ---------- */
   function webglOK() {
@@ -36,19 +38,22 @@
   try {
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' });
   } catch (e) { root.classList.add('no3d'); window.__world = { ready: false, error: 'no-renderer' }; return; }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, C.dprMax || 1.75));
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = C.exposure || 1.0;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-  var IS_SOFTWARE = false;
+  var IS_SOFTWARE = false, IS_MOBILE = false;
   try {
     var _gl = renderer.getContext();
     var _dbg = _gl.getExtension('WEBGL_debug_renderer_info');
     if (_dbg) { var _rn = String(_gl.getParameter(_dbg.UNMASKED_RENDERER_WEBGL) || ''); IS_SOFTWARE = /swiftshader|llvmpipe|software/i.test(_rn); }
   } catch (e) {}
-  if (C.shadows !== false && !IS_SOFTWARE) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
+  try { IS_MOBILE = !!((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Math.min(window.innerWidth, window.innerHeight) < 700); } catch (e) {}
+  /* 모바일 경량화: 픽셀비 상한·섀도 맵 해상도·포스트 MSAA 샘플을 기기 티어에 맞춤 */
+  var DPR_CAP = IS_MOBILE ? Math.min(C.dprMax || 1.75, (C.mobile && C.mobile.dprMax) || 1.45) : (C.dprMax || 1.75);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = C.exposure || 1.0;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  if (C.shadows !== false && (!IS_SOFTWARE || /[?&]shadows=1/.test(location.search))) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
 
   var ctxLost = false;
   canvas.addEventListener('webglcontextlost', function (e) { ctxLost = true; }, false);
@@ -71,7 +76,11 @@
     if (!C.post || !renderer.capabilities.isWebGL2) return;
     try {
       var rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false });
-      try { rt.samples = C.post.samples === undefined ? (IS_SOFTWARE ? 0 : 2) : C.post.samples; } catch (e) {}
+      try {
+        var smp = C.post.samples === undefined ? 2 : C.post.samples;
+        if (IS_SOFTWARE) smp = 0; else if (IS_MOBILE) smp = Math.min(smp, (C.mobile && C.mobile.postSamples !== undefined) ? C.mobile.postSamples : 1);
+        rt.samples = smp;
+      } catch (e) {}
       var mat = new THREE.ShaderMaterial({
         uniforms: {
           tDiffuse: { value: rt.texture }, uExposure: { value: C.exposure || 1.0 },
@@ -81,11 +90,13 @@
           uLift: { value: new THREE.Vector3().fromArray(C.post.lift || [0, 0, 0]) },
           uGain: { value: new THREE.Vector3().fromArray(C.post.gain || [1, 1, 1]) },
           uVignette: { value: C.post.vignette === undefined ? 0.14 : C.post.vignette },
+          uBloom: { value: C.post.bloom === undefined ? 0 : C.post.bloom },
+          uBloomThresh: { value: C.post.bloomThresh === undefined ? 0.92 : C.post.bloomThresh },
           uRes: { value: new THREE.Vector2(2, 2) }
         },
         vertexShader: ['varying vec2 vUv;', 'void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'].join('\n'),
         fragmentShader: [
-          'uniform sampler2D tDiffuse;', 'uniform float uExposure, uDither, uContrast, uSaturation, uVignette;',
+          'uniform sampler2D tDiffuse;', 'uniform float uExposure, uDither, uContrast, uSaturation, uVignette, uBloom, uBloomThresh;',
           'uniform vec3 uLift, uGain;', 'uniform vec2 uRes;', 'varying vec2 vUv;',
           'vec3 RRTAndODTFit(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }',
           'vec3 ACESFilmic(vec3 color){',
@@ -97,6 +108,16 @@
           'float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }',
           'void main(){',
           '  vec3 col = texture2D(tDiffuse, vUv).rgb;',
+          '  vec2 tx = 1.0 / uRes;',
+          '  vec3 bl = vec3(0.0);',
+          '  for (int i = 0; i < 8; i++) {',
+          '    float a = float(i) * 0.785398 + 0.3927;',
+          '    float rr = 2.4 + 2.2 * mod(float(i), 2.0);',
+          '    vec3 s = texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * tx * rr).rgb;',
+          '    float sl = dot(s, vec3(0.2126, 0.7152, 0.0722));',
+          '    bl += s * smoothstep(uBloomThresh, uBloomThresh + 1.1, sl);',
+          '  }',
+          '  col += bl * (uBloom * 0.125);',
           '  col = ACESFilmic(col);', '  col = linToSRGB(col);',
           '  float l = dot(col, vec3(0.2126, 0.7152, 0.0722));',
           '  col = mix(vec3(l), col, uSaturation);',
@@ -206,7 +227,7 @@
   scene.add(sun); scene.add(sun.target);
   if (renderer.shadowMap && renderer.shadowMap.enabled) {
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(IS_MOBILE ? ((C.mobile && C.mobile.shadowMap) || 1024) : 2048, IS_MOBILE ? ((C.mobile && C.mobile.shadowMap) || 1024) : 2048);
     sun.shadow.camera.near = 30; sun.shadow.camera.far = 150;
     sun.shadow.camera.left = -28; sun.shadow.camera.right = 28; sun.shadow.camera.top = 28; sun.shadow.camera.bottom = -28;
     sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.045;
@@ -242,6 +263,7 @@
 
   function registerCollider(cx, cz, hx, hz, top, label, baseY) {
     var c = { minx: cx - hx, maxx: cx + hx, minz: cz - hz, maxz: cz + hz, top: top, label: label || 'solid', baseY: baseY === undefined ? 0 : baseY, walk: (baseY === undefined ? 0 : baseY) < 1.8 };
+    c.cx = cx; c.cz = cz; c.hx = hx; c.hz = hz;
     colliders.push(c);
     if (top - c.baseY > 0.5 && aoTex) {
       var ao = new THREE.Mesh(new THREE.PlaneGeometry(hx * 3.0, hz * 3.0), new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, opacity: 0.36, depthWrite: false, toneMapped: false }));
@@ -249,11 +271,13 @@
       ao.position.set(cx, c.baseY + 0.022 + (colliders.length % 7) * 0.0012, cz);
       ao.renderOrder = 1;
       scene.add(ao);
+      c.ao = ao;
     }
     var bh = Math.max(0.2, c.top - c.baseY);
     var box = new THREE.Mesh(new THREE.BoxGeometry(hx * 2, bh, hz * 2), proxyMat);
     box.position.set(cx, c.baseY + bh * 0.5, cz);
     proxyGroup.add(box);
+    c.proxy = box;
     return c;
   }
 
@@ -316,6 +340,63 @@
       registerCollider(def.pos[0], def.pos[2], c.hx, c.hz, c.top, c.label, c.baseY === undefined ? def.pos[1] : c.baseY);
     }
     return obj;
+  }
+
+  /* =====================================================================
+     동적 콜라이더 · 모델 복제 · 히어로 탈출 (꾸미기 스튜디오가 쓰는 엔진 훅)
+     ===================================================================== */
+  function addColliderBox(box, label) {
+    var cx = (box.min.x + box.max.x) * 0.5, cz = (box.min.z + box.max.z) * 0.5;
+    var hx = Math.max(0.06, (box.max.x - box.min.x) * 0.5), hz = Math.max(0.06, (box.max.z - box.min.z) * 0.5);
+    var baseY = box.min.y, top = Math.max(baseY + 0.12, box.max.y);
+    var c = registerCollider(cx, cz, hx, hz, top, label || 'placed', baseY);
+    c.dynamic = true;
+    return c;
+  }
+  function removeCollider(c) {
+    var i = colliders.indexOf(c); if (i < 0) return false;
+    colliders.splice(i, 1);
+    if (c.ao) { scene.remove(c.ao); if (c.ao.geometry) c.ao.geometry.dispose(); if (c.ao.material) c.ao.material.dispose(); }
+    if (c.proxy) { proxyGroup.remove(c.proxy); if (c.proxy.geometry) c.proxy.geometry.dispose(); }
+    return true;
+  }
+  function removeDynamicColliders() {
+    for (var i = colliders.length - 1; i >= 0; i--) if (colliders[i].dynamic) removeCollider(colliders[i]);
+  }
+  function nudgeHeroOutOfColliders() {
+    if (!heroHits(hero.pos.x, hero.pos.z, H.radius)) return false;
+    for (var rad = 0.25; rad <= 8; rad += 0.25) {
+      for (var a = 0; a < 24; a++) {
+        var ang = a * Math.PI / 12;
+        var x = hero.pos.x + Math.cos(ang) * rad, z = hero.pos.z + Math.sin(ang) * rad;
+        if (inWalkable(x, z) && !heroHits(x, z, H.radius)) {
+          hero.pos.x = x; hero.pos.z = z; hero.pos.y = terrainH(x, z); hero.speed = 0; hero.speedSm = 0; hero.target = null;
+          if (hero.root) hero.root.position.set(x, hero.pos.y, z);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  function cloneModel(url) {
+    return loadGLB(url).then(function (g) {
+      var obj = g.scene.clone(true);
+      var pf = C.pivotFix && C.pivotFix[url];
+      if (pf) {
+        // 식생 원점 보정(허공 풀 제거와 동일 규칙): 로컬 XZ 중심을 원점으로
+        var holder = new THREE.Group();
+        obj.position.set(-pf[0], 0, -pf[1]);
+        holder.add(obj);
+        obj = holder;
+      }
+      prepScene(obj);
+      return obj;
+    });
+  }
+  function boxMesh(matKey, w, h, d) {
+    var m = new THREE.Mesh(boxGeo(w, h, d, tileOf(matKey)), matOf(matKey));
+    m.castShadow = true; m.receiveShadow = true;
+    return m;
   }
 
   var propsReady = (function () {
@@ -1055,6 +1136,7 @@
      INPUT
      ===================================================================== */
   var keys = { f: false, b: false, l: false, r: false, run: false };
+  var IDLE_KIN = { f: false, b: false, l: false, r: false, run: false };
   var cam = { yaw: C.camera.yaw, pitch: C.camera.pitch, dist: C.camera.dist, cur: C.camera.dist };
   var pointer = { down: false, id: null, x: 0, y: 0, sx: 0, sy: 0, t: 0, drag: false, hoverId: null };
   var raycaster = new THREE.Raycaster();
@@ -1071,13 +1153,14 @@
     }
   }
   window.addEventListener('keydown', function (e) {
+    if (editorOn()) { if (EHOOKS.key) EHOOKS.key(e); return; }
     if (e.code === 'Escape') { closeDrawer(); return; }
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].indexOf(e.code) >= 0) {
       setKey(e.code, true); hero.target = null;
       if (e.code.indexOf('Arrow') === 0) e.preventDefault();
     }
   });
-  window.addEventListener('keyup', function (e) { setKey(e.code, false); });
+  window.addEventListener('keyup', function (e) { if (editorOn()) return; setKey(e.code, false); });
   window.addEventListener('blur', function () { keys.f = keys.b = keys.l = keys.r = keys.run = false; });
 
   function ndcFromEvent(ev) {
@@ -1100,26 +1183,59 @@
     return pt;
   }
 
+  var ptrs = {};   // 활성 포인터 레코드 (두 손가락 핀치 줌)
+  var pinch = null;
+  function twoPointers() {
+    var ids = Object.keys(ptrs);
+    if (ids.length < 2) return null;
+    return [ptrs[ids[0]], ptrs[ids[1]]];
+  }
+  function pdist(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
+  function zoomBy(factor) {
+    cam.dist = clamp(cam.dist * factor, C.camera.minDist, C.camera.maxDist);
+    return cam.dist;
+  }
+
   canvas.addEventListener('pointerdown', function (ev) {
+    if (editorOn() && EHOOKS.down && EHOOKS.down(ev)) return;
+    ptrs[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+    var two = twoPointers();
+    if (two) {
+      pinch = { d: pdist(two[0], two[1]) || 1, dist0: cam.dist };
+      pointer.down = false; pointer.drag = false;
+      return;
+    }
     pointer.down = true; pointer.id = ev.pointerId; pointer.sx = ev.clientX; pointer.sy = ev.clientY;
     pointer.x = ev.clientX; pointer.y = ev.clientY; pointer.t = performance.now(); pointer.drag = false;
     try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
   });
   canvas.addEventListener('pointermove', function (ev) {
+    if (ptrs[ev.pointerId]) { ptrs[ev.pointerId].x = ev.clientX; ptrs[ev.pointerId].y = ev.clientY; }
+    if (pinch) {
+      var two = twoPointers();
+      if (two) {
+        var d = pdist(two[0], two[1]) || 1;
+        cam.dist = clamp(pinch.dist0 * (pinch.d / d), C.camera.minDist, C.camera.maxDist);
+        return;
+      }
+    }
     if (pointer.down) {
       var dx = ev.clientX - pointer.x, dy = ev.clientY - pointer.y;
       if (!pointer.drag && Math.abs(ev.clientX - pointer.sx) + Math.abs(ev.clientY - pointer.sy) > 8) pointer.drag = true;
       if (pointer.drag) {
+        camFly = null;
         cam.yaw -= dx * 0.0052;
         cam.pitch = clamp(cam.pitch + dy * 0.0042, C.camera.minPitch, C.camera.maxPitch);
       }
       pointer.x = ev.clientX; pointer.y = ev.clientY;
-    } else {
+    } else if (!editorOn()) {
       var id = pickArtifact(ev);
       if (id !== pointer.hoverId) { pointer.hoverId = id; canvas.style.cursor = id ? 'pointer' : 'grab'; }
     }
   });
   function endPointer(ev) {
+    delete ptrs[ev.pointerId];
+    if (pinch) { if (!twoPointers()) { pinch = null; pointer.down = false; pointer.drag = false; } return; }
     if (!pointer.down) return;
     pointer.down = false;
     var moved = Math.abs(ev.clientX - pointer.sx) + Math.abs(ev.clientY - pointer.sy);
@@ -1128,11 +1244,15 @@
     pointer.drag = false;
   }
   canvas.addEventListener('pointerup', endPointer);
-  canvas.addEventListener('pointercancel', function () { pointer.down = false; pointer.drag = false; });
-  window.addEventListener('blur', function () { pointer.down = false; pointer.drag = false; });
+  canvas.addEventListener('pointercancel', function (ev) { delete ptrs[ev.pointerId]; pointer.down = false; pointer.drag = false; pinch = null; if (editorOn() && EHOOKS.cancel) EHOOKS.cancel(ev); });
+  window.addEventListener('blur', function () { pointer.down = false; pointer.drag = false; pinch = null; ptrs = {}; if (editorOn() && EHOOKS.cancel) EHOOKS.cancel(); });
   canvas.addEventListener('wheel', function (ev) {
     ev.preventDefault();
-    cam.dist = clamp(cam.dist + ev.deltaY * 0.0032, C.camera.minDist, C.camera.maxDist);
+    camFly = null;
+    var dy = ev.deltaY;
+    if (ev.deltaMode === 1) dy *= 33; else if (ev.deltaMode === 2) dy *= 400;
+    dy = clamp(dy, -600, 600);
+    cam.dist = clamp(cam.dist * Math.exp(dy * (C.camera.wheelGain || 0.0017)), C.camera.minDist, C.camera.maxDist);
   }, { passive: false });
 
   function setMoveTarget(tx, tz) {
@@ -1163,6 +1283,7 @@
   }
 
   function handleClick(ev) {
+    if (editorOn()) { if (EHOOKS.emptyClick) EHOOKS.emptyClick(ev); return; }
     var id = pickArtifact(ev);
     if (id) { openArtifact(id); return; }
     var pt = pickGround(ev);
@@ -1305,6 +1426,25 @@
      CAMERA — orbit spring-arm with Raycaster pull-in
      ===================================================================== */
   var camAuditLast = { blocked: 0, want: 0, got: 0, minClear: 99 };
+  var camFly = null;
+  function flyTo(yaw, pitch, dist, dur) {
+    var y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+    var p1 = clamp(pitch === undefined || pitch === null ? p0 : pitch, C.camera.minPitch, C.camera.maxPitch);
+    var d1 = clamp(dist === undefined || dist === null ? d0 : dist, C.camera.minDist, C.camera.maxDist);
+    var y1 = (yaw === undefined || yaw === null) ? y0 : y0 + wrapAngle(yaw - y0);
+    camFly = { t: 0, dur: dur || 0.9, y0: y0, p0: p0, d0: d0, y1: y1, p1: p1, d1: d1 };
+    return true;
+  }
+  function updateFly(dt) {
+    if (!camFly) return;
+    camFly.t = Math.min(1, camFly.t + dt / camFly.dur);
+    var k = camFly.t * camFly.t * (3 - 2 * camFly.t);
+    cam.yaw = camFly.y0 + (camFly.y1 - camFly.y0) * k;
+    cam.pitch = camFly.p0 + (camFly.p1 - camFly.p0) * k;
+    cam.dist = camFly.d0 + (camFly.d1 - camFly.d0) * k;
+    cam.cur = cam.dist;
+    if (camFly.t >= 1) camFly = null;
+  }
   function updateCamera(dt) {
     var focus = new THREE.Vector3(hero.pos.x, hero.pos.y + C.camera.focusH, hero.pos.z);
     var cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
@@ -1438,7 +1578,14 @@
 
   function update(dt) {
     simTime += dt;
-    updateHero(dt, null);
+    if (editorOn()) {
+      hero.target = null;
+      updateHero(dt, IDLE_KIN);
+    } else {
+      updateHero(dt, null);
+    }
+    updateFly(dt);
+    updateCamera(dt);
     for (var j = 0; j < driftFields.length; j++) {
       var f = driftFields[j];
       f.mat.uniforms.uTime.value = simTime;
@@ -1505,7 +1652,7 @@
     for (var ak in artifactRefs) { if (artifactRefs[ak].beacon && vfxTex.glow) { artifactRefs[ak].beacon.material.map = vfxTex.glow; artifactRefs[ak].beacon.material.needsUpdate = true; } }
     bindUI();
     updateZone();
-    if (window.innerWidth < 640) { cam.dist = 8.8; cam.cur = cam.dist; cam.pitch = 0.22; }
+    if (window.innerWidth < 640) { cam.dist = C.camera.mobileDist || 8.8; cam.cur = cam.dist; cam.pitch = 0.22; }
     updateHero(1 / 60, { f: false, b: false, l: false, r: false, run: false });
     updateCamera(1);
     return skyReady.then(function () {
@@ -1535,7 +1682,8 @@
         weights: { idle: +hero.weights.idle.toFixed(4), walk: +hero.weights.walk.toFixed(4), run: +hero.weights.run.toFixed(4) },
         cam: { yaw: +cam.yaw.toFixed(3), pitch: +cam.pitch.toFixed(3), dist: cam.dist, cur: +cam.cur.toFixed(2), pos: camera.position.toArray().map(function (v) { return +v.toFixed(2); }) },
         colliders: colliders.length, artifacts: hitMeshes.length, found: Object.keys(foundSet).length,
-        hero: heroInfo, software: IS_SOFTWARE, skyReady: skyInfo.ready,
+        hero: heroInfo, software: IS_SOFTWARE, mobile: IS_MOBILE, dpr: renderer.getPixelRatio(), skyReady: skyInfo.ready,
+        camLimits: { min: C.camera.minDist, max: C.camera.maxDist, maxPitch: C.camera.maxPitch },
         sun: skyInfo.sun ? { el: +skyInfo.sun.elevation.toFixed(1), az: +skyInfo.sun.azimuth.toFixed(1) } : null
       };
     },
@@ -1549,12 +1697,20 @@
       return true;
     },
     setOrbit: function (yaw, pitch, dist) {
+      camFly = null;
       if (yaw !== undefined) cam.yaw = yaw;
       if (pitch !== undefined) cam.pitch = clamp(pitch, C.camera.minPitch, C.camera.maxPitch);
       if (dist !== undefined) cam.dist = clamp(dist, C.camera.minDist, C.camera.maxDist);
       cam.cur = cam.dist;
       updateCamera(0.016); renderFrame();
       return true;
+    },
+    flyTo: flyTo,
+    zoomBy: function (f) { camFly = null; var v = zoomBy(f); updateCamera(0.016); renderFrame(); return v; },
+    overview: function (snap) {
+      var o = C.camera.overview;
+      if (snap) return window.__world.setOrbit(o.yaw, o.pitch, o.dist);
+      return flyTo(o.yaw, o.pitch, o.dist, 1.1);
     },
     renderOnce: function () { updateCamera(0.016); renderFrame(); return true; },
     sim: function (kin, seconds, opts) {
@@ -1603,6 +1759,7 @@
       return { colliders: colliders.length, labels: labels, freeCellMoves: tested, movedBlocked: blockedMoves, slid: slideMoves, boundaryClamps: clamps, penetrationAfterResolve: pen, penSamples: penSamples };
     },
     cameraAudit: function () {
+      camFly = null;
       var res = { samples: 0, blocked: 0, minClear: 99, maxPull: 0, minCur: 99 };
       var pts = [[0, 6.4], [0, 2.0], [0, 0], [-3.5, 2.5], [3.5, 4.5], [-6.4, 0], [-10.55, 0], [-13.3, 0], [-15.4, 0], [-16.6, 0], [-18.6, 0.4], [-20.0, -1.5], [0, -6.2], [2.4, -6.2], [5.3, 4.2], [8.0, 0]];
       var yaws = [0, 0.8, 1.57, 2.4, 3.14, 3.9, 4.7, 5.5];
@@ -1684,6 +1841,27 @@
     pause: function (v) { paused = !!v; },
     resume: function () { paused = false; },
     stepFrames: function (n, dt) { dt = dt || 1 / 60; for (var i = 0; i < n; i++) update(dt); renderFrame(); return true; }
+  };
+
+  /* =====================================================================
+     HOST API — 꾸미기 스튜디오(vendor/w02.editor.js) 전용 엔진 훅
+     ===================================================================== */
+  window.__world.attachEditor = function (hooks) { EHOOKS = hooks || null; return true; };
+  window.__world.host = {
+    THREE: THREE, cfg: C, scene: scene, camera: camera, renderer: renderer, canvas: canvas, cam: cam,
+    W: W, T: T, BRI: BRI, GAR: GAR,
+    terrainH: terrainH, inWalkable: inWalkable, clampWalk: clampWalk,
+    obstaclesHit: function (x, z, r) { return !!heroHits(x, z, r); },
+    pickGround: function (ev) { var p = pickGround(ev); return p ? { x: p.x, y: p.y, z: p.z } : null; },
+    cloneModel: cloneModel,
+    material: function (k) { return matOf(k); },
+    tileOf: tileOf,
+    makeColumn: makeColumn, makePlinth: makePlinth, boxMesh: boxMesh,
+    addCollider: addColliderBox, removeCollider: removeCollider, clearDynamicColliders: removeDynamicColliders,
+    nudgeHero: nudgeHeroOutOfColliders, heroState: function () { return hero; },
+    updateCamera: updateCamera, renderOnce: function () { updateCamera(0.016); renderFrame(); },
+    whenReady: function (cb) { boot.then(function () { try { cb(); } catch (e) { console.warn('[host] ready cb', e); } }, function () { try { cb(); } catch (e) {} }); },
+    isMobile: IS_MOBILE, isSoftware: IS_SOFTWARE
   };
 
   bindUI();

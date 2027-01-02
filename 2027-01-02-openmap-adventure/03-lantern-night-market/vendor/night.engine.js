@@ -181,7 +181,9 @@
              a blocky bright square; the crisp round moon disc is drawn by the procedural moon shader. */
           var h2f = function (h) { var sg = (h & 0x8000) ? -1 : 1, e = (h >> 10) & 0x1f, f = h & 0x3ff; if (e === 0) return sg * 6.103515625e-5 * (f / 1024); if (e === 31) return f ? NaN : sg * Infinity; return sg * Math.pow(2, e - 15) * (1 + f / 1024); };
           var f2h = function (v) { if (v < 0) return f2h(-v) | 0x8000; if (v > 65504) return 0x7bff; if (v < 6.103515625e-5) return Math.round(v * 16777216); var e = Math.floor(Math.log2(v)); if (e < -14) return Math.round(v * 16777216); var m = v / Math.pow(2, e) - 1; return ((e + 15) << 10) | Math.round(m * 1024); };
-          var TH = 0.34, CAP = 0.66, KS = 0.75, GR = 0.72, GG = 0.80, GB = 1.12;
+          var GRD = C.sky.grade || {};
+          var TH = 0.34, CAP = 0.66, KS = 0.75, GR = GRD.gain ? GRD.gain[0] : 0.72, GG = GRD.gain ? GRD.gain[1] : 0.80, GB = GRD.gain ? GRD.gain[2] : 1.12;
+          var HM = GRD.horizonMul === undefined ? 0.62 : GRD.horizonMul;
           var nu = new Uint16Array(W * H * 4);
           for (var y = 0; y < H; y++) {
             var ys = y - sy; // feature moves down when sy>0
@@ -193,7 +195,7 @@
               var s = srcRow + xs * 4, d = dstRow + x * 4;
               var r = h2f(old[s]), g = h2f(old[s + 1]), b = h2f(old[s + 2]), mx = Math.max(r, g, b);
               if (mx > TH) { var sc = (TH + (CAP - TH) * (1 - Math.exp(-(mx - TH) / KS))) / mx; r *= sc; g *= sc; b *= sc; }
-              else if (mx < 0.30) { r *= 0.62; g *= 0.62; b *= 0.62; } /* darken the horizon haze so the night stays deep indigo */
+              else if (mx < 0.30) { r *= HM; g *= HM; b *= HM; } /* horizon haze keeps deep indigo without crushing it */
               /* night grade: push the sky toward deep indigo (cool gain), keep stars/moon hot */
               nu[d] = f2h(r * GR); nu[d + 1] = f2h(g * GG); nu[d + 2] = f2h(b * GB); nu[d + 3] = old[s + 3];
             }
@@ -571,12 +573,13 @@
     });
   }
 
+  var gltfSources = {};
   var scatterReady = stoneTexReady.then(function () {
     var list = C.scatter || [];
     var cache = {};
     return Promise.all(list.map(function (g) {
       var p = cache[g.url] || (cache[g.url] = loadGLTF(g.url));
-      return p.then(function (gltf) { placeGroup(g, gltf.scene); });
+      return p.then(function (gltf) { if (!gltfSources[g.url]) gltfSources[g.url] = gltf.scene; placeGroup(g, gltf.scene); });
     }));
   }).then(function () { return true; });
 
@@ -605,8 +608,9 @@
   /* =====================================================================
      LIGHTS + GLOW SPRITES
      ===================================================================== */
-  var hemi = new THREE.HemisphereLight(0x35529e, 0x18130f, 0.62); scene.add(hemi);
-  var moonLight = new THREE.DirectionalLight(0xb0c7ff, 1.26); scene.add(moonLight); scene.add(moonLight.target);
+  var LI = C.lighting || {};
+  var hemi = new THREE.HemisphereLight(LI.hemiSky || 0x35529e, LI.hemiGround || 0x18130f, LI.hemiIntensity === undefined ? 0.62 : LI.hemiIntensity); scene.add(hemi);
+  var moonLight = new THREE.DirectionalLight(LI.moonColor || 0xb0c7ff, LI.moonIntensity === undefined ? 1.26 : LI.moonIntensity); scene.add(moonLight); scene.add(moonLight.target);
   var moonDir = V3(C.sky.moonDir[0], C.sky.moonDir[1], C.sky.moonDir[2]).normalize();
   moonLight.target.position.set(0, 1, -8);
   if (!IS_SOFTWARE) {
@@ -617,7 +621,7 @@
     moonLight.shadow.bias = -0.0007; moonLight.shadow.normalBias = 0.03; moonLight.shadow.radius = 2.2;
   }
   /* warm bounce fill from the lantern street toward the camera side */
-  var warmFill = new THREE.DirectionalLight(0xffae74, 0.27); warmFill.position.set(4, 6, 18); warmFill.target.position.set(0, 1, -4); scene.add(warmFill); scene.add(warmFill.target);
+  var warmFill = new THREE.DirectionalLight(LI.warmColor || 0xffae74, LI.warmIntensity === undefined ? 0.27 : LI.warmIntensity); warmFill.position.set(4, 6, 18); warmFill.target.position.set(0, 1, -4); scene.add(warmFill); scene.add(warmFill.target);
 
   var pointLights = [];
   (C.pointLights || []).forEach(function (pl) {
@@ -878,6 +882,7 @@
   (function bindDrawer() {
     var btn = qs('#drawerClose'); if (btn) btn.addEventListener('click', closeRecord);
     window.addEventListener('keydown', function (e) {
+      if (editorActive()) return;
       if (e.key === 'Escape') closeRecord();
       if (e.key >= '1' && e.key <= '9' && !e.metaKey && !e.ctrlKey && !e.altKey) { var i = parseInt(e.key, 10) - 1; if (C.records[i]) openRecord(i); }
     });
@@ -1000,16 +1005,53 @@
   }
 
   function pointerSlop(e) { return (pointer.type === 'touch' || (e && e.pointerType === 'touch')) ? DRAG_SLOP_TOUCH : DRAG_SLOP_MOUSE; }
+  function editorActive() { return !!(ED && ED.ready && ED.active); }
+
+  /* multi-touch pinch zoom — two fingers widen or narrow the orbit distance */
+  var touches = new Map();
+  var pinch = null;
+  function touchDist() {
+    var a = [], it = touches.values(), r; while (!(r = it.next()).done) a.push(r.value);
+    if (a.length < 2) return 0;
+    return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+  }
+  function beginPinch() {
+    var d = touchDist(); if (d < 4) return;
+    pinch = { d: d, dist: orbit.dist };
+    pointer.down = false; pointer.dragging = false; pointer.id = -1; pointer.editorConsumed = false;
+  }
 
   canvas.addEventListener('pointerdown', function (e) {
     if (e.button === 2) return;
     setPointerFromEvent(e);
-    pointer.down = true; pointer.dragging = false; pointer.id = e.pointerId; pointer.type = e.pointerType || 'mouse';
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { beginPinch(); return; }
+    if (touches.size > 2) return;
+    pointer.down = true; pointer.dragging = false; pointer.editorConsumed = false; pointer.id = e.pointerId; pointer.type = e.pointerType || 'mouse';
     pointer.startX = pointer.lastX = e.clientX; pointer.startY = pointer.lastY = e.clientY;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    if (editorActive()) pointer.editorConsumed = editorPointerDown(e);
   });
   canvas.addEventListener('pointermove', function (e) {
     setPointerFromEvent(e);
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) {
+      if (touches.size >= 2) {
+        var pd = touchDist();
+        if (pd > 4 && pinch.d > 4) orbit.dist = clampDist(pinch.dist * (pinch.d / pd));
+      }
+      return;
+    }
+    if (editorActive()) {
+      if (pointer.down && e.pointerId === pointer.id && pointer.editorConsumed) {
+        var edx = e.clientX - pointer.lastX, edy = e.clientY - pointer.lastY;
+        pointer.lastX = e.clientX; pointer.lastY = e.clientY;
+        if (!pointer.dragging && Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY) > pointerSlop(e)) pointer.dragging = true;
+        editorPointerMove(e, edx, edy);
+        return;
+      }
+      if (!pointer.down) { editorHover(e); return; }
+    }
     if (pointer.down && e.pointerId === pointer.id) {
       var dx = e.clientX - pointer.lastX, dy = e.clientY - pointer.lastY;
       pointer.lastX = e.clientX; pointer.lastY = e.clientY;
@@ -1018,21 +1060,30 @@
         orbit.theta -= dx * 0.0052;
         orbit.phi = clamp(orbit.phi + dy * 0.0036, C.camera.minPhi, C.camera.maxPhi);
       }
-    } else if (pointer.type === 'mouse' || e.pointerType === 'mouse') {
+    } else if (!editorActive() && (pointer.type === 'mouse' || e.pointerType === 'mouse')) {
       var idx = pickRecord();
       hoverIdx = idx;
       canvas.style.cursor = idx >= 0 ? 'pointer' : (pointer.down ? 'grabbing' : 'default');
     }
   });
   function endPointer(e) {
+    if (touches.has(e.pointerId)) touches.delete(e.pointerId);
+    if (touches.size < 2) pinch = null;
     if (!pointer.down || e.pointerId !== pointer.id) return;
     var moved = Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY);
     /* one slop value decides both: drag never rotates below it, click never fires above it */
     var wasDrag = pointer.dragging || moved > pointerSlop(e);
     pointer.down = false; pointer.dragging = false; pointer.id = -1;
     try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (pointer.editorConsumed) {
+      pointer.editorConsumed = false;
+      setPointerFromEvent(e);
+      editorPointerUp(e, wasDrag);
+      return;
+    }
     if (wasDrag) return;
     setPointerFromEvent(e);
+    if (editorActive()) { editorCanvasClick(e); return; }
     var idx = pickRecord();
     if (idx >= 0) { openRecord(idx); return; }
     if (activeIdx >= 0) { closeRecord(); return; } /* a click on the backdrop only closes the drawer */
@@ -1040,14 +1091,21 @@
     if (g) { setDest(g); }
   }
   canvas.addEventListener('pointerup', endPointer);
-  canvas.addEventListener('pointercancel', function () { pointer.down = false; pointer.dragging = false; pointer.id = -1; });
+  canvas.addEventListener('pointercancel', function (e) {
+    if (e && touches.has(e.pointerId)) touches.delete(e.pointerId);
+    if (touches.size < 2) pinch = null;
+    if (pointer.editorConsumed) { try { editorPointerCancel(); } catch (err) {} }
+    pointer.down = false; pointer.dragging = false; pointer.id = -1; pointer.editorConsumed = false;
+  });
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
-    orbit.dist = clamp(orbit.dist + e.deltaY * 0.0026, C.camera.minDist, C.camera.maxDist);
+    var dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    orbit.dist = clampDist(orbit.dist * Math.exp(dy * 0.00085));
   }, { passive: false });
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   window.addEventListener('keydown', function (e) {
+    if (editorActive()) return;
     var k = e.key.toLowerCase();
     if (k === 'w' || k === 'arrowup') { keys.w = 1; e.preventDefault(); }
     else if (k === 's' || k === 'arrowdown') { keys.s = 1; e.preventDefault(); }
@@ -1064,6 +1122,768 @@
     else if (k === 'shift') keys.run = 0;
   });
   window.addEventListener('blur', function () { keys.w = keys.s = keys.a = keys.d = keys.run = 0; });
+
+  /* =====================================================================
+     ROUND 5 — [꾸미기 모드] STUDIO DECOR EDITOR
+     - completely separate from exploration: WASD / click-to-move / records pause while open
+     - palette of bundled real-PBR props (clean Korean names only — no asset paths in UI)
+     - place: pick palette → click or drag onto ground/surface (auto height snap)
+     - select: bounding highlight + floor ring + X/Y/Z arrow gizmo + precision sliders
+     - grid snap 0.25m / 0.5m / off · 15° rotation snap · scale 0.5–2.5×
+     - Undo/Redo (Ctrl+Z / Ctrl+Y) · duplicate (D) · delete (Del) · localStorage autosave
+     - layout.json export (download / copy) · import (merge / replace) · reset
+     - Box3 colliders rebuilt on every change so new decor blocks the heroine in explore mode
+     ===================================================================== */
+  var ED = {
+    ready: false, active: false, placing: null, palDown: false,
+    defs: {}, defList: [], cats: [],
+    items: [], byId: {}, uid: 1, selected: null,
+    grid: 0.25, gridOn: true, rotSnap: true,
+    history: [], future: [],
+    drag: null, collidersDirty: false, ghostWrap: null, ghostPos: null, statusTimer: 0
+  };
+  var editorRoot = new THREE.Group(); editorRoot.name = 'editor-items'; scene.add(editorRoot);
+  var selRoot = new THREE.Group(); selRoot.visible = false; scene.add(selRoot);
+  var axisRoot = new THREE.Group(); axisRoot.visible = false; scene.add(axisRoot);
+  var ghostGroup = new THREE.Group(); ghostGroup.visible = false; scene.add(ghostGroup);
+  var ghostRing = null;
+  var selBox = null, selRing = null, axisDefs = [], axisMeshes = [];
+  var edMaxItems = function () { return (C.editor && C.editor.maxItems) || 300; };
+
+  function initEditorDefs() {
+    var pal = (C.editor && C.editor.palette) || [];
+    pal.forEach(function (p) {
+      var src = gltfSources[p.url]; if (!src) return;
+      var bb = new THREE.Box3().setFromObject(src);
+      if (bb.isEmpty()) return;
+      var c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+      var def = { id: p.id, name: p.name, cat: p.cat || '소품', url: p.url, s: p.s || 1, src: src, cx: c.x, cz: c.z, minY: bb.min.y, size: sz };
+      ED.defs[p.id] = def; ED.defList.push(def);
+      if (ED.cats.indexOf(def.cat) < 0) ED.cats.push(def.cat);
+    });
+  }
+
+  function initGizmo() {
+    var boxGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
+    selBox = new THREE.LineSegments(boxGeo, new THREE.LineBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }));
+    selBox.renderOrder = 30; selRoot.add(selBox);
+    var ringGeo = new THREE.RingGeometry(0.92, 1.0, 64); ringGeo.rotateX(-Math.PI / 2);
+    selRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x8fe6db, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    selRing.renderOrder = 29; selRoot.add(selRing);
+    var ring2 = new THREE.RingGeometry(0.22, 0.30, 32); ring2.rotateX(-Math.PI / 2);
+    ghostRing = new THREE.Mesh(ring2, new THREE.MeshBasicMaterial({ color: 0x8fe6db, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    ghostRing.renderOrder = 29; ghostRing.visible = false; ghostGroup.add(ghostRing);
+    var axes = [
+      { key: 'x', color: 0xff7d6e, dir: new THREE.Vector3(1, 0, 0) },
+      { key: 'y', color: 0x8fe6db, dir: new THREE.Vector3(0, 1, 0) },
+      { key: 'z', color: 0x8aa8ff, dir: new THREE.Vector3(0, 0, 1) }
+    ];
+    axes.forEach(function (a) {
+      var mat = new THREE.MeshBasicMaterial({ color: a.color, depthTest: false, transparent: true, opacity: 0.96, toneMapped: false });
+      var grp = new THREE.Group();
+      var shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.72, 10), mat);
+      shaft.position.y = 0.54; shaft.renderOrder = 32; shaft.userData.gizmoAxis = a.key; grp.add(shaft);
+      var head = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 14), mat);
+      head.position.y = 1.0; head.renderOrder = 32; head.userData.gizmoAxis = a.key; grp.add(head);
+      grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.dir);
+      grp.visible = false; axisRoot.add(grp); axisDefs.push(grp); axisMeshes.push(shaft, head);
+    });
+  }
+
+  function buildWrap(it) {
+    var def = ED.defs[it.type]; if (!def) return null;
+    var wrap = new THREE.Group();
+    var inner = def.src.clone(true);
+    inner.position.set(-def.cx, -def.minY, -def.cz);
+    wrap.add(inner);
+    wrap.rotation.order = 'YXZ';
+    wrap.rotation.y = it.ry;
+    wrap.scale.setScalar(def.s * it.s);
+    wrap.position.set(it.x, C.terrainH(it.x, it.z) + it.y, it.z);
+    wrap.name = 'decor';
+    wrap.userData.editorId = it.id;
+    wrap.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = true; } });
+    wrap.updateMatrixWorld(true);
+    return wrap;
+  }
+
+  function applyItemTransform(it) {
+    if (!it.wrap) return;
+    var def = ED.defs[it.type];
+    it.wrap.position.set(it.x, C.terrainH(it.x, it.z) + it.y, it.z);
+    it.wrap.rotation.y = it.ry;
+    it.wrap.scale.setScalar((def ? def.s : 1) * it.s);
+    it.wrap.updateMatrixWorld(true);
+    ED.collidersDirty = true;
+  }
+
+  function addItem(type, x, y, z, ry, s) {
+    var def = ED.defs[type]; if (!def) return null;
+    if (ED.items.length >= edMaxItems()) return null;
+    var it = {
+      id: 'd' + (ED.uid++), type: type, name: def.name,
+      x: clamp(Number(x) || 0, C.bounds.xMin, C.bounds.xMax),
+      y: clamp(Number(y) || 0, 0, 9),
+      z: clamp(Number(z) || 0, C.bounds.zMin, C.bounds.zMax),
+      ry: Number(ry) || 0, s: clamp(s === undefined ? 1 : (Number(s) || 1), 0.5, 2.5),
+      wrap: null, colMesh: null, collider: null
+    };
+    it.wrap = buildWrap(it); if (!it.wrap) return null;
+    editorRoot.add(it.wrap);
+    ED.items.push(it); ED.byId[it.id] = it;
+    ED.collidersDirty = true; _reach = null;
+    return it;
+  }
+
+  function rebuildEditorColliders() {
+    colliders = colliders.filter(function (c) { return !c.editor; });
+    colliderMeshes = colliderMeshes.filter(function (m) { return !m.userData.editorCollider; });
+    ED.items.forEach(function (it) {
+      if (it.colMesh) { collisionRoot.remove(it.colMesh); it.colMesh = null; }
+      it.collider = null;
+    });
+    ED.items.forEach(function (it) {
+      if (!it.wrap) return;
+      it.wrap.updateMatrixWorld(true);
+      var box = new THREE.Box3().setFromObject(it.wrap); if (box.isEmpty()) return;
+      var c = { minX: box.min.x, minY: box.min.y, minZ: box.min.z, maxX: box.max.x, maxY: box.max.y, maxZ: box.max.z, kind: 'editor', label: it.type, editor: true };
+      colliders.push(c); it.collider = c;
+      var sx = Math.max(0.03, c.maxX - c.minX), sy = Math.max(0.03, c.maxY - c.minY), sz = Math.max(0.03, c.maxZ - c.minZ);
+      var m = new THREE.Mesh(unitBox, colliderMat);
+      m.position.set((c.minX + c.maxX) / 2, (c.minY + c.maxY) / 2, (c.minZ + c.maxZ) / 2);
+      m.scale.set(sx, sy, sz); m.visible = false; m.matrixAutoUpdate = false; m.updateMatrix(); m.updateMatrixWorld(true);
+      m.userData.collider = c; m.userData.editorCollider = true;
+      collisionRoot.add(m); colliderMeshes.push(m); it.colMesh = m;
+    });
+    ED.collidersDirty = false; _reach = null;
+  }
+
+  /* ---------- selection highlight + axis gizmo ---------- */
+  function updateGizmo() {
+    var it = ED.selected;
+    if (!editorActive() || !it || !it.wrap) { selRoot.visible = false; axisRoot.visible = false; return; }
+    it.wrap.updateMatrixWorld(true);
+    var box = new THREE.Box3().setFromObject(it.wrap);
+    var c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    selRoot.visible = true; axisRoot.visible = true;
+    selBox.position.copy(c);
+    selBox.scale.set(Math.max(0.12, size.x) * 1.04, Math.max(0.12, size.y) * 1.04, Math.max(0.12, size.z) * 1.04);
+    var gy = C.terrainH(it.x, it.z) + 0.055;
+    var rr = Math.max(0.34, Math.max(size.x, size.z) * 0.62);
+    selRing.position.set(it.x, gy, it.z); selRing.scale.setScalar(rr);
+    axisRoot.position.copy(c);
+    var gl = clamp(camState.armLen * 0.08 + 0.32, 0.5, 3.4);
+    for (var i = 0; i < axisDefs.length; i++) { axisDefs[i].scale.setScalar(gl); axisDefs[i].visible = true; }
+  }
+  function hideGizmo() { selRoot.visible = false; axisRoot.visible = false; }
+
+  function selectItem(it) {
+    ED.selected = it || null;
+    syncInspector();
+    if (!it) hideGizmo();
+  }
+
+  /* ---------- snap + history ---------- */
+  function snapVal(v) { return ED.gridOn && ED.grid > 0 ? Math.round(v / ED.grid) * ED.grid : v; }
+  function snapshot() {
+    return ED.items.map(function (it) {
+      return { type: it.type, x: +it.x.toFixed(3), y: +it.y.toFixed(3), z: +it.z.toFixed(3), ry: +it.ry.toFixed(4), s: +it.s.toFixed(3) };
+    });
+  }
+  function pushHistory() {
+    ED.history.push(snapshot());
+    var hm = (C.editor && C.editor.historyMax) || 80;
+    if (ED.history.length > hm) ED.history.shift();
+    ED.future = []; refreshUndoUI();
+  }
+  function restoreLayout(snap) {
+    var keepIdx = ED.selected ? ED.items.indexOf(ED.selected) : -1;
+    ED.items.forEach(function (it) { if (it.wrap) editorRoot.remove(it.wrap); if (it.colMesh) collisionRoot.remove(it.colMesh); });
+    colliders = colliders.filter(function (c) { return !c.editor; });
+    colliderMeshes = colliderMeshes.filter(function (m) { return !m.userData.editorCollider; });
+    ED.items = []; ED.byId = {}; ED.selected = null; ED.drag = null;
+    (snap || []).forEach(function (d) { if (ED.defs[d.type]) addItem(d.type, d.x, d.y, d.z, d.ry, d.s); });
+    rebuildEditorColliders();
+    var keep = (keepIdx >= 0 && ED.items[keepIdx]) ? ED.items[keepIdx] : null;
+    selectItem(keep); saveLayout(); refreshUndoUI();
+  }
+  function undo() {
+    if (!ED.ready || !ED.history.length) return false;
+    ED.future.push(snapshot());
+    var s = ED.history.pop();
+    restoreLayout(s); setEdStatus('[되돌리기]');
+    return true;
+  }
+  function redo() {
+    if (!ED.ready || !ED.future.length) return false;
+    ED.history.push(snapshot());
+    var s = ED.future.pop();
+    restoreLayout(s); setEdStatus('[다시하기]');
+    return true;
+  }
+
+  /* ---------- persistence ---------- */
+  function edKey() { return (C.editor && C.editor.storageKey) || 'w03.decor.layout.v1'; }
+  function saveLayout() {
+    try {
+      var data = { format: 'w03-decor-layout', version: 1, world: 'w03', savedAt: new Date().toISOString(), items: snapshot() };
+      localStorage.setItem(edKey(), JSON.stringify(data));
+    } catch (e) {}
+  }
+  function loadSavedLayout() {
+    try {
+      var raw = localStorage.getItem(edKey()); if (!raw) return;
+      var data = JSON.parse(raw); var arr = data && Array.isArray(data.items) ? data.items : [];
+      arr.slice(0, edMaxItems()).forEach(function (d) {
+        if (!d || !ED.defs[d.type]) return;
+        addItem(d.type, d.x, d.y, d.z, d.ry, d.s);
+      });
+      if (ED.items.length) rebuildEditorColliders();
+    } catch (e) {}
+  }
+  function exportObj() {
+    return {
+      format: 'w03-decor-layout', version: 1, world: 'w03', savedAt: new Date().toISOString(),
+      grid: ED.gridOn ? ED.grid : 0, rotationSnapDeg: ED.rotSnap ? 15 : 0,
+      items: ED.items.map(function (it) {
+        return { type: it.type, name: it.name, x: +it.x.toFixed(3), y: +it.y.toFixed(3), z: +it.z.toFixed(3), ry: +it.ry.toFixed(4), ryDeg: Math.round((it.ry * 180 / Math.PI + 360) % 360), s: +it.s.toFixed(3) };
+      })
+    };
+  }
+  function exportJSON() { return JSON.stringify(exportObj(), null, 2); }
+  function downloadJSON() {
+    try {
+      var blob = new Blob([exportJSON()], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = doc.createElement('a'); a.href = url; a.download = 'layout.json'; doc.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 600);
+      setEdStatus('[layout.json 내보내기 완료]');
+    } catch (e) { setEdStatus('[내보내기 실패]'); }
+  }
+  function legacyCopy(txt) {
+    try {
+      var ta = doc.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; doc.body.appendChild(ta); ta.select();
+      var ok = doc.execCommand('copy'); doc.body.removeChild(ta); return ok;
+    } catch (e) { return false; }
+  }
+  function copyJSON() {
+    var txt = exportJSON();
+    function ok() { setEdStatus('[layout.json 내용을 복사했습니다]'); }
+    function fail() { setEdStatus('[복사 권한이 없습니다 · 내보내기 파일을 사용하세요]'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, function () { legacyCopy(txt) ? ok() : fail(); });
+    else legacyCopy(txt) ? ok() : fail();
+  }
+  function importData(data, mode) {
+    var arr = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
+    if (!arr) { setEdStatus('[파일 형식이 올바르지 않습니다]'); return false; }
+    var clean = [];
+    for (var i = 0; i < arr.length && clean.length < edMaxItems(); i++) {
+      var d = arr[i]; if (!d || typeof d.type !== 'string' || !ED.defs[d.type]) continue;
+      var x = Number(d.x), y = Number(d.y), z = Number(d.z), ry = Number(d.ry), s = Number(d.s);
+      if (!isFinite(x) || !isFinite(z)) continue;
+      var ryDeg = Number(d.ryDeg);
+      if (!isFinite(ry) && isFinite(ryDeg)) ry = ryDeg * Math.PI / 180;
+      clean.push({ type: d.type, x: clamp(x, C.bounds.xMin, C.bounds.xMax), y: clamp(isFinite(y) ? y : 0, 0, 9), z: clamp(z, C.bounds.zMin, C.bounds.zMax), ry: isFinite(ry) ? ry : 0, s: clamp(isFinite(s) ? s : 1, 0.5, 2.5) });
+    }
+    if (!clean.length) { setEdStatus('[불러올 소품이 없습니다]'); return false; }
+    pushHistory();
+    var base = mode === 'replace' ? [] : snapshot();
+    restoreLayout(base.concat(clean));
+    if (mode !== 'replace') { ED.items.forEach(function (it) { }); }
+    setEdStatus((mode === 'replace' ? '[덮어쓰기 완료 · ' : '[병합 완료 · ') + ED.items.length + '개]');
+    return true;
+  }
+  function resetAll() {
+    if (!ED.items.length) { setEdStatus('[비어 있습니다]'); return; }
+    pushHistory(); restoreLayout([]);
+    setEdStatus('[초기화 · 되돌리기로 복구할 수 있습니다]');
+  }
+
+  /* ---------- ghost placement preview ---------- */
+  function clearGhost() {
+    if (ED.ghostWrap) {
+      ED.ghostWrap.traverse(function (o) {
+        if (o.isMesh) {
+          if (Array.isArray(o.material)) o.material.forEach(function (m) { m.dispose && m.dispose(); });
+          else if (o.material && o.material.dispose) o.material.dispose();
+        }
+      });
+      ghostGroup.remove(ED.ghostWrap); ED.ghostWrap = null;
+    }
+    ghostGroup.visible = false; ghostRing.visible = false; ED.ghostPos = null;
+  }
+  function buildGhost(def) {
+    clearGhost();
+    var wrap = new THREE.Group();
+    var inner = def.src.clone(true);
+    inner.position.set(-def.cx, -def.minY, -def.cz);
+    inner.traverse(function (o) {
+      if (!o.isMesh) return;
+      var cloneMat = function (m) {
+        var c = m.clone(); c.transparent = true; c.opacity = 0.52; c.depthWrite = false;
+        if (c.emissive) { c.emissive = new THREE.Color(0x7fe0d6); c.emissiveIntensity = 0.28; }
+        return c;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material);
+      o.castShadow = false; o.receiveShadow = false; o.renderOrder = 20;
+    });
+    wrap.add(inner); wrap.scale.setScalar(def.s);
+    ghostGroup.add(wrap); ED.ghostWrap = wrap;
+  }
+  function startPlacing(pid) {
+    var def = ED.defs[pid]; if (!def) return;
+    ED.placing = pid; ED.palDown = true;
+    buildGhost(def);
+    var cards = doc.querySelectorAll('#edPalette .ed-card');
+    Array.prototype.forEach.call(cards, function (c) { c.classList.toggle('is-sel', c.getAttribute('data-pid') === pid); });
+    setEdStatus('[바닥을 클릭하거나 끌어다 놓으세요 · Esc 취소]');
+  }
+  function cancelPlacing() {
+    ED.placing = null; ED.palDown = false; clearGhost();
+    var cards = doc.querySelectorAll('#edPalette .ed-card');
+    Array.prototype.forEach.call(cards, function (c) { c.classList.remove('is-sel'); });
+  }
+  function editorPickGroundEx(excludeId) {
+    raycaster.setFromCamera(ndc, camera);
+    raycaster.far = 340;
+    /* 1) top/side surfaces of already placed decor (tables, crates…) — click to stack on them */
+    var targets = [];
+    for (var i = 0; i < ED.items.length; i++) {
+      var it = ED.items[i]; if (!it.wrap || it.id === excludeId) continue;
+      it.wrap.traverse(function (o) { if (o.isMesh) targets.push(o); });
+    }
+    if (targets.length) {
+      var hits = raycaster.intersectObjects(targets, false);
+      if (hits.length) {
+        var h = hits[0];
+        var hx = clamp(h.point.x, C.bounds.xMin, C.bounds.xMax), hz = clamp(h.point.z, C.bounds.zMin, C.bounds.zMax);
+        if (h.point.y > C.terrainH(hx, hz) + 0.03) return { x: hx, z: hz, surfaceY: h.point.y, onSurface: true };
+      }
+    }
+    /* 2) terrain (flat street + raised plaza dais) */
+    var o = raycaster.ray.origin, d = raycaster.ray.direction;
+    if (d.y > -0.02) return null;
+    var t = -o.y / d.y; if (t < 0 || t > 340) return null;
+    var h0 = C.terrainH(o.x + d.x * t, o.z + d.z * t);
+    t = (o.y - h0) / -d.y; if (t < 0 || t > 340) return null;
+    var px = clamp(o.x + d.x * t, C.bounds.xMin, C.bounds.xMax), pz = clamp(o.z + d.z * t, C.bounds.zMin, C.bounds.zMax);
+    return { x: px, z: pz, surfaceY: C.terrainH(px, pz), onSurface: false };
+  }
+  function updateGhost() {
+    if (!ED.placing || !ED.ghostWrap) { ghostGroup.visible = false; return; }
+    var g = editorPickGroundEx(null);
+    if (!g) { ghostGroup.visible = false; return; }
+    var x = clamp(snapVal(g.x), C.bounds.xMin, C.bounds.xMax), z = clamp(snapVal(g.z), C.bounds.zMin, C.bounds.zMax);
+    var gy = C.terrainH(x, z);
+    var off = g.onSurface ? clamp(g.surfaceY - gy, 0, 9) : 0;
+    ED.ghostPos = { x: x, y: +off.toFixed(3), z: z };
+    ED.ghostWrap.position.set(x, gy + off, z);
+    ED.ghostWrap.rotation.y = 0;
+    ghostGroup.visible = true;
+    ghostRing.position.set(x, gy + off + 0.05, z);
+    ghostRing.scale.setScalar(1);
+    ghostRing.visible = true;
+  }
+  function commitPlace() {
+    if (!ED.placing || !ED.ghostPos) return;
+    var pid = ED.placing, p = ED.ghostPos;
+    pushHistory();
+    var it = addItem(pid, p.x, p.y, p.z, 0, 1);
+    cancelPlacing();
+    if (it) {
+      rebuildEditorColliders(); selectItem(it); saveLayout();
+      setEdStatus('[배치 ' + ED.items.length + '개 · 자동 저장됨]');
+    }
+  }
+
+  /* ---------- picking + drag manipulation ---------- */
+  function pickEditorItemAt() {
+    raycaster.setFromCamera(ndc, camera); raycaster.far = 260;
+    var wraps = ED.items.map(function (it) { return it.wrap; });
+    var hits = raycaster.intersectObjects(wraps, true);
+    for (var i = 0; i < hits.length; i++) {
+      var o = hits[i].object;
+      while (o && !(o.userData && o.userData.editorId)) o = o.parent;
+      if (o && o.userData.editorId && ED.byId[o.userData.editorId]) return ED.byId[o.userData.editorId];
+    }
+    return null;
+  }
+  function pickAxisAt() {
+    if (!ED.selected || !axisRoot.visible) return null;
+    raycaster.setFromCamera(ndc, camera); raycaster.far = 500;
+    var hits = raycaster.intersectObjects(axisMeshes, false);
+    return hits.length ? hits[0].object.userData.gizmoAxis : null;
+  }
+  function editorPointerDown(e) {
+    if (ED.placing) { updateGhost(); return false; }
+    var axis = pickAxisAt();
+    if (axis && ED.selected) {
+      var itA = ED.selected;
+      var box = new THREE.Box3().setFromObject(itA.wrap);
+      var c = box.getCenter(new THREE.Vector3());
+      var dir = axis === 'x' ? V3(1, 0, 0) : axis === 'y' ? V3(0, 1, 0) : V3(0, 0, 1);
+      var p0 = c.clone().project(camera), p1 = c.clone().addScaledVector(dir, 1).project(camera);
+      var sdx = (p1.x - p0.x) * window.innerWidth * 0.5, sdy = -(p1.y - p0.y) * window.innerHeight * 0.5;
+      var plen = Math.hypot(sdx, sdy) || 0.001;
+      ED.drag = { mode: 'axis', axis: axis, ux: sdx / plen, uy: sdy / plen, pxPerUnit: plen, sx: e.clientX, sy: e.clientY, histPushed: false,
+        start: { x: itA.x, y: itA.y, z: itA.z } };
+      canvas.style.cursor = 'grabbing';
+      return true;
+    }
+    var hit = pickEditorItemAt();
+    if (hit) {
+      selectItem(hit);
+      ED.drag = { mode: 'item', item: hit, sx: e.clientX, sy: e.clientY, histPushed: false, start: { x: hit.x, y: hit.y, z: hit.z } };
+      return true;
+    }
+    return false; /* empty canvas → orbit camera drag, click deselects */
+  }
+  function editorPointerMove(e, dx, dy) {
+    if (ED.placing) { updateGhost(); return; }
+    var d = ED.drag; if (!d) return;
+    if (d.mode === 'axis') {
+      var it = ED.selected; if (!it) return;
+      if (!pointer.dragging && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 2) return;
+      if (!d.histPushed) { pushHistory(); d.histPushed = true; }
+      var delta;
+      if (d.axis === 'y') {
+        var wpp = 2 * Math.max(camState.armLen, 1) * Math.tan((camera.fov || 46) * Math.PI / 360) / Math.max(1, window.innerHeight);
+        delta = -(e.clientY - d.sy) * wpp;
+        it.y = clamp(Math.round((d.start.y + delta) * 20) / 20, 0, 9);
+      } else {
+        var mvPx = (e.clientX - d.sx) * d.ux + (e.clientY - d.sy) * d.uy;
+        delta = mvPx / d.pxPerUnit;
+        if (d.axis === 'x') it.x = clamp(snapVal(d.start.x + delta), C.bounds.xMin, C.bounds.xMax);
+        else it.z = clamp(snapVal(d.start.z + delta), C.bounds.zMin, C.bounds.zMax);
+      }
+      applyItemTransform(it); syncInspectorValues();
+    } else if (d.mode === 'item') {
+      if (!pointer.dragging) return;
+      if (!d.histPushed) { pushHistory(); d.histPushed = true; }
+      var g = editorPickGroundEx(d.item.id); if (!g) return;
+      var x = clamp(snapVal(g.x), C.bounds.xMin, C.bounds.xMax), z = clamp(snapVal(g.z), C.bounds.zMin, C.bounds.zMax);
+      var gy = C.terrainH(x, z);
+      d.item.x = x; d.item.z = z; d.item.y = g.onSurface ? clamp(g.surfaceY - gy, 0, 9) : 0;
+      applyItemTransform(d.item); syncInspectorValues();
+    }
+  }
+  function editorPointerUp(e, wasDrag) {
+    var d = ED.drag; ED.drag = null;
+    if (!d) return;
+    if (d.mode === 'axis' || d.mode === 'item') {
+      if (d.histPushed) {
+        rebuildEditorColliders(); saveLayout(); refreshUndoUI(); syncInspector();
+        setEdStatus('[배치 ' + ED.items.length + '개 · 자동 저장됨]');
+      }
+      canvas.style.cursor = 'default';
+    }
+  }
+  function editorPointerCancel() { ED.drag = null; }
+  function editorHover(e) {
+    if (ED.drag) return;
+    if (ED.placing) { updateGhost(); canvas.style.cursor = 'crosshair'; return; }
+    var ax = pickAxisAt();
+    if (ax) { canvas.style.cursor = ax === 'y' ? 'ns-resize' : 'ew-resize'; return; }
+    var hit = pickEditorItemAt();
+    canvas.style.cursor = hit ? 'move' : 'default';
+  }
+  function editorCanvasClick(e) {
+    if (ED.placing) { updateGhost(); commitPlace(); return; }
+    var hit = pickEditorItemAt();
+    if (hit) { selectItem(hit); return; }
+    selectItem(null);
+  }
+
+  /* ---------- item actions ---------- */
+  function deleteSelected() {
+    var it = ED.selected; if (!it) return;
+    pushHistory();
+    if (it.wrap) editorRoot.remove(it.wrap);
+    ED.items = ED.items.filter(function (x) { return x !== it; });
+    delete ED.byId[it.id];
+    ED.selected = null; ED.collidersDirty = true; _reach = null;
+    rebuildEditorColliders(); selectItem(null); saveLayout(); refreshUndoUI();
+    setEdStatus('[삭제 · 배치 ' + ED.items.length + '개]');
+  }
+  function duplicateSelected() {
+    var it = ED.selected; if (!it) return;
+    pushHistory();
+    var g = ED.gridOn ? ED.grid : 0.5;
+    var copy = addItem(it.type, clamp(it.x + g, C.bounds.xMin, C.bounds.xMax), it.y, clamp(it.z + g, C.bounds.zMin, C.bounds.zMax), it.ry, it.s);
+    if (copy) {
+      rebuildEditorColliders(); selectItem(copy); saveLayout(); refreshUndoUI();
+      setEdStatus('[복제 · 배치 ' + ED.items.length + '개]');
+    }
+  }
+  function rotateSelected(rad) {
+    var it = ED.selected; if (!it) return;
+    pushHistory();
+    it.ry += rad;
+    if (ED.rotSnap) { var step = Math.PI / 12; it.ry = Math.round(it.ry / step) * step; }
+    applyItemTransform(it); rebuildEditorColliders(); syncInspectorValues(); saveLayout(); refreshUndoUI();
+  }
+
+  /* ---------- inspector + panel UI ---------- */
+  function fmt(v, d) { return (v >= 0 ? '' : '−') + Math.abs(v).toFixed(d === undefined ? 2 : d); }
+  function syncInspectorValues() {
+    var it = ED.selected, sec = qs('#edInspector'); if (!sec) return;
+    if (!it) return;
+    var set = function (id, v, out, txt) { var el = qs('#' + id); if (el) el.value = String(v); var o = qs('#' + out); if (o) o.textContent = txt; };
+    set('edX', it.x.toFixed(2), 'edXv', fmt(it.x, 2) + 'm');
+    set('edY', it.y.toFixed(2), 'edYv', fmt(it.y, 2) + 'm');
+    set('edZ', it.z.toFixed(2), 'edZv', fmt(it.z, 2) + 'm');
+    var deg = ((it.ry * 180 / Math.PI) % 360 + 360) % 360;
+    set('edR', Math.round(deg), 'edRv', Math.round(deg) + '°');
+    set('edS', it.s.toFixed(2), 'edSv', it.s.toFixed(2) + '×');
+    var meta = qs('#edSelMeta'); if (meta) meta.textContent = 'x ' + fmt(it.x, 2) + ' · z ' + fmt(it.z, 2) + ' · ' + it.s.toFixed(2) + '배';
+  }
+  function syncInspector() {
+    var it = ED.selected;
+    var sec = qs('#edInspector'); if (!sec) return;
+    if (!it) { sec.classList.remove('is-on'); sec.setAttribute('aria-hidden', 'true'); return; }
+    sec.classList.add('is-on'); sec.setAttribute('aria-hidden', 'false');
+    var nm = qs('#edSelName'); if (nm) nm.textContent = it.name;
+    syncInspectorValues();
+  }
+  function refreshUndoUI() {
+    var u = qs('#edUndo'), r = qs('#edRedo');
+    if (u) u.classList.toggle('is-dim', !ED.history.length);
+    if (r) r.classList.toggle('is-dim', !ED.future.length);
+  }
+  function refreshSnapUI() {
+    var seg = qs('#edSnapSeg'); if (!seg) return;
+    Array.prototype.forEach.call(seg.querySelectorAll('button'), function (b) {
+      var g = parseFloat(b.getAttribute('data-grid'));
+      b.classList.toggle('is-on', (g > 0 && ED.gridOn && Math.abs(g - ED.grid) < 1e-6) || (g === 0 && !ED.gridOn));
+    });
+    var rs = qs('#edRotSnap'); if (rs) rs.classList.toggle('is-on', !!ED.rotSnap);
+  }
+  function setEdStatus(msg, keep) {
+    var el = qs('#edStatus'); if (!el) return;
+    el.textContent = msg;
+    ED.statusTimer++;
+    if (!keep) {
+      var tok = ED.statusTimer;
+      setTimeout(function () { if (ED.statusTimer === tok && ED.active) { var e = qs('#edStatus'); if (e) e.textContent = '[배치 ' + ED.items.length + '개 · 자동 저장됨]'; } }, 3600);
+    }
+  }
+  function bindRange(id, handler) {
+    var el = qs('#' + id); if (!el) return;
+    var pushed = false;
+    el.addEventListener('pointerdown', function () { pushed = false; });
+    el.addEventListener('input', function () {
+      var it = ED.selected; if (!it) return;
+      if (!pushed) { pushHistory(); pushed = true; }
+      handler(it, Number(el.value));
+      applyItemTransform(it); syncInspectorValues(); saveLayout();
+    });
+    el.addEventListener('change', function () { pushed = false; refreshUndoUI(); });
+  }
+  function bindEditorDom() {
+    var bindClick = function (id, fn) { var el = qs('#' + id); if (el) el.addEventListener('click', fn); };
+    bindClick('editorToggle', toggleEditor);
+    bindClick('editorClose', closeEditor);
+    bindClick('edUndo', function () { undo(); });
+    bindClick('edRedo', function () { redo(); });
+    bindClick('edExport', downloadJSON);
+    bindClick('edCopy', copyJSON);
+    bindClick('edReset', resetAll);
+    bindClick('edDup', duplicateSelected);
+    bindClick('edDel', deleteSelected);
+    bindClick('edDeselect', function () { selectItem(null); });
+    var seg = qs('#edSnapSeg');
+    if (seg) Array.prototype.forEach.call(seg.querySelectorAll('button'), function (b) {
+      b.addEventListener('click', function () {
+        var g = parseFloat(b.getAttribute('data-grid'));
+        if (g > 0) { ED.gridOn = true; ED.grid = g; } else ED.gridOn = false;
+        refreshSnapUI();
+        setEdStatus(ED.gridOn ? '[그리드 스냅 ' + ED.grid + 'm]' : '[그리드 스냅 끔]');
+      });
+    });
+    var rs = qs('#edRotSnap');
+    if (rs) rs.addEventListener('click', function () { ED.rotSnap = !ED.rotSnap; refreshSnapUI(); setEdStatus(ED.rotSnap ? '[회전 15° 스냅 켬]' : '[회전 자유]'); });
+    var file = qs('#edImportFile');
+    if (file) file.addEventListener('change', function () {
+      var f = file.files && file.files[0]; if (!f) return;
+      var modeEl = qs('#edImportMode'); var mode = modeEl ? modeEl.value : 'merge';
+      var rd = new FileReader();
+      rd.onload = function () {
+        try { var data = JSON.parse(String(rd.result)); importData(data, mode); }
+        catch (e) { setEdStatus('[JSON을 읽을 수 없습니다]'); }
+        file.value = '';
+      };
+      rd.onerror = function () { setEdStatus('[파일을 읽지 못했습니다]'); file.value = ''; };
+      rd.readAsText(f);
+    });
+    bindRange('edX', function (it, v) { it.x = clamp(ED.gridOn ? snapVal(v) : v, C.bounds.xMin, C.bounds.xMax); });
+    bindRange('edY', function (it, v) { it.y = clamp(v, 0, 9); });
+    bindRange('edZ', function (it, v) { it.z = clamp(ED.gridOn ? snapVal(v) : v, C.bounds.zMin, C.bounds.zMax); });
+    bindRange('edR', function (it, v) { var d = ED.rotSnap ? Math.round(v / 15) * 15 : v; it.ry = d * Math.PI / 180; });
+    bindRange('edS', function (it, v) { it.s = clamp(v, 0.5, 2.5); });
+    /* palette drag → drop on canvas (also plain click arms placement on the next canvas click) */
+    window.addEventListener('pointermove', function (e) {
+      if (!ED.placing || !ED.palDown) return;
+      if (e.target === canvas) { setPointerFromEvent(e); updateGhost(); }
+    }, true);
+    window.addEventListener('pointerup', function (e) {
+      if (!ED.placing || !ED.palDown) return;
+      ED.palDown = false;
+      if (e.target === canvas) { setPointerFromEvent(e); updateGhost(); commitPlace(); }
+    });
+    window.addEventListener('keydown', function (e) {
+      if (!editorActive()) return;
+      var tgt = e.target; var typing = tgt && /^(INPUT|SELECT|TEXTAREA)$/.test(tgt.tagName || '');
+      var k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
+      if (typing) return;
+      if (k === 'delete' || k === 'backspace') { if (ED.selected) { e.preventDefault(); deleteSelected(); } return; }
+      if (k === 'd' && !e.ctrlKey && !e.metaKey) { if (ED.selected) { e.preventDefault(); duplicateSelected(); } return; }
+      if (k === 'escape') {
+        if (ED.placing) { e.preventDefault(); cancelPlacing(); setEdStatus('[배치 취소]'); }
+        else if (ED.selected) { e.preventDefault(); selectItem(null); }
+        else { e.preventDefault(); closeEditor(); }
+        return;
+      }
+      if (k === 'r' && ED.selected) { e.preventDefault(); rotateSelected(ED.rotSnap ? Math.PI / 12 : Math.PI / 36); return; }
+      if (k === 'q' && ED.selected) { e.preventDefault(); rotateSelected(-(ED.rotSnap ? Math.PI / 12 : Math.PI / 36)); return; }
+    });
+  }
+
+  /* ---------- palette thumbnails (rendered from the bundled props with the main renderer) ---------- */
+  var thumbRT = null, thumbScene = null, thumbCam = null;
+  function renderThumb(def) {
+    try {
+      var S = 128;
+      if (!thumbRT) {
+        thumbRT = new THREE.WebGLRenderTarget(S, S, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false });
+        thumbRT.texture.colorSpace = THREE.SRGBColorSpace;
+        thumbScene = new THREE.Scene();
+        if (scene.environment) thumbScene.environment = scene.environment;
+        thumbScene.add(new THREE.HemisphereLight(0xd8e6ff, 0x4b3829, 1.55));
+        var k1 = new THREE.DirectionalLight(0xfff1de, 2.7); k1.position.set(2.4, 3.4, 3.0); thumbScene.add(k1);
+        var k2 = new THREE.DirectionalLight(0x9db8ff, 1.35); k2.position.set(-3.0, 1.2, -2.2); thumbScene.add(k2);
+        thumbCam = new THREE.PerspectiveCamera(30, 1, 0.001, 300);
+      }
+      while (thumbScene.children.length > 3) thumbScene.remove(thumbScene.children[thumbScene.children.length - 1]);
+      var inner = def.src.clone(true);
+      inner.position.set(-def.cx, -def.minY, -def.cz);
+      var holder = new THREE.Group(); holder.add(inner); thumbScene.add(holder);
+      var sx = Math.max(def.size.x, 1e-3), sy = Math.max(def.size.y, 1e-3), sz = Math.max(def.size.z, 1e-3);
+      var r = Math.sqrt(sx * sx + sy * sy + sz * sz) * 0.5;
+      var dist = r / Math.sin(15 * Math.PI / 180) * 0.86;
+      var cyw = sy * 0.5;
+      thumbCam.position.set(dist * 0.62, cyw + dist * 0.40, dist * 0.72);
+      thumbCam.lookAt(0, cyw, 0);
+      thumbCam.near = Math.max(0.001, dist * 0.02); thumbCam.far = dist * 5; thumbCam.updateProjectionMatrix();
+      var prevRT = renderer.getRenderTarget();
+      var prevAlpha = renderer.getClearAlpha();
+      renderer.setRenderTarget(thumbRT);
+      renderer.setClearColor(0x0d142a, 0);
+      renderer.clear(true, true, true);
+      renderer.render(thumbScene, thumbCam);
+      var buf = new Uint8Array(S * S * 4);
+      renderer.readRenderTargetPixels(thumbRT, 0, 0, S, S, buf);
+      renderer.setRenderTarget(prevRT);
+      renderer.setClearColor(0x060a18, prevAlpha);
+      var cv = doc.createElement('canvas'); cv.width = S; cv.height = S;
+      var ctx = cv.getContext('2d'); var img = ctx.createImageData(S, S);
+      for (var y = 0; y < S; y++) {
+        var srcRow = (S - 1 - y) * S * 4, dstRow = y * S * 4;
+        for (var x = 0; x < S * 4; x++) img.data[dstRow + x] = buf[srcRow + x];
+      }
+      ctx.putImageData(img, 0, 0);
+      return cv.toDataURL('image/png');
+    } catch (e) { return ''; }
+  }
+  function buildPaletteUI() {
+    var el = qs('#edPalette'); if (!el) return;
+    el.innerHTML = '';
+    ED.cats.forEach(function (cat) {
+      var h = doc.createElement('p'); h.className = 'ed-cat'; h.textContent = '[' + cat + ']'; el.appendChild(h);
+      var grid = doc.createElement('div'); grid.className = 'ed-grid'; el.appendChild(grid);
+      ED.defList.filter(function (d) { return d.cat === cat; }).forEach(function (def) {
+        var b = doc.createElement('button'); b.type = 'button'; b.className = 'ed-card'; b.setAttribute('data-pid', def.id);
+        b.setAttribute('aria-label', def.name);
+        var th = doc.createElement('span'); th.className = 'ed-thumb'; th.setAttribute('data-thumb', def.id);
+        var nm = doc.createElement('span'); nm.className = 'ed-name'; nm.textContent = def.name;
+        b.appendChild(th); b.appendChild(nm);
+        b.addEventListener('pointerdown', function (ev) {
+          ev.preventDefault();
+          if (ED.placing === def.id) return;
+          startPlacing(def.id);
+        });
+        grid.appendChild(b);
+      });
+    });
+  }
+  function startThumbs() {
+    if (ED.thumbsStarted || !ED.defList.length) return;
+    ED.thumbsStarted = true;
+    var el = qs('#edPalette'); if (!el) return;
+    var queue = ED.defList.slice();
+    (function next() {
+      if (!queue.length) return;
+      var def = queue.shift();
+      setTimeout(function () {
+        var url = renderThumb(def);
+        var slot = el.querySelector('[data-thumb="' + def.id + '"]');
+        if (slot && url) { var img = doc.createElement('img'); img.alt = ''; img.src = url; slot.appendChild(img); }
+        next();
+      }, 24);
+    })();
+  }
+
+  /* ---------- open / close / tick ---------- */
+  function openEditor() {
+    if (!ED.ready) return;
+    ED.active = true;
+    root.classList.add('editor-on');
+    var tg = qs('#editorToggle'); if (tg) tg.setAttribute('aria-pressed', 'true');
+    var panel = qs('#editorPanel'); if (panel) { panel.classList.add('open'); panel.setAttribute('aria-hidden', 'false'); }
+    startThumbs();
+    closeRecord(); setDest(null);
+    keys.w = keys.s = keys.a = keys.d = keys.run = 0; hoverIdx = -1;
+    syncInspector(); refreshUndoUI(); refreshSnapUI();
+    setEdStatus(ED.items.length ? ('[배치 ' + ED.items.length + '개 · 자동 저장됨]') : '[팔레트에서 소품을 골라 배치하세요]', true);
+  }
+  function closeEditor() {
+    if (!ED.active) return;
+    ED.active = false; cancelPlacing(); selectItem(null); ED.drag = null;
+    rebuildEditorColliders();
+    root.classList.remove('editor-on');
+    var tg = qs('#editorToggle'); if (tg) tg.setAttribute('aria-pressed', 'false');
+    var panel = qs('#editorPanel'); if (panel) { panel.classList.remove('open'); panel.setAttribute('aria-hidden', 'true'); }
+    canvas.style.cursor = 'default';
+    /* if decor was dropped on the heroine, ease her to the nearest free spot */
+    if (penetrationOf(heroPos.x, heroPos.z, H.radius) > 0.01) {
+      outer: for (var rr = 0.35; rr <= 6; rr += 0.35) {
+        for (var k = 0; k < 16; k++) {
+          var a = k / 16 * Math.PI * 2;
+          var qx = clamp(heroPos.x + Math.cos(a) * rr, C.bounds.xMin, C.bounds.xMax), qz = clamp(heroPos.z + Math.sin(a) * rr, C.bounds.zMin, C.bounds.zMax);
+          if (!blockedAt(qx, qz, H.radius + 0.02)) { heroPos.x = qx; heroPos.z = qz; heroY = C.terrainH(qx, qz); heroRoot.position.set(qx, heroY, qz); break outer; }
+        }
+      }
+    }
+  }
+  function toggleEditor() { if (ED.active) closeEditor(); else openEditor(); }
+  function initEditor() {
+    if (ED.ready) return;
+    initEditorDefs();
+    initGizmo();
+    bindEditorDom();
+    loadSavedLayout();
+    buildPaletteUI();
+    refreshSnapUI(); refreshUndoUI();
+    ED.ready = true;
+  }
+  function editorTick(dt) {
+    if (ED.collidersDirty) rebuildEditorColliders();
+    if (ED.active) {
+      updateGizmo();
+      if (ED.placing) updateGhost();
+    } else if (selRoot.visible || axisRoot.visible) hideGizmo();
+  }
 
   /* =====================================================================
      PHYSICS — sliding Box3 collision, facing-aligned movement, anim blend
@@ -1246,23 +2066,55 @@
     return false;
   }
 
+  function maxDistNow() {
+    var cam = C.camera, ov = cam.overview || {};
+    var aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    if (aspect < 1 && ov.portraitScale) return cam.maxDist * clamp(1.35 / aspect, 1, ov.portraitScale);
+    return cam.maxDist;
+  }
+  function clampDist(d) { return clamp(d, C.camera.minDist, maxDistNow()); }
+  var _camNear = C.near || 0.08;
+
   function updateCamera(dt, snap) {
-    var cam = C.camera;
-    camFocus.set(heroPos.x, heroY + cam.focusH, heroPos.z);
-    var cp = Math.cos(orbit.phi), sp = Math.sin(orbit.phi);
+    var cam = C.camera, ov = cam.overview || {};
+    orbit.dist = clampDist(orbit.dist);
+    var maxD = maxDistNow();
+    var zoomT = 0;
+    if (ov.from && maxD > ov.from + 0.5) {
+      var toD = Math.max(ov.from + 1, maxD * (ov.toFrac === undefined ? 0.88 : ov.toFrac));
+      zoomT = THREE.MathUtils.smoothstep(orbit.dist, ov.from, toD);
+    }
+    /* Round 5 overview blend: focus glides from the heroine to the map centre and the camera rises to a quarter/top view */
+    var fx = lerp(heroPos.x, ov.cx === undefined ? 0 : ov.cx, zoomT);
+    var fy = lerp(heroY + cam.focusH, ov.focusY === undefined ? 0.8 : ov.focusY, zoomT);
+    var fz = lerp(heroPos.z, ov.cz === undefined ? -4.5 : ov.cz, zoomT);
+    camFocus.set(fx, fy, fz);
+    var effPhi = orbit.phi + Math.max(0, (ov.phi === undefined ? 1.02 : ov.phi) - orbit.phi) * zoomT;
+    var cp = Math.cos(effPhi), sp = Math.sin(effPhi);
     _v1.set(camFocus.x + Math.sin(orbit.theta) * cp * orbit.dist, camFocus.y + sp * orbit.dist, camFocus.z + Math.cos(orbit.theta) * cp * orbit.dist);
 
-    /* spring arm: Raycaster heroFocus → desiredCameraPos against every collider box */
     _dir.copy(_v1).sub(camFocus);
-    var len = _dir.length(); _dir.divideScalar(len);
-    camRay.set(camFocus, _dir); camRay.near = 0.05; camRay.far = len;
+    var len = _dir.length(); _dir.divideScalar(len || 1);
     var allowed = len, pulled = false;
-    var hits = camRay.intersectObjects(colliderMeshes, false);
-    if (hits.length) {
-      allowed = Math.max(0.18, hits[0].distance - cam.pull);
-      pulled = allowed < len - 0.02;
+    if (zoomT <= 0.001) {
+      /* spring arm: Raycaster heroFocus → desiredCameraPos against every collider box */
+      camRay.set(camFocus, _dir); camRay.near = 0.05; camRay.far = len;
+      var hits = camRay.intersectObjects(colliderMeshes, false);
+      if (hits.length) {
+        allowed = Math.max(0.18, hits[0].distance - cam.pull);
+        pulled = allowed < len - 0.02;
+      }
+      _v1.copy(camFocus).addScaledVector(_dir, allowed);
+    } else {
+      /* zoomed-out overview: fly free of the spring arm, lifting above any roof at the camera spot */
+      for (var ci = 0; ci < colliders.length; ci++) {
+        var cc = colliders[ci];
+        if (_v1.x > cc.minX - 0.35 && _v1.x < cc.maxX + 0.35 && _v1.z > cc.minZ - 0.35 && _v1.z < cc.maxZ + 0.35) {
+          var roof = cc.maxY + 0.6 + zoomT * 1.6;
+          if (_v1.y < roof) _v1.y = roof;
+        }
+      }
     }
-    _v1.copy(camFocus).addScaledVector(_dir, allowed);
     var minY = C.terrainH(_v1.x, _v1.z) + cam.minClear;
     if (_v1.y < minY) _v1.y = minY;
     /* safety: if the pulled-in point still falls inside a collider (e.g. ray grazed a corner), keep pulling toward the focus */
@@ -1282,8 +2134,16 @@
       var minY2 = C.terrainH(camPos.x, camPos.z) + cam.minClear;
       if (camPos.y < minY2) camPos.y = minY2;
     }
+    /* keep depth precision healthy while zoomed far out (near plane eases back as the arm grows) */
+    var wantNear = zoomT > 0.002 ? clamp(orbit.dist * 0.004, C.near || 0.08, 0.8) : (C.near || 0.08);
+    if (Math.abs(wantNear - _camNear) > 1e-4) { _camNear = wantNear; camera.near = wantNear; camera.updateProjectionMatrix(); }
     camera.position.copy(camPos);
-    camera.lookAt(camFocus.x, camFocus.y + 0.10, camFocus.z);
+    camera.lookAt(camFocus.x, camFocus.y + (1 - zoomT) * 0.10, camFocus.z);
+    /* clean aerial perspective: fog thins out as the camera pulls away */
+    if (scene.fog && scene.fog.isFogExp2 && C.fog) {
+      var fm = C.fog.overviewMul === undefined ? 0.25 : C.fog.overviewMul;
+      scene.fog.density = C.fog.density * (1 - (1 - fm) * zoomT);
+    }
 
     camState.armLen = camPos.distanceTo(camFocus);
     camState.desiredLen = len;
@@ -1401,26 +2261,32 @@
     lastNow = now;
     time += dt;
     tick(dt);
-    renderFrame();
+    if (W03.renderEnabled !== false) renderFrame();
     frameCount++;
     W03.frames = frameCount;
   }
 
   function tick(dt) {
-    /* keyboard → camera-relative world wish */
-    var wx = 0, wz = 0;
-    var f = (keys.w ? 1 : 0) - (keys.s ? 1 : 0), rgt = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
-    if (f || rgt) {
-      if (dest) setDest(null);
-      var fx = -Math.sin(orbit.theta), fz = -Math.cos(orbit.theta);
-      var rx = Math.cos(orbit.theta), rz = -Math.sin(orbit.theta);
-      wx = fx * f + rx * rgt; wz = fz * f + rz * rgt;
-    } else if (dest) {
-      var ddx = dest.x - heroPos.x, ddz = dest.z - heroPos.z, dl = Math.hypot(ddx, ddz);
-      if (dl > 0.02) { wx = ddx / dl; wz = ddz / dl; }
+    if (editorActive()) {
+      /* decorate mode: exploration controls rest, the heroine idles in place */
+      simulate(dt, 0, 0, false);
+    } else {
+      /* keyboard → camera-relative world wish */
+      var wx = 0, wz = 0;
+      var f = (keys.w ? 1 : 0) - (keys.s ? 1 : 0), rgt = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+      if (f || rgt) {
+        if (dest) setDest(null);
+        var fx = -Math.sin(orbit.theta), fz = -Math.cos(orbit.theta);
+        var rx = Math.cos(orbit.theta), rz = -Math.sin(orbit.theta);
+        wx = fx * f + rx * rgt; wz = fz * f + rz * rgt;
+      } else if (dest) {
+        var ddx = dest.x - heroPos.x, ddz = dest.z - heroPos.z, dl = Math.hypot(ddx, ddz);
+        if (dl > 0.02) { wx = ddx / dl; wz = ddz / dl; }
+      }
+      simulate(dt, wx, wz, !!keys.run);
     }
-    simulate(dt, wx, wz, !!keys.run);
     updateCamera(dt, false);
+    if (ED && ED.ready) editorTick(dt);
 
     /* cinematic lantern / bonfire flicker: layered noise + slow gust swell + warm colour drift */
     for (var i = 0; i < pointLights.length; i++) {
@@ -1555,13 +2421,14 @@
       scene.add(moonMesh);
     })();
     buildGlows(); buildRecords(); buildVfx();
+    initEditor();
 
     updateCamera(0.016, true);
     drawMinimap();
     tick(0.016);
     renderFrame();
 
-    W03.ready = true; W03.frames = 0; W03.world = { colliders: colliders.length, scatter: scatterPlaced, glows: glows.length, fields: driftFields.length, pointLights: pointLights.length, glassMats: glassMats.length, stoneSets: Object.keys(stoneTex).length };
+    W03.ready = true; W03.frames = 0; W03.world = { colliders: colliders.length, scatter: scatterPlaced, glows: glows.length, fields: driftFields.length, pointLights: pointLights.length, glassMats: glassMats.length, stoneSets: Object.keys(stoneTex).length, palette: ED.defList.length };
     root.classList.add('is-ready');
     var boot = qs('#boot'); if (boot) { boot.classList.add('is-done'); setTimeout(function () { boot.style.display = 'none'; }, 900); }
     lastNow = 0;
@@ -1585,6 +2452,7 @@
 
   /* ---------- verification / scripting API ---------- */
   W03.camera = camera; W03.scene = scene;
+  W03.setRenderEnabled = function (v) { W03.renderEnabled = v !== false; };
   W03.teleport = function (x, z, yaw) {
     heroPos.x = clamp(x, C.bounds.xMin, C.bounds.xMax); heroPos.z = clamp(z, C.bounds.zMin, C.bounds.zMax);
     if (yaw !== undefined) heroYaw = yaw;
@@ -1595,10 +2463,30 @@
   W03.setOrbit = function (theta, phi, dist) {
     if (theta !== undefined) orbit.theta = theta;
     if (phi !== undefined) orbit.phi = clamp(phi, C.camera.minPhi, C.camera.maxPhi);
-    if (dist !== undefined) orbit.dist = clamp(dist, C.camera.minDist, C.camera.maxDist);
+    if (dist !== undefined) orbit.dist = clampDist(dist);
     updateCamera(0.016, true); tick(0.016);
   };
   W03.openRecord = openRecord; W03.closeRecord = closeRecord;
+  W03.editor = {
+    open: function () { openEditor(); }, close: function () { closeEditor(); }, toggle: function () { toggleEditor(); },
+    state: function () {
+      return {
+        active: ED.active, ready: ED.ready, placing: ED.placing, selected: ED.selected ? ED.selected.id : null,
+        ghost: ED.ghostPos ? { x: ED.ghostPos.x, y: ED.ghostPos.y, z: ED.ghostPos.z, visible: ghostGroup.visible } : null,
+        drag: ED.drag ? ED.drag.mode : null,
+        grid: ED.grid, gridOn: ED.gridOn, rotSnap: ED.rotSnap, count: ED.items.length,
+        history: ED.history.length, future: ED.future.length,
+        items: ED.items.map(function (it) { return { id: it.id, type: it.type, name: it.name, x: +it.x.toFixed(3), y: +it.y.toFixed(3), z: +it.z.toFixed(3), ry: +it.ry.toFixed(4), s: +it.s.toFixed(3) }; }),
+        palette: ED.defList.map(function (d) { return { id: d.id, name: d.name, cat: d.cat }; }),
+        colliders: colliders.length, editorColliders: colliders.filter(function (c) { return c.editor; }).length
+      };
+    },
+    select: function (id) { selectItem(ED.byId[id] || null); },
+    undo: undo, redo: redo, exportJSON: exportJSON, exportObject: exportObj,
+    importJSON: function (txt, mode) { try { return importData(JSON.parse(txt), mode || 'merge'); } catch (e) { return false; } },
+    clear: resetAll, cancel: cancelPlacing,
+    placeAt: function (type, x, y, z, ry, s) { if (!ED.defs[type]) return null; pushHistory(); var it = addItem(type, x, y, z, ry, s); if (it) { rebuildEditorColliders(); selectItem(it); saveLayout(); } return it ? it.id : null; }
+  };
   W03.finishDrawer = function () { if (!drawer) return; var tr = drawer.style.transition; drawer.style.transition = 'none'; drawer.classList.add('open'); void drawer.offsetWidth; drawer.style.transition = tr; };
   W03.state = function () {
     return { x: heroPos.x, y: heroY, z: heroPos.z, yaw: heroYaw, speed: curSpeed, animSpeed: animSpeed, orbit: { theta: orbit.theta, phi: orbit.phi, dist: orbit.dist }, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, weights: [wI, wW, wR], activeIdx: activeIdx, hoverIdx: hoverIdx, dest: dest ? { x: dest.x, z: dest.z } : null };

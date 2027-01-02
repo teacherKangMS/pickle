@@ -5,29 +5,31 @@
    ===================================================================== */
 window.WORLD_CONFIG = {
   id: 'sky-island-sanctuary',
-  version: '4.0',
+  version: '5.0',
   dprMax: 1.75,
+  mobile: { dprMax: 1.45, shadowMap: 1024, postSamples: 1 },
   fov: 42,
   far: 640,
-  exposure: 1.10,
+  exposure: 1.12,
   post: {
-    dither: 1.5, contrast: 1.09, saturation: 1.15,
-    lift: [0.002, 0.004, 0.008], gain: [1.0, 1.0, 1.0], vignette: 0.12, samples: 2
+    dither: 1.5, contrast: 1.10, saturation: 1.32,
+    lift: [0.0, 0.002, 0.011], gain: [1.022, 1.0, 0.978], vignette: 0.16, samples: 2,
+    bloom: 0.26, bloomThresh: 0.86
   },
   background: 0xbfdcf5,
 
   /* ---------- 하늘: Poly Haven sunflowers_puresky HDR → 2048×1024 equirect(구름 바다 합성) → PMREM IBL ---------- */
   sky: {
     url: 'vendor/sky/sky.jpg',
-    backgroundIntensity: 1.22
+    backgroundIntensity: 0.88
   },
 
-  fog: { color: 0xd9e9f9, density: 0.0068 },
+  fog: { color: 0xc6e1ff, density: 0.0038 },
 
   light: {
-    sunIntensity: 2.7, sunColor: 0xfff3df,
-    hemiSky: 0xbcdcff, hemiGround: 0xeadcc6, hemiIntensity: 0.46,
-    ambientIntensity: 0.08, ambientColor: 0xdfeeff,
+    sunIntensity: 3.7, sunColor: 0xfff3e0,
+    hemiSky: 0x86c8ff, hemiGround: 0xffe8c2, hemiIntensity: 0.56,
+    ambientIntensity: 0.06, ambientColor: 0xcde6ff,
     pointLights: [
       { pos: [0, 2.15, -7.1], color: 0xffb469, intensity: 16, distance: 11, decay: 2.0, flicker: 0.18 }
     ]
@@ -45,13 +47,13 @@ window.WORLD_CONFIG = {
   /* ---------- PBR 텍스처 재질 (vendor/tex · Poly Haven CC0, 512px/ARM 256px) ---------- */
   texBase: 'vendor/tex/',
   mats: {
-    floor:  { diff: 'marble_tiles_diff.jpg',          nor: 'marble_tiles_nor.jpg',          arm: 'marble_tiles_arm.jpg',          tile: 2.7, rough: 1.0, nScale: 0.9, env: 0.80, tint: 0xfff3e4 },
-    mosaic: { diff: 'marble_mosaic_tiles_diff.jpg',   nor: 'marble_mosaic_tiles_nor.jpg',   arm: 'marble_mosaic_tiles_arm.jpg',   tile: 2.2, rough: 1.0, nScale: 1.05, env: 0.85, tint: 0xfff0dc },
-    marble: { diff: 'marble_01_diff.jpg',             nor: 'marble_01_nor.jpg',             arm: 'marble_01_arm.jpg',             tile: 1.5, rough: 1.0, nScale: 0.8, env: 0.90, tint: 0xfff8ee },
-    block:  { diff: 'white_sandstone_bricks_diff.jpg', nor: 'white_sandstone_bricks_nor.jpg', arm: 'white_sandstone_bricks_arm.jpg', tile: 2.0, rough: 1.0, nScale: 1.1, env: 0.70, tint: 0xfff5e8 },
-    cobble: { diff: 'cobblestone_floor_08_diff.jpg',  nor: 'cobblestone_floor_08_nor.jpg',  arm: 'cobblestone_floor_08_arm.jpg',  tile: 2.0, rough: 1.0, nScale: 1.1, env: 0.70 },
-    grass:  { diff: 'leafy_grass_diff.jpg',           nor: 'leafy_grass_nor.jpg',           arm: 'leafy_grass_arm.jpg',           tile: 2.4, rough: 1.0, nScale: 1.0, env: 0.45, tint: 0xd8e6c2 },
-    rimrock: { diff: 'white_sandstone_bricks_diff.jpg', nor: 'white_sandstone_bricks_nor.jpg', arm: 'white_sandstone_bricks_arm.jpg', tile: 2.0, rough: 1.0, nScale: 1.1, env: 0.50, tint: 0x8d8478 }
+    floor:  { diff: 'marble_tiles_diff.jpg',          nor: 'marble_tiles_nor.jpg',          arm: 'marble_tiles_arm.jpg',          tile: 2.7, rough: 1.0, nScale: 0.9, env: 0.85, tint: 0xf0f4ff },
+    mosaic: { diff: 'marble_mosaic_tiles_diff.jpg',   nor: 'marble_mosaic_tiles_nor.jpg',   arm: 'marble_mosaic_tiles_arm.jpg',   tile: 2.2, rough: 1.0, nScale: 1.05, env: 0.90, tint: 0xfff5ea },
+    marble: { diff: 'marble_01_diff.jpg',             nor: 'marble_01_nor.jpg',             arm: 'marble_01_arm.jpg',             tile: 1.5, rough: 1.0, nScale: 0.8, env: 0.95, tint: 0xfffcf4 },
+    block:  { diff: 'white_sandstone_bricks_diff.jpg', nor: 'white_sandstone_bricks_nor.jpg', arm: 'white_sandstone_bricks_arm.jpg', tile: 2.0, rough: 1.0, nScale: 1.1, env: 0.75, tint: 0xfff8ee },
+    cobble: { diff: 'cobblestone_floor_08_diff.jpg',  nor: 'cobblestone_floor_08_nor.jpg',  arm: 'cobblestone_floor_08_arm.jpg',  tile: 2.0, rough: 1.0, nScale: 1.1, env: 0.75, tint: 0xe6edfd },
+    grass:  { diff: 'leafy_grass_diff.jpg',           nor: 'leafy_grass_nor.jpg',           arm: 'leafy_grass_arm.jpg',           tile: 2.4, rough: 1.0, nScale: 1.0, env: 0.50, tint: 0xc9e8a8 },
+    rimrock: { diff: 'white_sandstone_bricks_diff.jpg', nor: 'white_sandstone_bricks_nor.jpg', arm: 'white_sandstone_bricks_arm.jpg', tile: 2.0, rough: 1.0, nScale: 1.1, env: 0.55, tint: 0xb4b6ae }
   },
 
   /* ---------- 건축 (실제 PBR 재질을 입힌 석조 성역: 신전 · 회랑 · 개선문 · 구름다리 · 제단) ---------- */
@@ -356,8 +358,62 @@ window.WORLD_CONFIG = {
   /* ---------- 카메라 ---------- */
   camera: {
     fov: 42, yaw: 0.26, pitch: 0.185, dist: 7.4,
-    minDist: 2.6, maxDist: 12.5, minPitch: 0.06, maxPitch: 1.05,
+    minDist: 2.4, maxDist: 82, minPitch: 0.055, maxPitch: 1.43,
+    wheelGain: 0.0017, mobileDist: 8.8,
+    overview: { yaw: -0.52, pitch: 0.97, dist: 54 },
     springPull: 0.4, minClearance: 0.85, focusH: 1.42
+  },
+
+  /* ---------- 꾸미기 모드(스튜디오 에디터) — 실제 번들 실사 PBR 소품 팔레트 ---------- */
+  editor: {
+    storageKey: 'sky-sanctuary-layout-v1',
+    grid: 0.5, rotSnapDeg: 15, scaleMin: 0.5, scaleMax: 2.5, liftRange: [-1.0, 8.0],
+    categories: [
+      { id: 'all', name: '[전체]' },
+      { id: 'sculpt', name: '[조각]' },
+      { id: 'arch', name: '[건축]' },
+      { id: 'light', name: '[화로·등불]' },
+      { id: 'vessel', name: '[제기·토기]' },
+      { id: 'green', name: '[식생]' },
+      { id: 'rock', name: '[바위]' }
+    ],
+    palette: [
+      { id: 'statue', cat: 'sculpt', name: '[수호자 석상]', url: 'vendor/scene/gothic_statue.glb', fit: 1.15 },
+      { id: 'horse', cat: 'sculpt', name: '[천마의 상]', url: 'vendor/scene/horse_statue_01.glb', fit: 8.2 },
+      { id: 'bust', cat: 'sculpt', name: '[하늘의 흉상]', url: 'vendor/scene/marble_bust_01.glb', fit: 2.0 },
+      { id: 'column', cat: 'arch', name: '[대리석 기둥]', built: 'column', fit: 1.0 },
+      { id: 'bench', cat: 'arch', name: '[대리석 벤치]', built: 'bench', fit: 1.0 },
+      { id: 'door', cat: 'arch', name: '[성소의 문]', url: 'vendor/scene/large_castle_door.glb', fit: 1.15 },
+      { id: 'firepit', cat: 'light', name: '[돌 화로]', url: 'vendor/scene/stone_fire_pit.glb', fit: 1.25 },
+      { id: 'lantern', cat: 'light', name: '[청동 유등]', url: 'vendor/scene/brass_diya_lantern.glb', fit: 2.6 },
+      { id: 'woodlamp', cat: 'light', name: '[나무 등불]', url: 'vendor/scene/wooden_lantern_01.glb', fit: 1.6 },
+      { id: 'goblet', cat: 'vessel', name: '[청동 성배]', url: 'vendor/scene/brass_goblets.glb', fit: 1.5 },
+      { id: 'brassvase', cat: 'vessel', name: '[청동 호리병]', url: 'vendor/scene/brass_vase_02.glb', fit: 1.5 },
+      { id: 'vase', cat: 'vessel', name: '[골동품 도자기]', url: 'vendor/scene/antique_ceramic_vase_01.glb', fit: 1.6 },
+      { id: 'pot', cat: 'green', name: '[테라코타 화분]', url: 'vendor/scene/potted_plant_02.glb', fit: 1.35 },
+      { id: 'potwhite', cat: 'green', name: '[흰 화분]', url: 'vendor/scene/potted_plant_04.glb', fit: 2.6 },
+      { id: 'fern', cat: 'green', name: '[고사리]', url: 'vendor/scene/fern_02.glb', fit: 1.2 },
+      { id: 'calathea', cat: 'green', name: '[칼라테아]', url: 'vendor/scene/calathea_orbifolia_01.glb', fit: 1.15 },
+      { id: 'empodium', cat: 'green', name: '[앵초]', url: 'vendor/scene/flower_empodium.glb', fit: 1.5 },
+      { id: 'gazania', cat: 'green', name: '[가자니아]', url: 'vendor/scene/flower_gazania.glb', fit: 1.5 },
+      { id: 'periwinkle', cat: 'green', name: '[페리윙클]', url: 'vendor/scene/periwinkle_plant.glb', fit: 1.5 },
+      { id: 'shrub', cat: 'green', name: '[관목]', url: 'vendor/scene/shrub_03.glb', fit: 1.8 },
+      { id: 'rock1', cat: 'rock', name: '[바위 · 둥근]', url: 'vendor/scene/rock_face_01.glb', fit: 0.5 },
+      { id: 'rock2', cat: 'rock', name: '[바위 · 작은]', url: 'vendor/scene/rock_face_02.glb', fit: 0.8 }
+    ],
+    texts: {
+      title: '[꾸미기 스튜디오]', kick: '[DECORATE STUDIO · 02]', close: '[탐험으로]',
+      paletteTitle: '[소품 팔레트]', inspectorTitle: '[선택한 소품]', emptyHint: '[팔레트에서 소품을 고른 뒤 바닥을 눌러 놓으세요.]',
+      placedHint: '[소품을 눌러 선택 · 끌어서 이동 · 회전 고리를 끌어 회전]',
+      undo: '[되돌리기]', redo: '[다시하기]', dup: '[복제]', del: '[삭제]', snap: '[그리드 스냅]',
+      x: '[좌우 X]', y: '[높이 Y]', z: '[앞뒤 Z]', rot: '[회전]', scale: '[크기]',
+      exportBtn: '[내보내기]', importBtn: '[불러오기]', resetBtn: '[초기화]', resetConfirm: '[한 번 더 누르면 초기화]',
+      saved: '[자동 저장됨]', autosave: '[자동 저장]', items: '[놓은 소품 {n}개]', selected: '{name}',
+      armed: '{name} — 바닥을 눌러 놓으세요', placed: '{name} 배치', moved: '{name} 이동', rotated: '{name} 회전', scaled: '{name} 크기',
+      duped: '{name} 복제', deleted: '{name} 삭제', undoMsg: '[되돌리기]', redoMsg: '[다시하기]', resetDone: '[배치를 초기화했습니다]',
+      imported: '[배치를 불러왔습니다 · {n}개]', exported: '[layout.json 내보내기 완료]', invalid: '[불러올 수 없는 파일입니다]',
+      enter: '[꾸미기 모드]', exit: '[탐험 모드로 복귀]', zoomIn: '[확대]', zoomOut: '[축소]', overview: '[조감도]', editBtn: '[꾸미기]'
+    }
   },
 
   /* ---------- 주인공: 자체 내장 클립 보유 리깅 여성 캐릭터 (anime-gamer-girl, CC0, 정면 +Z) ---------- */

@@ -2,16 +2,17 @@
 
 3D 인터랙티브 웹 월드 7종 · 외부 요청 0 · 로컬 에셋 번들
 
-## Day 2 · 오픈맵 탐험 3종 (Track B · Round 3 구역 확장 · 2027-01-02)
+## Day 2 · 오픈맵 탐험 3종 (Track B · 02·03 Round 5 꾸미기 스튜디오 · 2027-01-02)
 
 | # | 이름 | 특징 | 라이브 | .zip |
 | --- | --- | --- | --- | --- |
 | 01 | **초원 바람 마을** | 실사 PBR · 석조 성벽·쉼터·전망대 · 기록 7곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/01-wind-meadow-village/) | [↓ 23.6 MB](https://teacherkangms.github.io/pickle/downloads/d2-01-wind-meadow-village.zip) |
-| 02 | **부유 하늘섬 신전** | 실사 PBR · 대리석 신전·구름다리 · 성물 5곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/02-sky-island-sanctuary/) | [↓ 14.0 MB](https://teacherkangms.github.io/pickle/downloads/d2-02-sky-island-sanctuary.zip) |
-| 03 | **야간 등불 축제 거리** | 실사 PBR · 스테인드글라스·달빛 정원 · 기록 7곳 · WASD·클릭 이동 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/03-lantern-night-market/) | [↓ 20.7 MB](https://teacherkangms.github.io/pickle/downloads/d2-03-lantern-night-market.zip) |
+| 02 | **부유 하늘섬 신전** | 실사 PBR · 꾸미기 스튜디오 22종 · 조감 줌아웃 82m · 성물 5곳 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/02-sky-island-sanctuary/) | [↓ 14.0 MB](https://teacherkangms.github.io/pickle/downloads/d2-02-sky-island-sanctuary.zip) |
+| 03 | **야간 등불 축제 거리** | 실사 PBR · 꾸미기 스튜디오 20종 · 조감 줌아웃 72m · 기록 7곳 | [열기](https://teacherkangms.github.io/pickle/2027-01-02-openmap-adventure/03-lantern-night-market/) | [↓ 20.7 MB](https://teacherkangms.github.io/pickle/downloads/d2-03-lantern-night-market.zip) |
 
 Round 2 — 드로어·화면의 에셋 출처 표기 제거, HUD 정리, 클릭 이동 목표 링·이동감 개선.
 Round 3 — 01·03 구역 확장·디테일 심화(기록 7곳): 01 석조 쉼터·망루 전망대, 03 달빛 정원·회랑 쉼터.
+Round 5 — 02·03 스튜디오 꾸미기 에디터(02 22종·03 20종) · 조감 줌아웃(02 82m·03 72m) · 현대적 조명 톤업.
 
 ## Day 1 · 공양식 4종 (Track A · v3.0 · 2027-01-01)
 

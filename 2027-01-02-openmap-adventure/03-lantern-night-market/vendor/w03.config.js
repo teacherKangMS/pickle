@@ -1,9 +1,8 @@
 /* =====================================================================
-   World 03 — 🏮 야간 등불 축제 거리  ·  Lantern Night Market (v3.2 · Round 2)
+   World 03 — 🏮 야간 등불 축제 거리  ·  Lantern Night Market (v3.4 · Round 5)
    Track B · 게임형 탐험 (WASD / 클릭 이동 / 드래그 궤도 카메라 / Raycaster 기록)
-   Art direction: deep indigo starry night sky (PMREM IBL), cool moonlight rim
-   against warm amber lantern pools on wet cobblestone, stone arcade street
-   opening into a bonfire plaza, far lantern gate.
+   Round 5: 맵 전체 조감 카메라 줌아웃 + [꾸미기 모드] 스튜디오 에디터 +
+   현대적이고 선명한 야간 조명 밸런스(청람빛 하늘 바운스 × 호박색 등불 대비).
    ALL assets are bundled locally under vendor/ — asset credits & licenses:
    see README.md and CREDITS.txt (never shown in the in-world UI).
    ===================================================================== */
@@ -14,23 +13,31 @@
 
   W.id = 'w03';
   W.title = '[야간 등불 축제 거리]';
-  W.exposure = 1.02;
+  W.exposure = 1.18;
   W.fov = 46;
   W.near = 0.08;
-  W.far = 260;
+  W.far = 520;
   W.dprMax = 1.75;
-  W.fog = { color: 0x070b1b, density: 0.0145 };
+  W.fog = { color: 0x0b1430, density: 0.0110, overviewMul: 0.24 };
 
   /* ---------- post pass (ACES + film grade + IGN dither) ---------- */
   W.post = {
-    dither: 1.45, contrast: 1.08, saturation: 1.10,
-    lift: [0.002, 0.003, 0.010], gain: [1.02, 1.00, 0.985], vignette: 0.30
+    dither: 1.35, contrast: 1.055, saturation: 1.13,
+    lift: [0.005, 0.007, 0.016], gain: [1.025, 1.01, 0.99], vignette: 0.16
+  };
+
+  /* ---------- modern night lighting balance (Round 5) ---------- */
+  W.lighting = {
+    hemiSky: 0x4b6cd4, hemiGround: 0x2a221c, hemiIntensity: 0.92,
+    moonColor: 0xbdd2ff, moonIntensity: 1.42,
+    warmColor: 0xffb274, warmIntensity: 0.42
   };
 
   /* ---------- sky: real night HDRI -> PMREMGenerator IBL ---------- */
   W.sky = {
     url: 'vendor/sky/sky_night_1k.hdr',
-    backgroundIntensity: 0.70,
+    backgroundIntensity: 0.92,
+    grade: { horizonMul: 0.82, gain: [0.84, 0.92, 1.12] },
     /* The 1024x512 RGBE was measured: moon at u=0.598, v=0.402 (elev 17.6 deg, az 35.2 deg).
        The engine rotates the half-float equirect rows/cols (r159 has no backgroundRotation):
        shiftX +356 px moves the moon to u=0.25 (az -90 deg, straight behind the north gate);
@@ -51,13 +58,13 @@
   W.ground = {
     size: [150, 150], center: [0, -8], repeat: [37, 37],
     map: 'vendor/textures/cobble_diff.jpg', normalMap: 'vendor/textures/cobble_nor.jpg', roughnessMap: 'vendor/textures/cobble_arm.jpg',
-    tint: 0x8a94b8, roughness: 0.86, metalness: 0.0, normalScale: 1.32, envIntensity: 0.95,
+    tint: 0x9aa5cc, roughness: 0.86, metalness: 0.0, normalScale: 1.32, envIntensity: 1.14,
     /* wet-stone contrast: roughness gamma-curve + slow puddle mask (wetter stones go mirror-slick) */
     wet: { pow: 1.85, mul: 0.92, puddle: 0.85, scale: 0.085 }
   };
   W.plazaFloor = {
     map: 'vendor/textures/plaza_diff.jpg', normalMap: 'vendor/textures/plaza_nor.jpg', roughnessMap: 'vendor/textures/plaza_arm.jpg',
-    tile: 4.4, tint: 0xb3a99c, roughness: 0.86, metalness: 0.0, normalScale: 1.2, envIntensity: 1.0,
+    tile: 4.4, tint: 0xc3b8a8, roughness: 0.86, metalness: 0.0, normalScale: 1.2, envIntensity: 1.16,
     wet: { pow: 1.6, mul: 0.95, puddle: 0.5, scale: 0.11 }
   };
 
@@ -78,7 +85,14 @@
   W.spawn = { x: 0, z: 12.4, yaw: PI };
   /* Round 3: bounds widened east/west for the moonlit garden (−x) and the stone cloister rest court (+x) */
   W.bounds = { xMin: -35.2, xMax: 35.2, zMin: -28.1, zMax: 22.6 };
-  W.camera = { dist: 7.1, minDist: 3.6, maxDist: 11.5, theta: 0.10, phi: 0.065, minPhi: 0.045, maxPhi: 1.12, focusH: 1.28, pull: 0.40, minClear: 0.85, damp: 9.5 };
+  /* Round 5 zoom-out: maxDist 11.5 -> 66m (portrait auto-scales to 2.05x), beyond ~11.5m the camera
+     blends to a whole-map quarter/top overview: focus glides to the map centre (0, -4.5) and the
+     elevation rises toward 1.02 rad (58 deg) so the market, west garden and east cloister all fit. */
+  W.camera = {
+    dist: 7.1, minDist: 3.6, maxDist: 72, theta: 0.10, phi: 0.065, minPhi: 0.045, maxPhi: 1.12,
+    focusH: 1.28, pull: 0.40, minClear: 0.85, damp: 9.5,
+    overview: { from: 11.5, toFrac: 0.9, phi: 1.02, cx: 0, cz: -5.0, focusY: 0.8, portraitScale: 2.05 }
+  };
 
   /* =====================================================================
      SCATTER — bundled GLB models (all instances get THREE.Box3 colliders)
@@ -97,8 +111,8 @@
   var KIT = {
     kind: 'stone',
     /* Round-1 real-PBR: stone PBR texture sets (world-space triplanar, UV-less kit) + leaded stained glass */
-    stoneSet: 'ashlar', stoneColor: 0xb4c4f6, triScale: 0.40, norStrength: 1.05, roughMin: 0.56, roughMax: 0.97, stoneSat: 0.55, vcGain: 1.74,
-    slateColor: 0x8f9bc6, slateScale: 0.85, ivyTint: 0x52654b, envIntensity: 0.85,
+    stoneSet: 'ashlar', stoneColor: 0xc0d0fb, triScale: 0.40, norStrength: 1.05, roughMin: 0.56, roughMax: 0.97, stoneSat: 0.55, vcGain: 1.74,
+    slateColor: 0xa6b4e2, slateScale: 0.85, ivyTint: 0x52654b, envIntensity: 0.85,
     glassSet: 'lancet', glassIntensity: 1.24, glassTint: 0xffffff, glassColor: 0x2a1a0e, glassEmissive: 0xff7a22
   };
   function kit(url, extra, instances) {
@@ -578,6 +592,47 @@
       lore: '[세계관 기록] [이 회랑에서 한 번 쉬어 간 사람은 다음 해 축제에 반드시 다시 돌아온다고 합니다. 그래서 회랑의 등불은 해마다 같은 자리에 그대로 달아 둡니다.]'
     }
   ];
+
+  /* =====================================================================
+     ROUND 5 — [꾸미기 모드] 스튜디오 에디터 팔레트 (20종 · 전부 로컬 번들 실사 PBR GLB)
+     - id/name은 UI·layout.json에 쓰이는 깨끗한 식별자·한국어 이름입니다.
+       url은 엔진 내부에서만 사용하며 화면/DOM/내보내기 파일에 노출하지 않습니다.
+     - s: 월드 스케일에 맞는 기본 배치 배율(1.0 기준 실측 사이즈)
+     ===================================================================== */
+  W.editor = {
+    storageKey: 'w03.decor.layout.v1',
+    maxItems: 300,
+    historyMax: 80,
+    defaultGrid: 0.25,
+    defaultRotSnap: true,
+    palette: [
+      /* 가구 */
+      { id: 'long_counter', name: '긴 나무 상', cat: '가구', url: 'vendor/scene/WoodenTable_01.glb', s: 1.0 },
+      { id: 'wood_table', name: '나무 탁자', cat: '가구', url: 'vendor/scene/wooden_table_02.glb', s: 1.0 },
+      { id: 'round_table', name: '원형 탁자', cat: '가구', url: 'vendor/scene/round_wooden_table_01.glb', s: 0.85 },
+      { id: 'long_bench', name: '긴 벤치', cat: '가구', url: 'vendor/scene/painted_wooden_bench.glb', s: 1.05 },
+      { id: 'stool', name: '나무 의자', cat: '가구', url: 'vendor/scene/wooden_stool_01.glb', s: 1.0 },
+      /* 수납·상점 */
+      { id: 'oak_barrel', name: '오크통', cat: '수납·상점', url: 'vendor/scene/wine_barrel_01.glb', s: 1.0 },
+      { id: 'crate', name: '나무 상자', cat: '수납·상점', url: 'vendor/scene/wooden_crate_01.glb', s: 0.95 },
+      { id: 'basket', name: '바구니', cat: '수납·상점', url: 'vendor/scene/wicker_basket_01.glb', s: 1.2 },
+      /* 조명·화덕 */
+      { id: 'fire_pit', name: '화덕', cat: '조명·화덕', url: 'vendor/scene/stone_fire_pit.glb', s: 1.6 },
+      { id: 'lantern', name: '등롱', cat: '조명·화덕', url: 'vendor/scene/Lantern_01.glb', s: 2.2 },
+      { id: 'wood_lantern', name: '나무 등롱', cat: '조명·화덕', url: 'vendor/scene/wooden_lantern_01.glb', s: 1.5 },
+      { id: 'street_lamp', name: '가로등', cat: '조명·화덕', url: 'vendor/scene/street_lamp_01.glb', s: 1.0 },
+      /* 장식·조각 */
+      { id: 'vase', name: '도자기 화병', cat: '장식·조각', url: 'vendor/scene/antique_ceramic_vase_01.glb', s: 1.3 },
+      { id: 'goblets', name: '놋잔', cat: '장식·조각', url: 'vendor/scene/brass_goblets.glb', s: 1.1 },
+      { id: 'bust', name: '대리석 흉상', cat: '장식·조각', url: 'vendor/scene/marble_bust_01.glb', s: 1.4 },
+      { id: 'horse_statue', name: '말 조각상', cat: '장식·조각', url: 'vendor/scene/horse_statue_01.glb', s: 13.0 },
+      /* 정원·구조 */
+      { id: 'column', name: '코린트 기둥', cat: '정원·구조', url: 'vendor/scene/corinthian_column.glb', s: 1.0 },
+      { id: 'flower_planter', name: '꽃 화단', cat: '정원·구조', url: 'vendor/scene/planter_box_03.glb', s: 1.0 },
+      { id: 'fern', name: '고사리', cat: '정원·구조', url: 'vendor/scene/fern_02.glb', s: 0.7 },
+      { id: 'chalkboard', name: '칠판 안내판', cat: '정원·구조', url: 'vendor/scene/standing_chalkboard_01.glb', s: 0.95 }
+    ]
+  };
 
   /* ---------- VFX (particle sprites, local vendor/vfx) ---------- */
   W.vfx = {
