@@ -32,9 +32,9 @@
     { id: 'B', name: '[별빛 징검섬]', cx: 28, cz: -59, r: 4.0, y: 7.0, walkR: 3.4, top: 'grass', rim: 'block' },
     { id: 'I1', name: '[동쪽 하늘길 1]', cx: 24, cz: 0, r: 4.5, y: 0.5, walkR: 3.9, top: 'cobble2', rim: 'block' },
     { id: 'I2', name: '[동쪽 하늘길 2]', cx: 38, cz: 1, r: 4.0, y: 1.4, walkR: 3.4, top: 'cobble2', rim: 'block' },
-    { id: 'J1', name: '[남서 하늘길 1]', cx: -69.5, cz: 12, r: 4.5, y: 0.0, walkR: 3.9, top: 'grass', rim: 'block' },
-    { id: 'J2', name: '[남서 하늘길 2]', cx: -71, cz: -2, r: 4.0, y: 1.4, walkR: 3.4, top: 'grass', rim: 'block' },
-    { id: 'J3', name: '[남서 하늘길 3]', cx: -73, cz: -16, r: 3.5, y: 3.2, walkR: 2.9, top: 'grass', rim: 'block' },
+    { id: 'J1', name: '[남서 하늘길 1]', cx: -69.5, cz: 12, r: 4.5, y: 0.0, walkR: 3.9, top: 'grass', rim: 'block', boost: true },
+    { id: 'J2', name: '[남서 하늘길 2]', cx: -71, cz: -2, r: 4.0, y: 1.4, walkR: 3.4, top: 'grass', rim: 'block', boost: true },
+    { id: 'J3', name: '[남서 하늘길 3]', cx: -73, cz: -16, r: 3.5, y: 3.2, walkR: 2.9, top: 'grass', rim: 'block', boost: true },
     { id: 'L', name: '[별빛 다리 섬]', cx: -37, cz: -56, r: 4.5, y: 6.0, walkR: 3.9, top: 'grass', rim: 'block' },
     { id: 'M1', name: '[관문 대교 섬]', cx: 63.4, cz: 35.7, r: 3.2, y: 0.4, walkR: 2.6, top: 'cobble2', rim: 'block' }
   ];

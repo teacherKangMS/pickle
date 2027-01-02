@@ -26,6 +26,12 @@ Round 5에서 **전체 조감 카메라 줌아웃 · 스튜디오급 `[꾸미기
 - **보물상자 7개**(구역별 1) · 확장 카메라(`maxDist 150` · `overview.dist 132` · `far 980` · `fog 0.0024`).
 - 폴더 용량 약 `44MB`(45MB 이하). ※ `git commit/push` 는 하지 않았습니다.
 
+**AAA 그래픽 코어 v1.0 장착 + 디딤섬 암반 보강 (2027-01-02)**
+- `vendor/graphics.core.js`(v1.0.0 · 49.7 KB · 전역 `GraphicsCore`)를 `index.html`에서 로드. **기본 After = graphics.core.js ON**, **`?gfx=0` = Before(기존 ACES 파이프라인 그대로)**.
+- After 활성 모듈: **AgX + Grade**(쉐도우 쿨블루 × 하이라이트 웜골드 · `exposure 1.08` · 과노출 방지) · **Selective HDR Bloom**(threshold 1.15) · **RCAS 샤프닝 0.35 + IGN 디더링** · **Tight Shadow**(태양 라이트 24~28 m 박스 · texel-snap · 플레이어 추적) · **Contact Shadow Decal**(주인공 · 보물상자 8개 · 기둥 45개 발밑, 곱연산) · **Rim Light**(Silver Mage `0.24` · 금룡 수호자 `0.30`) · **Anisotropy Max**.
+- 디딤섬 폴리시: 원경/중경 디딤섬 `J1`·`J2`·`J3`(남서 하늘길) 하부 암반 두께·입체감 보강 — 기존 번들 `rock_face_04` 원본 1개 + 경량 클러스터 레이어(3층) + `rockBody` 깊이 상향(`max(3.4, r×0.92)`) + `coastal_cliff` 2기. 신규 파일 0.
+- 검증 API: `__world.gfx`(`info()` · `pipeline()` · `tight()` · `rims()` · `contacts()` · `heroContact()` · `islandsBoost()` · `exposure()` · `setExposure()`).
+
 ## 실행
 
 ```bash
@@ -141,7 +147,8 @@ python3 -m http.server 8080
 
 ## 파일 구성
 
-- `index.html` — HUD · 우측 시점 레일(`＋` `－` `⤢` `[꾸미기]`) · 스튜디오 패널 스타일 · 포털 프롬프트/페이드 · 스크립트 5종 로드
+- `index.html` — HUD · 우측 시점 레일(`＋` `－` `⤢` `[꾸미기]`) · 스튜디오 패널 스타일 · 포털 프롬프트/페이드 · 스크립트 로드
+- `vendor/graphics.core.js` — AAA 그래픽 코어 v1.0 공용 모듈(Tight Shadow · Contact Shadow · Rim · AgX+Grade · Selective Bloom · RCAS+IGN · Anisotropy Max)
 - `vendor/portal.system.js` — 마법 포털 공용 시스템(배치 · 콜라이더 · 근접 프롬프트 · 페이드 이동)
 - `vendor/scene/portal_magic.glb` · `vendor/scene/chest_treasure.glb` — Round 6 포털 · 보물상자
 - `vendor/w02.config.js` — 문구 · 팔레트(`editor.palette` 22종) · 카메라 · 조명/포스트 · 배치
