@@ -1,0 +1,10 @@
+VFX textures — Kenney Particle Pack (CC0 1.0)
+Source: https://kenney.nl/assets/particle-pack  (mirror: https://github.com/Calinou/kenney-particle-pack)
+License: Creative Commons Zero 1.0 Universal (CC0) — attribution not required.
+
+Local bundle (downscaled to 128px, alpha preserved) from the original 512px CC0 sprites:
+  glow.png          <- circle_05.png
+  spark.png         <- star_06.png
+  smoke_atlas.png   <- 4x1 frame atlas of smoke_04 / smoke_06 / smoke_08 / smoke_03
+  flame_atlas.png   <- 2x1 frame atlas of flame_05 / flame_06
+Source pack copyright Kenney Vleugels (www.kenney.nl), released under CC0 1.0.

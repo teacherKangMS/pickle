@@ -1,0 +1,41 @@
+01-relic-reveal — CREDITS / LICENSES
+====================================
+모든 에셋은 로컬 벤들(런타임 외부 요청 0). 화면에는 파일명·출처를 노출하지 않습니다.
+
+1) 3D 유물 (vendor/models/, 전부 CC0 1.0 Universal — 상업 이용·수정·재배포 자유, 크레딧 불요)
+- 06_chest_treasure.glb        Treasure Chest (0.96×0.62×0.52 m, 103,330 tris)
+                               Rico Cilliers / Poly Haven — https://polyhaven.com/a/treasure_chest
+                               라이선스 원문: vendor/models/PolyHaven-CC0.txt
+- 07_weapon_antique_estoc.glb  Antique Estoc (0.37×1.49×0.15 m, 8,246 tris)
+                               James Ray Cock · Ulan Cabanilla / Poly Haven — https://polyhaven.com/a/antique_estoc
+                               라이선스 원문: vendor/models/PolyHaven-CC0.txt
+- 01_portal_magic.glb          Magic Portal (2.23×2.39×0.97 m, 18,818 tris)
+                               Grab3D — https://grab3d.com/models/props/magic-portal/
+                               라이선스 원문: vendor/models/Grab3D-CC0-LICENSE.txt
+- 04_creature_golden_dragon.glb Golden Dragon (1.89×1.51×1.67 m, 18,914 tris)
+                               Mint — https://mint.gg/free-3d-models/golden-dragon
+                               라이선스 원문: vendor/models/Mint-CC0.txt
+모두 무압축 float32 GLB · three.js r159 GLTFLoader 호환 (Draco/meshopt/KTX2 미사용).
+
+2) 하늘 (vendor/sky/, Poly Haven CC0 1.0 — tonemapped equirect JPG 2048×1024)
+- sky_night_2k.jpg  Kloppenheim 02 (Pure Sky) — Greg Zaal, Jarod Guest / Poly Haven
+                    https://polyhaven.com/a/kloppenheim_02_puresky   (배경: 어두운 블루아워 스카이)
+- sky_warm_2k.jpg   Sunflowers (Pure Sky) — Jarod Guest, Sergej Majboroda / Poly Haven
+                    https://polyhaven.com/a/sunflowers_puresky       (IBL 환경맵: 금속 반사광)
+
+3) VFX 텍스처 (vendor/vfx/, Kenney Particle Pack, CC0 1.0)
+- glow.png  <- circle_05.png
+- spark.png <- star_06.png
+- 출처: https://kenney.nl/assets/particle-pack  (CC0 1.0, 크레딧 불요)
+
+4) 글꼴 (vendor/fonts/, SIL Open Font License 1.1)
+- Pretendard (ExtraLight~ExtraBold) — Kil Hyung-jin / 오픈소스 한글 글꼴
+- Instrument Serif (Regular, Italic) — Instrument
+- JetBrains Mono — JetBrains
+
+5) 런타임
+- three.js r159 (MIT) — vendor/three.min.js, vendor/gltf-loader.js
+- 후처리(ACES·Bloom·비네트·디더)·카메라·조명·궤도 조작은 vendor/relic.engine.js에 자체 구현.
+
+6) 참고
+- 원본 팩 메타데이터: /workspace/downloads/curated-world-pack/manifest.json, /workspace/downloads/giga-sky-and-arch/manifest.json
