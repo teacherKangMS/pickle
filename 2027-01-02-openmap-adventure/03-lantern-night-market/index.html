@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <title>[야간 등불 축제 거리]</title>
 <!--
-  공양식 03 · 야간 등불 축제 거리 — Track B · 게임형 오픈맵 탐험 (독립 실행형 · v3.4 · Round 5: 스튜디오 꾸미기 에디터 · 맵 전체 줌아웃 · 현대적 조명)
+  공양식 03 · 야간 등불 축제 거리 — Track B · 게임형 오픈맵 탐험 (독립 실행형 · v4.0 · GIGA-03: 반경 130m · 8구역 · 4K 밤하늘 · 도로/운하/인스턴스 대확장)
   ─────────────────────────────────────────────
   1) 문구 수정 : vendor/w03.config.js 의 W.records (모든 문구 [대괄호] 공양식) + 이 파일의 [대괄호] 텍스트
   2) 색·분위기 : 아래 :root 변수 + vendor/w03.config.js 의 post / sky / lighting / pointLights / glows
@@ -25,6 +25,16 @@
 @font-face{font-family:'Pretendard';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Bold.woff') format('woff')}
 @font-face{font-family:'JetBrains Mono';font-weight:400 700;font-style:normal;font-display:swap;src:url('vendor/fonts/JetBrainsMono.woff') format('woff')}
 @font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Regular.woff') format('woff')}
+/* 게임 폰트 — 메이플스토리 Light/Bold + 여기어때 잘난체 고딕 (로컬 번들, 외부 요청 0) */
+@font-face{font-family:'Maplestory';font-weight:300;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:500;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:800;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
 
 *,*::before,*::after{box-sizing:border-box}
 :root{
@@ -32,12 +42,13 @@
   --amber:#ffb45c; --amber-hot:#ffe0b0; --amber-deep:#e07a2c; --teal:#8fe6db;
   --hair:rgba(255,196,132,.18); --hair-2:rgba(255,196,132,.34);
   --glass:rgba(9,13,28,.62); --glass-2:rgba(13,18,38,.84);
-  --sans:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-  --mono:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;
-  --serif:'Instrument Serif',Georgia,serif;
+  --sans:'Maplestory','Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+  --display:'JalnanGothic','Maplestory','Pretendard',sans-serif;
+  --mono:'JetBrains Mono','Maplestory','SFMono-Regular',Menlo,Consolas,monospace;
+  --serif:'Instrument Serif','JalnanGothic',Georgia,serif;
 }
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden;touch-action:none;user-select:none}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-weight:400;-webkit-font-smoothing:antialiased;overflow:hidden;touch-action:none;user-select:none}
 ::selection{background:var(--amber);color:#1a1005}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 
@@ -52,7 +63,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 /* ---------- top bar (title only — minimal HUD) ---------- */
 .topbar{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;gap:16px;padding:26px 30px;pointer-events:none}
 .brand{display:flex;align-items:center;pointer-events:auto}
-.brand b{font-size:1.04rem;font-weight:700;letter-spacing:.05em;color:var(--ink);text-shadow:0 1px 18px rgba(0,0,0,.78), 0 0 28px rgba(255,170,80,.10)}
+.brand b{font-family:var(--display);font-size:1.04rem;font-weight:400;letter-spacing:.03em;line-height:1.15;color:var(--ink);text-shadow:0 1px 18px rgba(0,0,0,.78), 0 0 28px rgba(255,170,80,.10)}
+.zone-chip{align-self:center;display:inline-flex;align-items:center;height:26px;padding:0 12px;border:1px solid var(--hair);border-radius:999px;background:rgba(9,13,28,.5);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-family:var(--mono);font-size:.56rem;letter-spacing:.04em;color:var(--amber-hot);white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.28);pointer-events:none}
+html.shot-clean .topbar,html.shot-clean .legend,html.shot-clean .markers,html.shot-clean .minimap-wrap,html.shot-clean .vignette{display:none !important}
 
 /* ---------- legend (bottom-left) ---------- */
 .legend{position:fixed;left:24px;bottom:24px;z-index:5;width:238px;padding:12px 10px 9px;border:1px solid var(--hair);border-radius:16px;background:var(--glass);backdrop-filter:blur(16px) saturate(120%);-webkit-backdrop-filter:blur(16px) saturate(120%);box-shadow:0 18px 50px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,220,170,.06)}
@@ -92,7 +105,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .d-close{width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--hair);border-radius:50%;color:var(--ink2);background:rgba(255,190,120,.05);transition:border-color .2s, color .2s, background .2s}
 .d-close:hover{border-color:var(--amber);color:var(--amber-hot);background:rgba(255,180,90,.14)}
 .d-close svg{width:13px;height:13px}
-.d-title{margin:0 0 10px;font-size:1.58rem;font-weight:700;letter-spacing:-.015em;line-height:1.3;color:#fff6e8;text-shadow:0 2px 20px rgba(255,150,60,.14)}
+.d-title{margin:0 0 10px;font-family:var(--display);font-size:1.58rem;font-weight:400;letter-spacing:.005em;line-height:1.32;color:#fff6e8;text-shadow:0 2px 20px rgba(255,150,60,.14)}
 .d-desc{margin:0 0 16px;font-size:.85rem;line-height:1.78;color:#e5ded1;word-break:keep-all}
 .d-points{list-style:none;margin:0 0 16px;padding:0}
 .d-points li{position:relative;padding:9px 2px 9px 20px;border-top:1px solid rgba(255,196,132,.13);font-size:.79rem;line-height:1.62;color:#c8c2b6;word-break:keep-all}
@@ -105,7 +118,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .boot.is-done{opacity:0;visibility:hidden;pointer-events:none}
 .boot-inner{display:flex;flex-direction:column;align-items:center;gap:14px}
 .boot-mark{font-family:var(--mono);font-size:.66rem;letter-spacing:.18em;color:var(--amber);border:1px solid var(--hair-2);padding:5px 10px;border-radius:8px}
-.boot-inner p{margin:0;font-size:.78rem;letter-spacing:.22em;color:var(--amber-hot)}
+.boot-inner p{margin:0;font-family:var(--display);font-weight:400;font-size:.82rem;letter-spacing:.14em;color:var(--amber-hot)}
 .boot-inner i{display:block;width:140px;height:1px;background:linear-gradient(90deg, transparent, var(--amber), transparent);background-size:200% 100%;animation:bootline 1.5s linear infinite}
 @keyframes bootline{0%{background-position:200% 0}100%{background-position:-200% 0}}
 .nogl{position:fixed;inset:0;z-index:30;display:none;place-items:center;padding:30px;text-align:center;background:#060a18;font-size:.86rem;line-height:1.8;color:var(--ink2)}
@@ -121,7 +134,7 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 .ed-panel{position:fixed;top:78px;right:24px;bottom:24px;z-index:8;width:min(352px,calc(100vw - 32px));display:flex;flex-direction:column;gap:9px;padding:15px 15px 13px;border:1px solid rgba(255,196,132,.24);border-radius:18px;background:linear-gradient(165deg, rgba(14,20,42,.94) 0%, rgba(8,11,24,.92) 100%);backdrop-filter:blur(20px) saturate(125%);-webkit-backdrop-filter:blur(20px) saturate(125%);box-shadow:0 28px 72px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,220,170,.07);transform:translateX(calc(100% + 44px));opacity:0;pointer-events:none;transition:transform .46s cubic-bezier(.22,.8,.24,1), opacity .32s ease;will-change:transform}
 .ed-panel.open{transform:translateX(0);opacity:1;pointer-events:auto}
 .ed-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.ed-title{margin:0;font-size:.95rem;font-weight:700;letter-spacing:.01em;color:#fff3dd}
+.ed-title{margin:0;font-family:var(--display);font-size:.95rem;font-weight:400;letter-spacing:.02em;color:#fff3dd}
 .ed-x{width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--hair);border-radius:50%;color:var(--ink2);font-size:.9rem;line-height:1;background:rgba(255,190,120,.05);transition:border-color .2s,color .2s,background .2s}
 .ed-x:hover{border-color:var(--amber);color:var(--amber-hot);background:rgba(255,180,90,.14)}
 .ed-hint{margin:0;font-size:.68rem;line-height:1.55;color:var(--ink3);word-break:keep-all}
@@ -176,6 +189,7 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 @media (max-width:760px){
   .topbar{padding:14px 14px;align-items:center}
   .brand b{font-size:.86rem}
+  .zone-chip{display:none}
   .ed-toggle{height:32px;padding:0 12px;font-size:.7rem}
   .ed-panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:52vh;padding:11px 12px 9px;border-radius:16px;transform:translateY(calc(100% + 24px));overflow-y:auto;overscroll-behavior:contain;gap:7px}
   .ed-panel.open{transform:translateY(0)}
@@ -220,7 +234,7 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 #portalPrompt.is-on{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
 #portalPrompt.is-on:hover{transform:translate(-50%,-2px) scale(1.02)}
 #portalPrompt .pp-key{display:inline-grid;place-items:center;min-width:34px;height:28px;padding:0 8px;border-radius:9px;
-  background:linear-gradient(160deg,#ffd98a,#ffab4d);color:#2a1604;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;
+  background:linear-gradient(160deg,#ffd98a,#ffab4d);color:#2a1604;font-family:'JetBrains Mono','Maplestory',ui-monospace,monospace;font-size:12px;font-weight:700;
   box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5), 0 4px 10px rgba(120,70,10,.28)}
 #portalPrompt .pp-or{color:#a58a6a;font-weight:500}
 #portalPrompt .pp-click{color:#d7b98f;font-weight:600}
@@ -239,6 +253,7 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 
 <header class="topbar">
   <h1 class="brand"><b>[야간 등불 축제 거리]</b></h1>
+  <span class="zone-chip" id="zoneChip">[F1 · 성문 안 축제 광장]</span>
   <button class="ed-toggle" id="editorToggle" type="button" aria-pressed="false"><span class="dot"></span>[꾸미기]</button>
 </header>
 
@@ -284,9 +299,9 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
   <div class="ed-palette" id="edPalette"></div>
   <section class="ed-inspector" id="edInspector" aria-hidden="true" aria-label="[선택한 소품]">
     <div class="ed-insp-head"><span class="ed-insp-name" id="edSelName"></span><span class="ed-insp-pos" id="edSelMeta"></span></div>
-    <label class="ed-sl"><span>X</span><input type="range" id="edX" min="-35.2" max="35.2" step="0.05" value="0"><output id="edXv">0.00m</output></label>
+    <label class="ed-sl"><span>X</span><input type="range" id="edX" min="-104" max="104" step="0.05" value="0"><output id="edXv">0.00m</output></label>
     <label class="ed-sl"><span>Y</span><input type="range" id="edY" min="0" max="9" step="0.05" value="0"><output id="edYv">0.00m</output></label>
-    <label class="ed-sl"><span>Z</span><input type="range" id="edZ" min="-28.1" max="22.6" step="0.05" value="0"><output id="edZv">0.00m</output></label>
+    <label class="ed-sl"><span>Z</span><input type="range" id="edZ" min="-112" max="134" step="0.05" value="0"><output id="edZv">0.00m</output></label>
     <label class="ed-sl"><span>회전</span><input type="range" id="edR" min="0" max="360" step="1" value="0"><output id="edRv">0°</output></label>
     <label class="ed-sl"><span>크기</span><input type="range" id="edS" min="0.5" max="2.5" step="0.05" value="1"><output id="edSv">1.00×</output></label>
     <div class="ed-acts">
@@ -325,6 +340,7 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 <script src="vendor/gltf-loader.js"></script>
 <script src="vendor/rgbe-loader.js"></script>
 <script src="vendor/w03.config.js"></script>
+<script src="vendor/w03.giga.js"></script>
 <script src="vendor/portal.system.js"></script>
 <script src="vendor/night.engine.js"></script>
 </body>

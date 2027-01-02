@@ -30,6 +30,8 @@
 
   /* ---------- public API object ---------- */
   var W03 = window.__w03 = { ready: false, error: null };
+  var GIGA = C.giga || null;
+  var freeCamOn = false, gigaStats = { instMeshes: 0, instCount: 0, mergedMeshes: 0, colliders: 0 };
 
   /* ---------- WebGL probe ---------- */
   function webglOK() {
@@ -166,11 +168,55 @@
 
   /* =====================================================================
      SKY — real night HDRI → half-float equirect rotation → PMREMGenerator IBL
+     GIGA-03: 4K 밤하늘 전용 스카이 돔 (4096×2048 · scene.background 전용, IBL 은 기존 1K HDR 유지)
      ===================================================================== */
+  var gigaSkyDome = null;
+  function initGigaSkyDome(tex) {
+    var S = C.sky, D = S.domeNight || {};
+    tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.anisotropy = MAX_ANISO;
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true;
+    var gain = D.gain || [0.022, 0.030, 0.058]; /* base night indigo */
+    var mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: tex }, uIntensity: { value: S.backgroundIntensity === undefined ? 1 : S.backgroundIntensity },
+        uShift: { value: S.domeShift || 0 }, uGamma: { value: D.gamma === undefined ? 1 : D.gamma },
+        uGain: { value: new THREE.Vector3(gain[0], gain[1], gain[2]) }, uHorizon: { value: D.horizonMul === undefined ? 1 : D.horizonMul },
+        uHigh: { value: D.high === undefined ? 19.0 : D.high }, uHaze: { value: D.haze === undefined ? 0.92 : D.haze },
+        uMoonDir: { value: new THREE.Vector3(C.sky.moonDir[0], C.sky.moonDir[1], C.sky.moonDir[2]).normalize() }
+      },
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 pos = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = pos.xyww; }',
+      fragmentShader: [
+        'uniform sampler2D uMap; uniform float uIntensity, uShift, uGamma, uHorizon, uHigh, uHaze; uniform vec3 uGain, uMoonDir; varying vec3 vDir;',
+        'void main(){',
+        '  vec3 d = normalize(vDir);',
+        '  float u = atan(d.z, d.x) * 0.15915494 + 0.5 + uShift;',
+        '  float v = asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5;',
+        '  vec2 uv = vec2(u, v);',
+        '  vec3 c = pow(max(texture2D(uMap, uv).rgb, vec3(0.0)), vec3(uGamma));',
+        '  vec3 hz = pow(max(texture2D(uMap, uv, 2.2).rgb, vec3(0.0)), vec3(uGamma));',
+        '  vec3 det = max(c - hz * uHaze, vec3(0.0));',
+        '  float dl = max(det.r, max(det.g, det.b));',
+        '  dl = max(dl - 0.052, 0.0) * smoothstep(0.0, 0.055, dl);',
+        '  float upM = smoothstep(0.02, 0.16, d.y);',
+        '  float ang = acos(clamp(dot(d, normalize(uMoonDir)), -1.0, 1.0));',
+        '  float moonMask = smoothstep(0.07, 0.30, ang);',
+        '  vec3 col = c * uGain * uIntensity + vec3(0.84, 0.90, 1.0) * dl * uHigh * uIntensity * upM * moonMask;',
+        '  col *= mix(uHorizon, 1.0, smoothstep(-0.04, 0.22, d.y));',
+        '  gl_FragColor = vec4(col, 1.0);',
+        '}'
+      ].join('\n'),
+      side: THREE.BackSide, depthTest: true, depthWrite: false, fog: false, toneMapped: false
+    });
+    gigaSkyDome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat);
+    gigaSkyDome.frustumCulled = false; gigaSkyDome.renderOrder = -1000; gigaSkyDome.name = 'sky-dome-4k';
+    scene.add(gigaSkyDome);
+    return gigaSkyDome;
+  }
   var skyReady = new Promise(function (res) {
     if (!THREE.RGBELoader) { res(false); return; }
     var ld = new THREE.RGBELoader();
     ld.load(C.sky.url, function (tex) {
+      var finish = function () { res(true); };
       try {
         var img = tex.image, W = img.width, H = img.height, old = img.data;
         var sx = C.sky.shiftX || 0, sy = C.sky.shiftY || 0; // rows/cols shift in the source equirect
@@ -223,7 +269,18 @@
         } catch (e) { console.warn('[w03] pmrem failed', e); }
         W03.sky = { ok: true, rotated: !!(sx || sy) };
       } catch (e) { console.warn('[w03] sky grade failed', e); }
-      res(true);
+      if (C.sky.bgUrl) {
+        new THREE.TextureLoader().load(C.sky.bgUrl, function (bgTex) {
+          try {
+            bgTex.colorSpace = THREE.SRGBColorSpace;
+            initGigaSkyDome(bgTex);
+            scene.background = new THREE.Color(0x05070f);
+            W03.sky = W03.sky || { ok: true };
+            W03.sky.dome = { w: bgTex.image.width, h: bgTex.image.height, kind: '4k-jpg', shift: C.sky.domeShift || 0 };
+          } catch (e) { console.warn('[w03] sky dome failed', e); }
+          finish();
+        }, undefined, function () { console.warn('[w03] 4k sky load failed'); finish(); });
+      } else finish();
     }, undefined, function () { console.warn('[w03] sky load failed'); res(false); });
   });
   function tuneMatTexSky(t) { try { t.needsUpdate = true; } catch (e) {} }
@@ -233,12 +290,35 @@
      ===================================================================== */
   var groundReady = (function () {
     var G = C.ground, P = C.plazaFloor, Tn = C.terrain;
-    var geo = new THREE.PlaneGeometry(G.size[0], G.size[1], 1, 1);
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(G.center[0], 0, G.center[1]);
+    var geo;
+    if (GIGA && GIGA.f5) {
+      /* GIGA-03: 344 m 지면 + 운하 절개 구멍(도심 수로), 월드 좌표 UV */
+      var gx0 = G.center[0] - G.size[0] / 2, gx1 = G.center[0] + G.size[0] / 2;
+      var gz0 = G.center[1] - G.size[1] / 2, gz1 = G.center[1] + G.size[1] / 2;
+      var shp = new THREE.Shape();
+      shp.moveTo(gx0, -gz0); shp.lineTo(gx1, -gz0); shp.lineTo(gx1, -gz1); shp.lineTo(gx0, -gz1); shp.lineTo(gx0, -gz0);
+      var cn = GIGA.f5.canal, hole = new THREE.Path();
+      hole.moveTo(cn.x0, -cn.z0); hole.lineTo(cn.x1, -cn.z0); hole.lineTo(cn.x1, -cn.z1); hole.lineTo(cn.x0, -cn.z1); hole.lineTo(cn.x0, -cn.z0);
+      shp.holes.push(hole);
+      geo = new THREE.ShapeGeometry(shp, 1);
+      geo.rotateX(-Math.PI / 2);
+      var gp = geo.attributes.position, guv = new Float32Array(gp.count * 2), tile = G.tile || 4.05;
+      for (var gi = 0; gi < gp.count; gi++) { guv[gi * 2] = gp.getX(gi) / tile; guv[gi * 2 + 1] = gp.getZ(gi) / tile; }
+      geo.setAttribute('uv', new THREE.BufferAttribute(guv, 2));
+    } else {
+      geo = new THREE.PlaneGeometry(G.size[0], G.size[1], 1, 1);
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(G.center[0], 0, G.center[1]);
+    }
     var mat = new THREE.MeshStandardMaterial({ color: G.tint || 0xffffff, roughness: G.roughness, metalness: G.metalness || 0, envMapIntensity: G.envIntensity });
     if (G.wet) enhanceWetFloor(mat, G.wet);
     var mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.name = 'cobble-street'; scene.add(mesh);
+    if (GIGA) {
+      /* 도심 밖 원경 지면: 젖은 반사 없이 어두운 매트 평면(수평선 반짝임 방지) */
+      var farG = new THREE.PlaneGeometry(1500, 1500); farG.rotateX(-Math.PI / 2); farG.translate(0, -0.38, 10);
+      var farM = new THREE.MeshStandardMaterial({ color: 0x070b15, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.10 });
+      var farMesh = new THREE.Mesh(farG, farM); farMesh.name = 'far-ground'; farMesh.receiveShadow = false; scene.add(farMesh);
+    }
 
     /* plaza dais disc (radial geo, vertex height = terrainH) */
     var rings = 14, segs = 72, rMax = Tn.rOut + 2.4;
@@ -269,8 +349,9 @@
         }, undefined, function () { res(null); });
       });
     }
+    var grx = (GIGA && GIGA.f5) ? 1 : G.repeat[0], gry = (GIGA && GIGA.f5) ? 1 : G.repeat[1];
     return Promise.all([
-      loadTex(G.map, true, G.repeat[0], G.repeat[1]), loadTex(G.normalMap, false, G.repeat[0], G.repeat[1]), loadTex(G.roughnessMap, false, G.repeat[0], G.repeat[1]),
+      loadTex(G.map, true, grx, gry), loadTex(G.normalMap, false, grx, gry), loadTex(G.roughnessMap, false, grx, gry),
       loadTex(P.map, true, 1, 1), loadTex(P.normalMap, false, 1, 1), loadTex(P.roughnessMap, false, 1, 1)
     ]).then(function (t) {
       if (t[0]) mat.map = t[0];
@@ -583,6 +664,723 @@
     }));
   }).then(function () { return true; });
 
+  /* =====================================================================
+     GIGA-03 — 반경 130 m · 8구역 대확장 (PBR 도로·구조물·InstancedMesh·운하·포털)
+     · 기존 Round 3/5/6 데이터·동작은 그대로 두고 신규만 add 한다.
+     ===================================================================== */
+  var gigaTex = {}, gigaMat = {}, gigaClockTex = null;
+  function gigaTexUrl(k) { return 'vendor/tex/' + GIGA.tex[k] + '_'; }
+
+  var gigaTexReady = (GIGA ? (function () {
+    var tl = new THREE.TextureLoader(), jobs = [];
+    Object.keys(GIGA.tex).forEach(function (k) {
+      ['diff', 'nor', 'arm'].forEach(function (kind) {
+        jobs.push(new Promise(function (res) {
+          tl.load(gigaTexUrl(k) + kind + '.jpg', function (t) {
+            t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = MAX_ANISO;
+            t.colorSpace = kind === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+            t.needsUpdate = true;
+            (gigaTex[k] = gigaTex[k] || {})[kind] = t; res(true);
+          }, undefined, function () { console.warn('[w03] giga tex missing', k, kind); res(false); });
+        }));
+      });
+    });
+    return Promise.all(jobs).then(function () { return true; });
+  })() : Promise.resolve(true));
+
+  function gigaPBR(key, wetOpts) {
+    var o = GIGA.matOpts[key] || {}, tx = gigaTex[key] || {};
+    var m = new THREE.MeshStandardMaterial({ color: o.tint === undefined ? 0xffffff : o.tint, roughness: 1.0, metalness: 0.0, envMapIntensity: o.env === undefined ? 0.6 : o.env });
+    if (tx.diff) m.map = tx.diff;
+    if (tx.nor) { m.normalMap = tx.nor; m.normalScale = new THREE.Vector2(o.nScale || 1, o.nScale || 1); }
+    if (tx.arm) m.roughnessMap = tx.arm;
+    if (wetOpts) enhanceWetFloor(m, wetOpts);
+    m.name = 'giga-' + key;
+    return m;
+  }
+
+  /* ---------- 절차적 PBR 구조물 병합 빌더 (재질별 1 메시 = 드로우콜 최소) ---------- */
+  function GB() { this.b = {}; this.tris = 0; }
+  GB.prototype._buf = function (key) { return this.b[key] || (this.b[key] = { pos: [], nor: [], uv: [], idx: [], n: 0 }); };
+  GB.prototype._push = function (key, geo, matrix) {
+    if (matrix) geo.applyMatrix4(matrix);
+    var buf = this._buf(key), p = geo.attributes.position, nA = geo.attributes.normal, uA = geo.attributes.uv, idx = geo.index;
+    for (var i = 0; i < p.count; i++) {
+      buf.pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      buf.nor.push(nA.getX(i), nA.getY(i), nA.getZ(i));
+      buf.uv.push(uA ? uA.getX(i) : 0, uA ? uA.getY(i) : 0);
+    }
+    if (idx) { for (var k = 0; k < idx.count; k++) buf.idx.push(buf.n + idx.getX(k)); this.tris += idx.count / 3; }
+    else { for (var k2 = 0; k2 < p.count; k2++) buf.idx.push(buf.n + k2); this.tris += p.count / 3; }
+    buf.n += p.count;
+    geo.dispose();
+  };
+  var _gq = new THREE.Quaternion(), _ge = new THREE.Euler(), _gv = new THREE.Vector3(), _gs = new THREE.Vector3(1, 1, 1);
+  function gigaTRS(x, y, z, ry, rx, rz) { _ge.set(rx || 0, ry || 0, rz || 0, 'YXZ'); _gq.setFromEuler(_ge); _gv.set(x, y, z); return new THREE.Matrix4().compose(_gv, _gq, _gs); }
+  GB.prototype.box = function (key, w, h, d, x, y, z, ry, tile, rx, rz) {
+    tile = tile || 2.2;
+    var g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
+    var dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+    for (var i = 0; i < uv.count; i++) { var f = Math.floor(i / 4), su = dims[f][0] / tile, sv = dims[f][1] / tile; uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); }
+    this._push(key, g, gigaTRS(x, y, z, ry, rx, rz));
+  };
+  GB.prototype.cyl = function (key, rTop, rBot, h, seg, x, yBase, z, tile, ry) {
+    tile = tile || 2.2;
+    var g = new THREE.CylinderGeometry(rTop, rBot, h, seg || 20, 1), uv = g.attributes.uv;
+    var ru = Math.max(1, Math.round(2 * Math.PI * ((rTop + rBot) / 2) / tile)), rv = Math.max(1, Math.round(h / tile));
+    for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * ru, uv.getY(i) * rv);
+    this._push(key, g, gigaTRS(x, yBase + h / 2, z, ry || 0, 0, 0));
+  };
+  GB.prototype.disc = function (key, r, seg, x, y, z, tile) {
+    tile = tile || 2.2;
+    var g = new THREE.CircleGeometry(r, seg || 44); g.rotateX(-Math.PI / 2); g.translate(x, y, z);
+    var p = g.attributes.position, uv = g.attributes.uv;
+    for (var i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / tile, p.getZ(i) / tile);
+    this._push(key, g, null);
+  };
+  GB.prototype.ring = function (key, r0, r1, seg, x, y, z, tile) {
+    tile = tile || 2.2;
+    var g = new THREE.RingGeometry(r0, r1, seg || 48); g.rotateX(-Math.PI / 2); g.translate(x, y, z);
+    var p = g.attributes.position, uv = g.attributes.uv;
+    for (var i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / tile, p.getZ(i) / tile);
+    this._push(key, g, null);
+  };
+  GB.prototype.circleV = function (key, r, x, y, z, ry) {
+    var g = new THREE.CircleGeometry(r, 28), uv = g.attributes.uv;
+    for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (r / 1.0), uv.getY(i) * (r / 1.0));
+    this._push(key, g, gigaTRS(x, y, z, ry || 0, 0, 0));
+  };
+  GB.prototype.end = function (parent) {
+    var self = this;
+    Object.keys(this.b).forEach(function (key) {
+      var b = self.b[key]; if (!b.n) return;
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.pos), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(b.nor), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(b.uv), 2));
+      geo.setIndex(new THREE.BufferAttribute(new Uint32Array(b.idx), 1));
+      geo.computeBoundingSphere(); geo.computeBoundingBox();
+      var mat = gigaMat[key] || new THREE.MeshStandardMaterial({ color: 0x556677, roughness: 0.85 });
+      var mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = false; mesh.receiveShadow = true; mesh.name = 'giga-struct:' + key;
+      parent.add(mesh); gigaStats.mergedMeshes++;
+    });
+  };
+
+  /* 속성별 PBR 재질 초기화 + 시계 문자판 텍스처 */
+  function gigaInitMats() {
+    Object.keys(GIGA.tex).forEach(function (k) { gigaMat[k] = gigaPBR(k); });
+    gigaMat.water = new THREE.MeshStandardMaterial({ color: 0x081423, roughness: 0.07, metalness: 0.45, envMapIntensity: 1.15 });
+    gigaMat.water.name = 'giga-water';
+    gigaMat.dark = new THREE.MeshStandardMaterial({ color: 0x070c16, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.2 });
+    gigaMat.glowWarm = new THREE.MeshStandardMaterial({ color: 0x3a2410, emissive: 0xffa64d, emissiveIntensity: 1.05, roughness: 0.5, metalness: 0.0, envMapIntensity: 0.3 });
+    gigaMat.glowMoon = new THREE.MeshStandardMaterial({ color: 0x162340, emissive: 0x9fc4ff, emissiveIntensity: 1.3, roughness: 0.5, metalness: 0.0, envMapIntensity: 0.3 });
+    gigaMat.brass = new THREE.MeshStandardMaterial({ color: 0xb08a44, roughness: 0.34, metalness: 0.85, envMapIntensity: 1.25 });
+    gigaMat.banner = new THREE.MeshStandardMaterial({ color: 0x8a2230, roughness: 0.86, envMapIntensity: 0.4, side: THREE.DoubleSide });
+    gigaMat.banner2 = new THREE.MeshStandardMaterial({ color: 0x1f3a5e, roughness: 0.86, envMapIntensity: 0.4, side: THREE.DoubleSide });
+    /* 야간 등불 계단식 문자판 (216×216) */
+    var c = doc.createElement('canvas'); c.width = c.height = 216; var g = c.getContext('2d');
+    g.fillStyle = '#100c08'; g.beginPath(); g.arc(108, 108, 104, 0, Math.PI * 2); g.fill();
+    var grd = g.createRadialGradient(108, 108, 6, 108, 108, 100); grd.addColorStop(0, 'rgba(255,214,150,0.22)'); grd.addColorStop(1, 'rgba(255,170,80,0.04)');
+    g.fillStyle = grd; g.beginPath(); g.arc(108, 108, 100, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#ffcf8a'; g.lineWidth = 5; g.beginPath(); g.arc(108, 108, 98, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(255,208,148,0.75)'; g.lineWidth = 2; g.beginPath(); g.arc(108, 108, 84, 0, Math.PI * 2); g.stroke();
+    for (var i = 0; i < 12; i++) {
+      var a = i * Math.PI / 6, r0 = i % 3 === 0 ? 70 : 78, r1 = 92;
+      g.strokeStyle = i % 3 === 0 ? '#ffe3b8' : 'rgba(255,214,156,0.8)'; g.lineWidth = i % 3 === 0 ? 6 : 3;
+      g.beginPath(); g.moveTo(108 + Math.sin(a) * r0, 108 - Math.cos(a) * r0); g.lineTo(108 + Math.sin(a) * r1, 108 - Math.cos(a) * r1); g.stroke();
+    }
+    g.strokeStyle = '#fff0d2'; g.lineCap = 'round'; g.lineWidth = 7;
+    var ha = (348 / 60) * Math.PI * 2; g.beginPath(); g.moveTo(108, 108); g.lineTo(108 + Math.sin(ha) * 48, 108 - Math.cos(ha) * 48); g.stroke();
+    g.lineWidth = 4.5; var ma = (48 / 60) * Math.PI * 2; g.beginPath(); g.moveTo(108, 108); g.lineTo(108 + Math.sin(ma) * 72, 108 - Math.cos(ma) * 72); g.stroke();
+    g.fillStyle = '#ffd9a0'; g.beginPath(); g.arc(108, 108, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,240,214,0.9)'; g.font = '600 13px serif'; g.textAlign = 'center';
+    'XII III VI IX'.split(' ').forEach(function (s, k) {
+      var a = k * Math.PI / 2, rr = 60;
+      g.fillText(s, 108 + Math.sin(a) * rr, 108 - Math.cos(a) * rr + 5);
+    });
+    var t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = MAX_ANISO;
+    gigaClockTex = t;
+  }
+  function gigaClockFace(x, y, z, ry) {
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 1.95), new THREE.MeshStandardMaterial({ map: gigaClockTex, emissive: 0xffffff, emissiveMap: gigaClockTex, emissiveIntensity: 0.95, roughness: 0.6, metalness: 0.0, envMapIntensity: 0.4 }));
+    m.position.set(x, y, z); m.rotation.y = ry; m.name = 'giga-clock'; scatterRoot.add(m); return m;
+  }
+
+  /* ---------- 좌표 도우미 ---------- */
+  function localPt(sx, sz, ry, lx, lz) { return [sx + Math.cos(ry) * lx + Math.sin(ry) * lz, sz - Math.sin(ry) * lx + Math.cos(ry) * lz]; }
+  function boxL(gb, mat, w, h, d, sx, sz, ry, lx, cy, lz, tile, rx, rz) {
+    var p = localPt(sx, sz, ry, lx, lz);
+    gb.box(mat, w, h, d, p[0], cy, p[1], ry, tile, rx, rz);
+  }
+  function gigaCol(x0, z0, x1, z1, top, label) { pushBox(new THREE.Box3(V3(x0, 0, z0), V3(x1, top, z1)), 'giga', label || 'giga'); }
+
+  /* ---------- 도로 리본 (젖은 돌바닥 셰이더 · 월드 좌표 UV) ---------- */
+  function gigaBuildRoads(parent) {
+    var store = {};
+    GIGA.roads.forEach(function (rd) {
+      var pts = rd.pts, half = rd.w / 2, tile = 2.6, acc = 0;
+      var st = store[rd.tex] || (store[rd.tex] = { pos: [], nor: [], uv: [], idx: [], n: 0 });
+      for (var i = 0; i < pts.length - 1; i++) {
+        var a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
+        var ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
+        var ex = ux * 0.18, ez = uz * 0.18;
+        var a0 = [a[0] - ex, a[1] - ez], b0 = [b[0] + ex, b[1] + ez];
+        var v0 = acc / tile, v1 = (acc + len + 0.36) / tile;
+        var q = [[a0[0] + nx * half, a0[1] + nz * half], [a0[0] - nx * half, a0[1] - nz * half], [b0[0] - nx * half, b0[1] - nz * half], [b0[0] + nx * half, b0[1] + nz * half]];
+        var uvs = [[0, v0], [rd.w / tile, v0], [rd.w / tile, v1], [0, v1]];
+        for (var k = 0; k < 4; k++) { st.pos.push(q[k][0], 0.022 + (i % 2) * 0.002, q[k][1]); st.nor.push(0, 1, 0); st.uv.push(uvs[k][0], uvs[k][1]); }
+        var n0 = st.n;
+        st.idx.push(n0, n0 + 2, n0 + 1, n0, n0 + 3, n0 + 2);
+        st.n += 4; acc += len;
+      }
+    });
+    Object.keys(store).forEach(function (texKey) {
+      var st = store[texKey];
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(st.pos), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(st.nor), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(st.uv), 2));
+      geo.setIndex(new THREE.BufferAttribute(new Uint32Array(st.idx), 1));
+      geo.computeBoundingSphere();
+      var mat = gigaPBR(texKey, { pow: 1.65, mul: 0.95, puddle: 0.62, scale: 0.11 });
+      var mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = true; mesh.name = 'giga-roads:' + texKey; parent.add(mesh); gigaStats.mergedMeshes++;
+    });
+  }
+
+  /* ---------- 공용 시공: 노점 (지붕·차양·카운터·기둥 + 콜라이더) ---------- */
+  function gigaStall(gb, x, z, ry, w, d, h, roofMat, alt) {
+    boxL(gb, 'planks', 0.14, h, 0.14, x, z, ry, -(w / 2 - 0.12), h / 2, d / 2 - 0.12, 1.4);
+    boxL(gb, 'planks', 0.14, h, 0.14, x, z, ry, (w / 2 - 0.12), h / 2, d / 2 - 0.12, 1.4);
+    boxL(gb, 'planks', 0.14, h, 0.14, x, z, ry, -(w / 2 - 0.12), h / 2, -(d / 2 - 0.12), 1.4);
+    boxL(gb, 'planks', 0.14, h, 0.14, x, z, ry, (w / 2 - 0.12), h / 2, -(d / 2 - 0.12), 1.4);
+    boxL(gb, 'planks', w - 0.16, 0.86, d - 0.3, x, z, ry, 0, 0.43, 0.05, 1.4);
+    boxL(gb, 'planks', w - 0.1, 1.35, 0.08, x, z, ry, 0, 1.52, -(d / 2 - 0.05), 1.4);
+    boxL(gb, roofMat || 'thatch', w + 0.55, 0.15, d + 0.65, x, z, ry, 0, h + 0.08, 0.08, 1.7, 0.10);
+    boxL(gb, alt === 0 ? 'banner' : 'thatch', w + 0.35, 0.34, 0.06, x, z, ry, 0, h - 0.14, d / 2 + 0.10, 1.2);
+    boxL(gb, 'planks', w, 0.09, 0.09, x, z, ry, 0, h - 0.03, d / 2 - 0.02, 1.4);
+    var c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry));
+    var ex = c * (w / 2) + sn * (d / 2), ez = sn * (w / 2) + c * (d / 2);
+    gigaCol(x - ex, z - ez, x + ex, z + ez, h + 0.25, 'stall');
+  }
+
+  /* ---------- F1: 서쪽·동쪽 관문 프레임 ---------- */
+  var gigaRoot = null;
+  function gigaBuildF1(gb) {
+    /* 서쪽 관문: x -33.2 · z -12.7..-8.89 (달빛 정원 → 서쪽 정원길) */
+    gb.box('oldwall', 1.15, 3.25, 0.62, -32.95, 1.62, -12.62, 0, 2.2);
+    gb.box('oldwall', 1.15, 3.25, 0.62, -32.95, 1.62, -8.98, 0, 2.2);
+    gb.box('oldwall', 1.5, 0.86, 4.7, -32.95, 3.68, -10.8, 0, 2.2);
+    gb.box('marble', 1.65, 0.14, 5.0, -32.95, 4.18, -10.8, 0, 2.2);
+    gb.box('glowWarm', 0.10, 0.34, 0.7, -32.3, 3.6, -10.8, 0, 1);
+    gigaCol(-33.6, -12.95, -32.2, -12.3, 3.3, 'gateW');
+    gigaCol(-33.6, -9.3, -32.2, -8.65, 3.3, 'gateW');
+    /* 동쪽 관문: x 25.6..28.9 · z -13.7..-9.5 (회랑 쉼터 → 동쪽 회랑길) */
+    gb.box('oldwall', 3.6, 3.3, 0.62, 27.3, 1.65, -13.62, 0, 2.2);
+    gb.box('oldwall', 3.6, 3.3, 0.62, 27.3, 1.65, -9.58, 0, 2.2);
+    gb.box('oldwall', 3.9, 0.86, 4.74, 27.3, 3.73, -11.6, 0, 2.2);
+    gb.box('marble', 4.1, 0.14, 5.05, 27.3, 4.23, -11.6, 0, 2.2);
+    gb.box('glowWarm', 0.7, 0.34, 0.10, 27.3, 3.66, -10.85, 0, 1);
+    gigaCol(25.45, -13.95, 29.15, -13.3, 3.35, 'gateE');
+    gigaCol(25.45, -9.9, 29.15, -9.25, 3.35, 'gateE');
+  }
+
+  /* ---------- F2: 남문 대로 상가 12채 + 달의 시계탑 ---------- */
+  function gigaBuildF2(gb) {
+    var F = GIGA.f2, D = F.shopDepth, W = F.shopWidth;
+    F.shops.forEach(function (s, i) {
+      var ry = s.side > 0 ? Math.PI / 2 : -Math.PI / 2;
+      var baseMat = i % 3 === 1 ? 'plaster' : 'oldwall', upMat = i % 2 ? 'plaster' : 'planks';
+      var roofMat = i % 2 ? 'clayroof' : 'thatch';
+      boxL(gb, baseMat, W, 2.7, D, s.x, s.z, ry, 0, 1.35, 0, 2.3);
+      boxL(gb, 'planks', W + 0.12, 0.22, D + 0.12, s.x, s.z, ry, 0, 2.7, 0, 1.5);
+      boxL(gb, upMat, W - 0.3, 2.3, D - 0.3, s.x, s.z, ry, 0, 3.85, -0.05, 2.0);
+      boxL(gb, 'planks', W + 0.1, 0.2, D + 0.1, s.x, s.z, ry, 0, 5.02, 0, 1.5);
+      /* 박공지붕 (용마루는 거리 방향 local x) */
+      var rise = 1.32, span = D / 2 + 0.28, ang = Math.atan2(rise, span), slabLen = Math.hypot(span, rise) + 0.15;
+      boxL(gb, roofMat, W + 0.5, 0.16, slabLen, s.x, s.z, ry, 0, 5.12 + rise / 2, span / 2, 1.8, ang);
+      boxL(gb, roofMat, W + 0.5, 0.16, slabLen, s.x, s.z, ry, 0, 5.12 + rise / 2, -span / 2, 1.8, -ang);
+      /* 처마 차양 */
+      boxL(gb, i % 2 ? 'thatch' : 'planks', W - 0.4, 0.12, 1.75, s.x, s.z, ry, 0, 2.74, D / 2 + 0.78, 1.4, 0.20);
+      boxL(gb, 'planks', 0.13, 2.6, 0.13, s.x, s.z, ry, -(W / 2 - 0.5), 1.3, D / 2 + 1.52, 1.3);
+      boxL(gb, 'planks', 0.13, 2.6, 0.13, s.x, s.z, ry, (W / 2 - 0.5), 1.3, D / 2 + 1.52, 1.3);
+      /* 발광 창·상점 입구 */
+      boxL(gb, 'glowWarm', 2.15, 1.5, 0.10, s.x, s.z, ry, -0.45, 1.08, D / 2 + 0.03, 1);
+      boxL(gb, 'planks', 0.09, 1.56, 0.09, s.x, s.z, ry, -1.02, 1.08, D / 2 + 0.10, 1.3);
+      boxL(gb, 'planks', 0.09, 1.56, 0.09, s.x, s.z, ry, 0.12, 1.08, D / 2 + 0.10, 1.3);
+      boxL(gb, 'planks', 2.24, 0.09, 0.09, s.x, s.z, ry, -0.45, 1.08, D / 2 + 0.10, 1.3);
+      boxL(gb, 'planks', 0.95, 1.9, 0.10, s.x, s.z, ry, 1.78, 0.97, D / 2 + 0.02, 1.4);
+      boxL(gb, 'planks', 1.06, 0.1, 0.12, s.x, s.z, ry, 1.78, 1.94, D / 2 + 0.04, 1.3);
+      boxL(gb, 'glowWarm', 0.9, 1.02, 0.09, s.x, s.z, ry, -1.4, 3.86, D / 2 - 0.12, 1);
+      boxL(gb, 'glowWarm', 0.9, 1.02, 0.09, s.x, s.z, ry, 1.4, 3.86, D / 2 - 0.12, 1);
+      boxL(gb, 'planks', 0.07, 1.06, 0.07, s.x, s.z, ry, -1.4, 3.86, D / 2 - 0.07, 1.3);
+      boxL(gb, 'planks', 0.07, 1.06, 0.07, s.x, s.z, ry, 1.4, 3.86, D / 2 - 0.07, 1.3);
+      boxL(gb, 'planks', 0.96, 0.07, 0.07, s.x, s.z, ry, -1.4, 3.86, D / 2 - 0.07, 1.3);
+      boxL(gb, 'planks', 0.96, 0.07, 0.07, s.x, s.z, ry, 1.4, 3.86, D / 2 - 0.07, 1.3);
+      boxL(gb, 'planks', 1.55, 0.56, 0.09, s.x, s.z, ry, 0, 4.66, D / 2 - 0.11, 1.4);
+      boxL(gb, i % 2 ? 'banner' : 'banner2', 0.09, 1.5, 0.06, s.x, s.z, ry, s.side * 0 + (i % 2 ? 2.72 : -2.72), 3.4, D / 2 - 0.12, 1);
+      gigaCol(s.x - D / 2 - 0.06, s.z - W / 2 - 0.06, s.x + D / 2 + 0.06, s.z + W / 2 + 0.06, 6.3, 'shop');
+    });
+    /* 달의 시계탑 (15.6, 25.0 · h 16.2) — 기존 남문 corner tower와 겹치지 않게 대로 동편에 배치 */
+    var tx = F.clock.x, tz = F.clock.z;
+    gb.box('oldwall', 3.9, 0.55, 3.9, tx, 0.275, tz, 0, 2.4);
+    gb.box('oldwall', 3.2, 10.0, 3.2, tx, 5.55, tz, 0, 2.4);
+    gb.box('marble', 3.55, 0.3, 3.55, tx, 10.7, tz, 0, 2.0);
+    gb.box('planks', 2.7, 2.7, 2.7, tx, 12.2, tz, 0, 1.6);
+    gb.box('marble', 3.2, 0.26, 3.2, tx, 13.68, tz, 0, 2.0);
+    gb.cyl('clayroof', 0.03, 2.5, 2.7, 4, tx, 13.82, tz, 1.8, Math.PI / 4);
+    gb.cyl('brass', 0.04, 0.07, 0.7, 8, tx, 16.4, tz, 1);
+    gb.box('glowWarm', 0.7, 1.15, 0.08, tx, 4.3, tz + 1.63, 0, 1);
+    gb.box('glowWarm', 0.7, 1.15, 0.08, tx, 4.3, tz - 1.63, 0, 1);
+    gb.box('glowWarm', 0.08, 1.15, 0.7, tx + 1.63, 4.3, tz, 0, 1);
+    gb.box('glowWarm', 0.08, 1.15, 0.7, tx - 1.63, 4.3, tz, 0, 1);
+    gb.circleV('glowWarm', 0.55, tx, 11.6, tz + 1.38, 0);
+    gb.circleV('glowWarm', 0.55, tx, 11.6, tz - 1.38, Math.PI);
+    gigaClockFace(tx, 12.15, tz + 1.37, 0);
+    gigaClockFace(tx, 12.15, tz - 1.37, Math.PI);
+    gigaClockFace(tx + 1.37, 12.15, tz, Math.PI / 2);
+    gigaClockFace(tx - 1.37, 12.15, tz, -Math.PI / 2);
+    gigaCol(tx - 1.7, tz - 1.7, tx + 1.7, tz + 1.7, 15.2, 'clocktower');
+  }
+
+  /* ---------- F3: 달빛 정원 · 테라스 광장 · 거울 연못 ---------- */
+  function gigaBuildF3(gb) {
+    var F = GIGA.f3, T = F.terrace, P0 = F.pond, Gd = F.garden;
+    /* 테라스 단 */
+    gb.disc('cobble8', T.r, 56, T.x, 0.024, T.z, 2.1);
+    gb.ring('marble', T.r, T.r + 0.55, 56, T.x, 0.045, T.z, 2.2);
+    /* 기둥 위 지붕 보 8 + 십자 보 2 */
+    for (var k = 0; k < 8; k++) {
+      var mid = (45 + k * 90) * Math.PI / 180;
+      gb.box('planks', 5.28, 0.18, 0.2, T.x + Math.cos(mid) * 6.38, T.colH + 0.09, T.z + Math.sin(mid) * 6.38, -mid - Math.PI / 2, 1.6);
+    }
+    gb.box('planks', 13.9, 0.16, 0.2, T.x, T.colH + 0.04, T.z, 0, 1.6);
+    gb.box('planks', 13.9, 0.16, 0.2, T.x, T.colH + 0.04, T.z, Math.PI / 2, 1.6);
+    /* 거울 연못: 반사 수면 + 대리석 테두리 + 낮은 석조 림 + 콜라이더 16 */
+    gb.disc('water', P0.r, 56, P0.x, 0.016, P0.z, 2.2);
+    gb.ring('marble', P0.r, P0.rimR, 56, P0.x, 0.07, P0.z, 2.2);
+    for (var j = 0; j < 16; j++) {
+      var a = j * Math.PI / 8;
+      gb.box('mosswall', 3.0, 0.34, 0.44, P0.x + Math.cos(a) * (P0.rimR - 0.35), 0.2, P0.z + Math.sin(a) * (P0.rimR - 0.35), -a - Math.PI / 2, 1.6);
+      var c = Math.abs(Math.cos(a + Math.PI / 2)), sn = Math.abs(Math.sin(a + Math.PI / 2));
+      var ex = c * 1.5 + sn * 0.38, ez = sn * 1.5 + c * 0.38;
+      gigaCol(P0.x + Math.cos(a) * (P0.rimR - 0.35) - ex, P0.z + Math.sin(a) * (P0.rimR - 0.35) - ez, P0.x + Math.cos(a) * (P0.rimR - 0.35) + ex, P0.z + Math.sin(a) * (P0.rimR - 0.35) + ez, 0.6, 'pondrim');
+    }
+    /* 정원 낮은 담 (r 20 · 30분할 · 입구 24° 개방) */
+    for (var s = 0; s < 30; s++) {
+      var ang = (s * 12 + 6) * Math.PI / 180;
+      var da = Math.abs(angDiff(ang - Gd.gateAng)); if (da < Gd.gateHalf + 0.035) continue;
+      var wx = Gd.cx + Math.cos(ang) * Gd.wallR, wz = Gd.cz + Math.sin(ang) * Gd.wallR;
+      gb.box('mosswall', 4.28, 1.6, 0.6, wx, 0.8, wz, -ang - Math.PI / 2, 1.7);
+      gb.box('oldwall', 4.42, 0.12, 0.78, wx, 1.66, wz, -ang - Math.PI / 2, 2.0);
+      var cc = Math.abs(Math.cos(-ang - Math.PI / 2)), ss = Math.abs(Math.sin(-ang - Math.PI / 2));
+      var ex2 = cc * 2.1 + ss * 0.32, ez2 = ss * 2.1 + cc * 0.32;
+      gigaCol(wx - ex2, wz - ez2, wx + ex2, wz + ez2, 1.6, 'gardenwall');
+    }
+  }
+
+  /* ---------- F4: 수도원 중정 포장 · 종루 시계·창 ---------- */
+  function gigaBuildF4(gb) {
+    var F = GIGA.f4, C4 = F.cloister, tw = F.tower;
+    gb.disc('cobble8', 15.8, 64, 68, 0.016, -12, 2.2);
+    gb.ring('marble', 13.2, 13.9, 64, 68, 0.03, -12, 2.2);
+    gb.disc('cobble8', C4.r, 48, C4.x, 0.028, C4.z, 2.1);
+    gb.ring('marble', 3.3, 3.85, 48, C4.x, 0.04, C4.z, 2.2);
+    /* 종루 시계 4면 (w_tower scale 1.15 → 반폭 2.48, 창) */
+    var hw = 2.52, cy = 11.9;
+    gigaClockFace(tw.x, cy, tw.z + hw, 0);
+    gigaClockFace(tw.x, cy, tw.z - hw, Math.PI);
+    gigaClockFace(tw.x + hw, cy, tw.z, Math.PI / 2);
+    gigaClockFace(tw.x - hw, cy, tw.z, -Math.PI / 2);
+    for (var k = 0; k < 4; k++) {
+      var a = k * Math.PI / 2, dx = Math.sin(a) * (hw - 0.04), dz = Math.cos(a) * (hw - 0.04);
+      gb.box('glowWarm', 0.42, 1.5, 0.07, tw.x + dx, 5.4, tw.z + dz, a, 1);
+      gb.box('glowWarm', 0.42, 1.35, 0.07, tw.x + dx, 8.7, tw.z + dz, a, 1);
+    }
+    gb.box('glowWarm', 0.9, 1.2, 0.08, tw.x, 1.5, tw.z + 2.5, 0, 1);
+    /* 12각 회랑 패널 3분할 얇은 콜라이더 (패널 폭 4.56 · 두께 0.66 · 높이 4.11) */
+    for (var ci = 0; ci < 12; ci++) {
+      var cdeg = ci * 30 + 15; if (C4.skip.indexOf(cdeg) >= 0) continue;
+      var ca2 = cdeg * Math.PI / 180, ry2 = -ca2 - Math.PI / 2;
+      var cc = Math.cos(ry2), ss = Math.sin(ry2);
+      var tx2 = -Math.sin(ca2), tz2 = Math.cos(ca2);
+      for (var sp = -1; sp <= 1; sp++) {
+        var sx2 = C4.x + Math.cos(ca2) * C4.r + tx2 * sp * 1.5, sz2 = C4.z + Math.sin(ca2) * C4.r + tz2 * sp * 1.5;
+        var ex4 = Math.abs(cc) * 0.80 + Math.abs(ss) * 0.36, ez4 = Math.abs(ss) * 0.80 + Math.abs(cc) * 0.36;
+        pushBox(new THREE.Box3(V3(sx2 - ex4, 0, sz2 - ez4), V3(sx2 + ex4, 4.1, sz2 + ez4)), 'giga', 'cloister');
+      }
+    }
+  }
+
+  /* ---------- F5: 운하 절개 · 석교 3기 · 수문 ---------- */
+  function gigaBuildF5(gb) {
+    var F = GIGA.f5, cn = F.canal, len = cn.z1 - cn.z0, zc0 = (cn.z0 + cn.z1) / 2;
+    /* 운하 옹벽·바닥·수면 */
+    gb.box('mosswall', 0.6, 1.42, len, cn.x0 - 0.3, -0.71, zc0, 0, 2.0);
+    gb.box('mosswall', 0.6, 1.42, len, cn.x1 + 0.3, -0.71, zc0, 0, 2.0);
+    gb.box('mosswall', 6.6, 1.42, 0.6, 0, -0.71, cn.z0 - 0.3, 0, 2.0);
+    gb.box('mosswall', 6.6, 1.42, 0.6, 0, -0.71, cn.z1 + 0.3, 0, 2.0);
+    gb.box('dark', 6.0, 0.08, len, 0, -1.42, zc0, 0, 2.0);
+    gb.box('water', 6.0, 0.04, len, 0, cn.waterY - 0.02, zc0, 0, 2.0);
+    /* 안벽 둔덕(rim) + 물막이 콜라이더 (석교 구간 제외) */
+    var segs = [[cn.z0, -94.15], [-89.85, -76.15], [-71.85, -58.15], [-53.85, -43.95]];
+    segs.forEach(function (sg) {
+      var z0 = sg[0], z1 = sg[1], c = (z0 + z1) / 2, d = z1 - z0;
+      gb.box('oldwall', 0.7, 0.18, d, -3.38, 0.09, c, 0, 1.8);
+      gb.box('oldwall', 0.7, 0.18, d, 3.38, 0.09, c, 0, 1.8);
+      pushBox(new THREE.Box3(V3(-3.72, 0, z0), V3(3.72, 1.2, z1)), 'giga', 'canal');
+    });
+    /* 석교 3기 */
+    F.bridges.forEach(function (zc) {
+      gb.box('cobble8', 10.2, 0.34, 4.2, 0, -0.15, zc, 0, 2.0);
+      gb.box('oldwall', 10.2, 0.5, 0.34, 0, -0.28, zc + 2.0, 0, 2.0);
+      gb.box('oldwall', 10.2, 0.5, 0.34, 0, -0.28, zc - 2.0, 0, 2.0);
+      gb.box('oldwall', 0.9, 1.3, 3.6, -2.9, -0.65, zc, 0, 2.0);
+      gb.box('oldwall', 0.9, 1.3, 3.6, 2.9, -0.65, zc, 0, 2.0);
+      [zc + 1.9, zc - 1.9].forEach(function (rz) {
+        gb.box('oldwall', 7.6, 0.17, 0.3, 0, 1.0, rz, 0, 1.8);
+        gb.box('oldwall', 0.28, 1.18, 0.28, -3.72, 0.59, rz, 0, 1.8);
+        gb.box('oldwall', 0.28, 1.18, 0.28, 3.72, 0.59, rz, 0, 1.8);
+        for (var bi = -2; bi <= 2; bi++) gb.box('oldwall', 0.17, 0.82, 0.17, bi * 1.22, 0.5, rz, 0, 1.8);
+        pushBox(new THREE.Box3(V3(-3.9, 0, rz - 0.2), V3(3.9, 1.18, rz + 0.2)), 'giga', 'bridgerail');
+      });
+    });
+    /* 달빛 수문 (z -84): 교각 2 + 상부 수로 + 발광 월문 */
+    var sz = F.sluice.z;
+    gb.box('mosswall', 0.55, 7.7, 1.4, -2.78, 2.55, sz, 0, 2.0);
+    gb.box('mosswall', 0.55, 7.7, 1.4, 2.78, 2.55, sz, 0, 2.0);
+    gb.box('oldwall', 7.4, 2.8, 1.7, 0, 7.8, sz, 0, 2.3);
+    gb.box('oldwall', 8.3, 0.3, 2.1, 0, 9.35, sz, 0, 2.1);
+    gb.box('marble', 8.5, 0.12, 2.3, 0, 9.56, sz, 0, 2.0);
+    for (var m = -3; m <= 3; m++) gb.box('oldwall', 0.75, 0.7, 0.42, m * 1.15, 9.97, sz + 0.82, 0, 1.9);
+    gb.circleV('glowMoon', 0.95, 0, 7.75, sz + 0.87, 0);
+    gb.circleV('glowMoon', 0.95, 0, 7.75, sz - 0.87, Math.PI);
+    gb.circleV('glowMoon', 0.5, -2.2, 9.1, sz + 1.05, 0);
+    gb.circleV('glowMoon', 0.5, 2.2, 9.1, sz + 1.05, 0);
+    gb.box('glowWarm', 0.5, 0.5, 0.07, 0, 1.6, sz + 0.86, 0, 1);
+    gb.box('glowWarm', 0.5, 0.5, 0.07, 0, 1.6, sz - 0.86, 0, 1);
+    pushBox(new THREE.Box3(V3(-3.1, 0, sz - 0.75), V3(-2.48, 6.4, sz + 0.75)), 'giga', 'sluice');
+    pushBox(new THREE.Box3(V3(2.48, 0, sz - 0.75), V3(3.1, 6.4, sz + 0.75)), 'giga', 'sluice');
+    /* 수변 노점 12채 */
+    F.stalls.forEach(function (s, i) {
+      gigaStall(gb, s.x, s.z, s.side > 0 ? Math.PI / 2 : -Math.PI / 2, 3.0, 1.8, 2.4, i % 2 ? 'clayroof' : 'thatch', i);
+    });
+  }
+
+  /* ---------- F6: 만등 천장 광장 (노점 링 14 + 기둥 8 + 무대) ---------- */
+  function gigaBuildF6(gb) {
+    var F = GIGA.f6, cx = F.plaza.x, cz = F.plaza.z;
+    gb.disc('cobble8', F.plaza.r, 64, cx, 0.02, cz, 2.1);
+    gb.ring('marble', F.plaza.r - 0.5, F.plaza.r, 64, cx, 0.045, cz, 2.2);
+    gb.ring('marble', 4.5, 5.05, 48, cx, 0.04, cz, 2.2);
+    /* 노점 링 */
+    F.stallAng.forEach(function (a, i) {
+      var sx = cx + Math.cos(a) * F.ring.r, sz = cz + Math.sin(a) * F.ring.r;
+      var ry = Math.atan2(-Math.cos(a), -Math.sin(a));
+      gigaStall(gb, sx, sz, ry, F.stallW, F.stallD, F.stallH, i % 2 ? 'thatch' : 'clayroof', i);
+    });
+    /* 천장 기둥 8 + 석조 주춧돌 */
+    F.posts.forEach(function (p) {
+      var px = cx + Math.cos(p.a) * p.r, pz = cz + Math.sin(p.a) * p.r;
+      gb.box('oldwall', 0.6, 0.38, 0.6, px, 0.19, pz, p.a, 1.8);
+      gb.box('planks', 0.32, p.h, 0.32, px, p.h / 2 + 0.35, pz, p.a, 1.5);
+      gb.box('oldwall', 0.5, 0.14, 0.5, px, p.h + 0.42, pz, p.a, 1.8);
+      gb.box('planks', 0.9, 0.14, 0.16, px, p.h + 0.32, pz, p.a, 1.5);
+      pushBox(new THREE.Box3(V3(px - 0.24, 0, pz - 0.24), V3(px + 0.24, p.h, pz + 0.24)), 'giga', 'ceilingpost');
+    });
+    /* 만등 천장 밧줄: 바깥(8변형)·중간(8변형)·안쪽(8변형) + 방사형 8줄 */
+    var rp = [], i0, a0r, a1r;
+    function ringRope(r, y, off) {
+      for (i0 = 0; i0 < 8; i0++) {
+        a0r = off + i0 * Math.PI / 4; a1r = off + (i0 + 1) * Math.PI / 4;
+        rp.push(cx + Math.cos(a0r) * r, y, cz + Math.sin(a0r) * r, cx + Math.cos(a1r) * r, y, cz + Math.sin(a1r) * r);
+      }
+    }
+    ringRope(13.6, 6.3, 0); ringRope(9.2, 5.76, Math.PI / 8); ringRope(4.9, 5.22, Math.PI / 8);
+    for (i0 = 0; i0 < 8; i0++) {
+      a0r = i0 * Math.PI / 4; a1r = a0r + Math.PI / 8;
+      rp.push(cx + Math.cos(a0r) * 13.4, 6.78, cz + Math.sin(a0r) * 13.4, cx + Math.cos(a1r) * 4.9, 5.22, cz + Math.sin(a1r) * 4.9);
+    }
+    var rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rp), 3));
+    var rl = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x241a14, transparent: true, opacity: 0.92 }));
+    rl.name = 'giga-ceiling-ropes'; gigaRoot.add(rl);
+    /* 축제 무대 (72, 48.6) */
+    var S = F.stage;
+    gb.box('planks', S.w, S.h, S.d, S.x, S.h / 2, S.z, 0, 1.5);
+    gb.box('planks', 4.6, 0.25, 0.5, S.x, 0.125, S.z + S.d / 2 + 0.32, 0, 1.5);
+    gb.box('planks', 4.6, 0.5, 0.5, S.x, 0.33, S.z + S.d / 2 + 0.78, 0, 1.5);
+    /* 캐노피 기둥 4 + 지붕 + 휘장 */
+    [[-3.3, -1.7], [3.3, -1.7], [-3.3, 1.7], [3.3, 1.7]].forEach(function (o) {
+      gb.box('planks', 0.22, 4.9, 0.22, S.x + o[0], S.h + 2.45, S.z + o[1], 0, 1.5);
+      gb.box('glowWarm', 0.18, 0.5, 0.18, S.x + o[0], S.h + 4.7, S.z + o[1] + 0.02, 0, 1);
+    });
+    gb.box('planks', 7.5, 0.18, 4.3, S.x, S.h + 5.0, S.z, 0, 1.8);
+    gb.box('clayroof', 7.9, 0.16, 2.5, S.x, S.h + 5.42, S.z - 1.1, 0, 1.8, 0.34);
+    gb.box('clayroof', 7.9, 0.16, 2.5, S.x, S.h + 5.42, S.z + 1.1, 0, 1.8, -0.34);
+    gb.box('banner', 0.9, 2.0, 0.07, S.x - 3.0, S.h + 3.7, S.z + 1.82, 0, 1);
+    gb.box('banner2', 0.9, 2.0, 0.07, S.x + 3.0, S.h + 3.7, S.z + 1.82, 0, 1);
+    boxL(gb, 'glowWarm', 3.2, 2.1, 0.08, S.x, S.z, 0, 0, S.h + 2.4, -S.d / 2 + 0.06, 1);
+    gigaCol(S.x - S.w / 2, S.z - S.d / 2, S.x + S.w / 2, S.z + S.d / 2, S.h + 0.05, 'stage');
+  }
+
+  /* ---------- F7: 불의 원 야외 원형극장 ---------- */
+  function gigaBuildF7(gb) {
+    var F = GIGA.f7, cx = F.cx, cz = F.cz;
+    /* 4단 원형 계단석: 24분할, 남동 입구(openAng ± openHalf) 비움 */
+    for (var k = 0; k < 4; k++) {
+      var rIn = F.tiers[k], rOut = F.tiers[k] + 2.0, top = F.tierH * (k + 1), rMid = (rIn + rOut) / 2;
+      gb.ring('cobble8', rIn, rOut, 64, cx, top + 0.006, cz, 2.1);
+      gb.ring('oldwall', rIn - 0.06, rIn, 64, cx, top + 0.002, cz, 2.0);
+      for (var j = 0; j < 24; j++) {
+        var a = j * 15 * Math.PI / 180;
+        var da = Math.abs(angDiff(a - F.openAng)); if (da < F.openHalf + 0.16) continue;
+        var w = 2 * rMid * Math.sin(7.5 * Math.PI / 180) + 0.14;
+        var bx = cx + Math.cos(a) * rMid, bz = cz + Math.sin(a) * rMid;
+        var ry = -a - Math.PI / 2;
+        gb.box('oldwall', w, top, 2.04, bx, top / 2, bz, ry, 2.1);
+        var c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry));
+        /* 콜라이더는 세그먼트를 2등분한 얇은 박스로 등록(대각 AABB 팽창 최소화) */
+        for (var half = -1; half <= 1; half += 2) {
+          var hxT = bx - Math.sin(a) * half * (w / 4), hzT = bz + Math.cos(a) * half * (w / 4);
+          var ex = c * (w / 4) + sn * 1.02, ez = sn * (w / 4) + c * 1.02;
+          gigaCol(hxT - ex, hzT - ez, hxT + ex, hzT + ez, top, 'tier');
+        }
+      }
+    }
+    /* 무대 (-72, 54.9) */
+    var S = F.stage;
+    gb.box('planks', S.w, S.h, S.d, S.x, S.h / 2, S.z, 0, 1.5);
+    gb.box('planks', 4.8, 0.24, 0.5, S.x, 0.12, S.z + S.d / 2 + 0.3, 0, 1.5);
+    gb.box('planks', 4.8, 0.48, 0.5, S.x, 0.32, S.z + S.d / 2 + 0.74, 0, 1.5);
+    [[-3.6, -1.45], [3.6, -1.45], [-3.6, 1.45], [3.6, 1.45]].forEach(function (o) {
+      gb.box('planks', 0.22, 4.6, 0.22, S.x + o[0], S.h + 2.3, S.z + o[1], 0, 1.5);
+    });
+    gb.box('planks', 8.1, 0.16, 3.9, S.x, S.h + 4.68, S.z, 0, 1.8);
+    gb.box('clayroof', 8.5, 0.16, 2.3, S.x, S.h + 5.06, S.z - 1.0, 0, 1.8, 0.34);
+    gb.box('clayroof', 8.5, 0.16, 2.3, S.x, S.h + 5.06, S.z + 1.0, 0, 1.8, -0.34);
+    gb.box('banner', 0.95, 2.1, 0.07, S.x - 3.3, S.h + 3.5, S.z + 1.55, 0, 1);
+    gb.box('banner2', 0.95, 2.1, 0.07, S.x + 3.3, S.h + 3.5, S.z + 1.55, 0, 1);
+    boxL(gb, 'glowWarm', 3.4, 2.0, 0.08, S.x, S.z, 0, 0, S.h + 2.2, -S.d / 2 + 0.06, 1);
+    gigaCol(S.x - S.w / 2, S.z - S.d / 2, S.x + S.w / 2, S.z + S.d / 2, S.h + 0.05, 'stage');
+    /* 등롱 기둥 8 */
+    F.posts.forEach(function (p, i) {
+      var px = cx + Math.cos(p.a) * p.r, pz = cz + Math.sin(p.a) * p.r;
+      gb.box('oldwall', 0.62, 0.4, 0.62, px, 0.2, pz, p.a, 1.8);
+      gb.box('planks', 0.3, 4.25, 0.3, px, 2.3, pz, p.a, 1.5);
+      gb.box('planks', 0.95, 0.15, 0.16, px, 4.18, pz, p.a, 1.5);
+      pushBox(new THREE.Box3(V3(px - 0.23, 0, pz - 0.23), V3(px + 0.23, 4.2, pz + 0.23)), 'giga', 'lanternpost');
+    });
+  }
+
+  /* ---------- F8: 외성문 · 별빛 광장 · 별의 종루 ---------- */
+  function gigaBuildF8(gb) {
+    var F = GIGA.f8, W = F.wall, tw = F.tower, P = F.plaza;
+    /* 외성문 벽 + 아치 + 총안 */
+    gb.box('oldwall', W.halfW - W.openHalf, W.h, 1.8, -(W.halfW + W.openHalf) / 2, W.h / 2, W.z, 0, 2.4);
+    gb.box('oldwall', W.halfW - W.openHalf, W.h, 1.8, (W.halfW + W.openHalf) / 2, W.h / 2, W.z, 0, 2.4);
+    gb.box('oldwall', W.openHalf * 2 + 0.3, 1.8, 2.0, 0, 5.2 + 0.9, W.z, 0, 2.4);
+    gb.box('marble', 5.6, 0.18, 2.3, 0, 7.08, W.z, 0, 2.1);
+    gb.box('marble', 1.5, 0.35, 2.3, -W.openHalf - 0.35, 5.0, W.z, 0, 2.1);
+    gb.box('marble', 1.5, 0.35, 2.3, W.openHalf + 0.35, 5.0, W.z, 0, 2.1);
+    for (var x = -14.6; x <= 14.61; x += 1.75) {
+      if (Math.abs(x) < 3.1) continue;
+      gb.box('oldwall', 0.92, 0.88, 1.0, x, W.h + 0.44, W.z, 0, 2.2);
+    }
+    [-3.1, 3.1].forEach(function (px) {
+      gb.box('oldwall', 1.35, 8.1, 2.35, px, 4.05, W.z, 0, 2.4);
+      gb.box('marble', 1.7, 0.26, 2.65, px, 8.23, W.z, 0, 2.1);
+      gb.circleV('glowWarm', 0.42, px, 6.2, W.z + 1.2, 0);
+      gb.circleV('glowWarm', 0.42, px, 6.2, W.z - 1.2, Math.PI);
+    });
+    pushBox(new THREE.Box3(V3(-W.halfW, 0, W.z - 0.95), V3(-2.45, W.h, W.z + 0.95)), 'giga', 'outerwall');
+    pushBox(new THREE.Box3(V3(2.45, 0, W.z - 0.95), V3(W.halfW, W.h, W.z + 0.95)), 'giga', 'outerwall');
+    /* 별빛 광장 + 별자리 상감 */
+    gb.disc('cobble8', P.r, 56, P.x, 0.022, P.z, 2.1);
+    gb.ring('marble', 6.6, 7.2, 56, P.x, 0.04, P.z, 2.2);
+    gb.ring('marble', 3.6, 3.9, 40, P.x, 0.04, P.z, 2.2);
+    /* 별자리 상감 8점은 gigaBuildStructures 끝에서 수평 원반 메시로 추가 */
+    /* 별의 종루 (0, 112 · h 24) */
+    var tx = tw.x, tz = tw.z;
+    gb.cyl('oldwall', 4.55, 4.9, 1.3, 28, tx, 0, tz, 2.5);
+    gb.cyl('oldwall', 2.75, 4.2, 14.7, 28, tx, 1.3, tz, 2.6);
+    gb.cyl('marble', 4.35, 4.35, 0.45, 28, tx, 16.0, tz, 2.2);
+    gb.cyl('planks', 4.8, 4.8, 0.32, 28, tx, 16.45, tz, 1.7);
+    for (var r = 0; r < 16; r++) {
+      var ra = r * Math.PI / 8;
+      gb.box('planks', 0.14, 1.1, 0.14, tx + Math.cos(ra) * 4.6, 17.32, tz + Math.sin(ra) * 4.6, ra, 1.4);
+      var mb = (r + 0.5) * Math.PI / 8;
+      gb.box('planks', 1.84, 0.1, 0.13, tx + Math.cos(mb) * 4.6, 17.86, tz + Math.sin(mb) * 4.6, -mb - Math.PI / 2, 1.4);
+    }
+    for (var c = 0; c < 8; c++) {
+      var ca = c * Math.PI / 4 + Math.PI / 8;
+      gb.box('oldwall', 0.26, 2.7, 0.26, tx + Math.cos(ca) * 2.55, 18.12, tz + Math.sin(ca) * 2.55, ca, 2.0);
+    }
+    gb.cyl('oldwall', 3.85, 3.85, 0.2, 24, tx, 19.47, tz, 2.2);
+    gb.cyl('clayroof', 0.06, 3.7, 4.7, 10, tx, 19.67, tz, 2.0);
+    gb.cyl('brass', 0.05, 0.11, 1.15, 8, tx, 24.3, tz, 1);
+    /* 범종 + 당김쇠 */
+    gb.cyl('brass', 0.5, 0.86, 1.55, 16, tx, 17.25, tz, 1.2);
+    gb.cyl('brass', 0.12, 0.18, 0.5, 8, tx, 16.8, tz, 1);
+    /* 창·별자리 문양 */
+    for (var w = 0; w < 4; w++) {
+      var wa = w * Math.PI / 2, wr = 3.72;
+      gb.box('glowWarm', 0.5, 1.35, 0.16, tx + Math.sin(wa) * wr, 5.2, tz + Math.cos(wa) * wr, wa, 1);
+      gb.box('glowWarm', 0.5, 1.2, 0.16, tx + Math.sin(wa) * 3.32, 9.0, tz + Math.cos(wa) * 3.32, wa, 1);
+    }
+    for (var st = 0; st < 8; st++) {
+      var sa = st * Math.PI / 4 + 0.39, sr = 3.02;
+      gb.circleV('glowMoon', 0.36, tx + Math.cos(sa) * sr, 12.6, tz + Math.sin(sa) * sr, Math.PI / 2 - sa);
+    }
+    pushBox(new THREE.Box3(V3(tx - 4.2, 0, tz - 4.2), V3(tx + 4.2, 24, tz + 4.2)), 'giga', 'startower');
+    /* 광장 둘레 등롱 기둥 7 + 이웃 기둥 사이 밧줄 */
+    var seq = [0, 45, 90, 135, 180, 225, 315], pp = [];
+    F.posts.forEach(function (p) {
+      var px = Math.cos(p.a) * p.r, pz = 108 + Math.sin(p.a) * p.r;
+      gb.box('oldwall', 0.56, 0.32, 0.56, px, 0.16, pz, p.a, 1.8);
+      gb.box('planks', 0.28, 4.3, 0.28, px, 2.47, pz, p.a, 1.5);
+      gb.box('planks', 0.86, 0.15, 0.15, px, 4.22, pz, p.a + Math.PI / 2, 1.5);
+      pushBox(new THREE.Box3(V3(px - 0.21, 0, pz - 0.21), V3(px + 0.21, 4.3, pz + 0.21)), 'giga', 'f8post');
+    });
+    for (var qi = 0; qi < seq.length; qi++) {
+      var qa = seq[qi] * Math.PI / 180, qb = seq[(qi + 1) % seq.length] * Math.PI / 180;
+      pp.push(Math.cos(qa) * F.r, 4.36, 108 + Math.sin(qa) * F.r, Math.cos(qb) * F.r, 4.36, 108 + Math.sin(qb) * F.r);
+    }
+    var pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pp), 3));
+    var pl = new THREE.LineSegments(pg, new THREE.LineBasicMaterial({ color: 0x241a14, transparent: true, opacity: 0.92 }));
+    pl.name = 'giga-f8-ropes'; gigaRoot.add(pl);
+  }
+
+  function gigaBuildStructures() {
+    gigaInitMats();
+    var root = new THREE.Group(); root.name = 'giga-structures'; scene.add(root); gigaRoot = root;
+    gigaBuildRoads(root);
+    var gb1 = new GB(), gb2 = new GB(), gb3 = new GB(), gb4 = new GB(), gb5 = new GB(), gb6 = new GB(), gb7 = new GB(), gb8 = new GB();
+    gigaBuildF1(gb1); gigaBuildF2(gb2); gigaBuildF3(gb3); gigaBuildF4(gb4);
+    gigaBuildF5(gb5); gigaBuildF6(gb6); gigaBuildF7(gb7); gigaBuildF8(gb8);
+    gb1.end(root); gb2.end(root); gb3.end(root); gb4.end(root); gb5.end(root); gb6.end(root); gb7.end(root); gb8.end(root);
+    gigaStats.structTris = gb1.tris + gb2.tris + gb3.tris + gb4.tris + gb5.tris + gb6.tris + gb7.tris + gb8.tris;
+    /* 별빛 광장 바닥 별 문양 (수평 원반) 은 GB.circleV 로는 눕지 않으므로 별도 메시 */
+    var starG = new THREE.Group(); starG.name = 'giga-star-inlay'; root.add(starG);
+    for (var k = 0; k < 8; k++) {
+      var a = k * Math.PI / 4 + 0.2;
+      var m = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), gigaMat.glowMoon);
+      m.rotation.x = -Math.PI / 2; m.position.set(Math.cos(a) * 5.4, 0.048, 108 + Math.sin(a) * 5.4);
+      starG.add(m);
+    }
+  }
+
+  /* ---------- 인스턴스 (전역 자산 풀 · 자산+메시 서브별 InstancedMesh) ---------- */
+  function gigaLoadInst(url) { return new Promise(function (res, rej) { var ld = new THREE.GLTFLoader(); ld.load(url, res, undefined, function (e) { rej(e || new Error('gltf load failed: ' + url)); }); }); }
+  function gigaPaperTexture() {
+    var c = doc.createElement('canvas'); c.width = 64; c.height = 64; var g = c.getContext('2d');
+    var grd = g.createLinearGradient(0, 0, 0, 64); grd.addColorStop(0, '#ffe2b4'); grd.addColorStop(0.5, '#fff4dc'); grd.addColorStop(1, '#ffd49a');
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+    g.strokeStyle = 'rgba(120,58,18,0.34)'; g.lineWidth = 1.6;
+    for (var i = 0; i < 8; i++) { g.beginPath(); g.moveTo(i * 8 + 4, 0); g.lineTo(i * 8 + 4, 64); g.stroke(); }
+    g.fillStyle = 'rgba(92,40,10,0.55)'; g.fillRect(0, 0, 64, 5); g.fillRect(0, 59, 64, 5);
+    var t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 2; return t;
+  }
+  function gigaBuildPaper(list) {
+    if (!list || !list.length) return;
+    var pts = [];
+    for (var i = 0; i <= 9; i++) { var t = i / 9, y = -0.34 + t * 0.68, r = 0.31 * Math.sin(Math.PI * (0.07 + 0.86 * t)); pts.push(new THREE.Vector2(Math.max(0.05, r), y)); }
+    var geo = new THREE.LatheGeometry(pts, 10);
+    var tex = gigaPaperTexture();
+    var variants = [{ e: 0xff9a3c, c: 0x5a3418, i: 1.62 }, { e: 0xff6236, c: 0x5a1f14, i: 1.5 }, { e: 0x9fc6ff, c: 0x1c2c4a, i: 1.22 }];
+    for (var v = 0; v < 3; v++) {
+      var items = list.filter(function (d) { var cc = ((d.c || 0) % 3 + 3) % 3; return cc === v; });
+      if (!items.length) continue;
+      var mat = new THREE.MeshStandardMaterial({ color: variants[v].c, map: tex, emissive: variants[v].e, emissiveMap: tex, emissiveIntensity: variants[v].i, roughness: 0.7, metalness: 0.0, envMapIntensity: 0.3 });
+      mat.name = 'giga-paper-' + v;
+      var im = new THREE.InstancedMesh(geo, mat, items.length);
+      var m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3();
+      for (var k = 0; k < items.length; k++) {
+        var d = items[k], s = d.s || 1;
+        e.set(0, d.ry || 0, 0); q.setFromEuler(e);
+        pv.set(d.x, (d.y === undefined ? 0.34 * s : d.y - 0.34 * s), d.z);
+        sv.set(s, s, s); m4.compose(pv, q, sv); im.setMatrixAt(k, m4);
+      }
+      im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+      im.name = 'giga-paper-lantern-' + v; scene.add(im);
+      gigaStats.instMeshes++; gigaStats.instCount += items.length;
+    }
+  }
+  function gigaBuildInstSet(asset, info, gltf, list) {
+    gltf.scene.updateMatrixWorld(true);
+    var bb = new THREE.Box3().setFromObject(gltf.scene), subs = [];
+    gltf.scene.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.material) return;
+      var m = o.material, nm = String(m.name || '') + ' ' + String(o.name || '');
+      var lit = /glass|flame|bulb|lamp/i.test(nm);
+      if (info.emissive !== undefined && lit) {
+        m.emissive = new THREE.Color(info.emissive); m.emissiveIntensity = info.emissiveIntensity || 1.2;
+        m.roughness = 0.32; m.metalness = 0.0; m.transparent = true; m.opacity = 0.92;
+      }
+      m.envMapIntensity = lit ? 0.5 : 0.8;
+      tuneMat(m);
+      subs.push({ geo: o.geometry, mat: m, local: o.matrixWorld.clone() });
+    });
+    var cnt = list.length, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), tmp = new THREE.Matrix4();
+    var isHang = !!info.hang;
+    subs.forEach(function (sub) {
+      var im = new THREE.InstancedMesh(sub.geo, sub.mat, cnt);
+      for (var i = 0; i < cnt; i++) {
+        var d = list[i], s = d.s === undefined ? 1 : d.s;
+        var baseY = isHang ? ((d.y === undefined ? 0 : d.y) - bb.max.y * s) : ((d.y || 0) - bb.min.y * s);
+        e.set(d.rx || 0, d.ry || 0, d.rz || 0); q.setFromEuler(e);
+        pv.set(d.x, baseY, d.z); sv.set(s, s, s);
+        m4.compose(pv, q, sv); tmp.multiplyMatrices(m4, sub.local);
+        im.setMatrixAt(i, tmp);
+      }
+      im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
+      im.name = 'giga-inst:' + asset; scene.add(im); gigaStats.instMeshes++;
+    });
+    gigaStats.instCount += cnt;
+    var col = info.col;
+    if (col) {
+      list.forEach(function (d) {
+        if (d.hang || (d.y || 0) > 0.01) return;
+        var s = d.s === undefined ? 1 : d.s;
+        if (col.r) pushBox(new THREE.Box3(V3(d.x - col.r * s, 0, d.z - col.r * s), V3(d.x + col.r * s, col.h * s, d.z + col.r * s)), 'giga:' + asset, asset);
+        else if (col.hx) {
+          var c = Math.abs(Math.cos(d.ry || 0)), sn = Math.abs(Math.sin(d.ry || 0));
+          var ex = c * col.hx * s + sn * col.hz * s, ez = sn * col.hx * s + c * col.hz * s;
+          pushBox(new THREE.Box3(V3(d.x - ex, 0, d.z - ez), V3(d.x + ex, col.h * s, d.z + ez)), 'giga:' + asset, asset);
+        }
+      });
+    }
+  }
+  var gigaInstReady = (GIGA ? (function () {
+    var lists = GIGA.lists || {}, jobs = [];
+    Object.keys(lists).forEach(function (asset) {
+      if (asset === 'paper_lantern') { gigaBuildPaper(lists[asset]); return; }
+      var info = GIGA.assetInfo && GIGA.assetInfo[asset]; if (!info) { console.warn('[w03] giga asset info missing', asset); return; }
+      jobs.push(gigaLoadInst(info.url).then(function (gltf) { gigaBuildInstSet(asset, info, gltf, lists[asset]); }).catch(function (e) { console.warn('[w03] giga inst fail', asset, e); }));
+    });
+    return Promise.all(jobs).then(function () { return true; });
+  })() : Promise.resolve(true));
+
+  var gigaReady = (GIGA ? Promise.all([gigaTexReady, gigaInstReady, scatterReady]).then(function () { gigaBuildStructures(); return true; }) : Promise.resolve(true));
+
+  /* ---------- 허브 귀환 포털 (#hub) ---------- */
+  function gigaTeleportHub() {
+    heroPos.x = 1.0; heroPos.z = -4.5; heroYaw = Math.PI;
+    heroY = C.terrainH(heroPos.x, heroPos.z); curSpeed = 0; animSpeed = 0; setDest(null);
+    heroRoot.position.set(heroPos.x, heroY, heroPos.z); heroRoot.rotation.y = heroYaw;
+    updateCamera(0.016, true); tick(0.016);
+    return 'stay';
+  }
+  function gigaZone(x, z) {
+    if (!GIGA) return null;
+    var best = null, bestScore = 1e9;
+    for (var i = 0; i < GIGA.districts.length; i++) {
+      var d = GIGA.districts[i], sc = Math.hypot(x - d.cx, z - d.cz) - d.r;
+      if (sc < bestScore) { bestScore = sc; best = d; }
+    }
+    return best;
+  }
+
   /* ---------- bunting ropes for lantern strings + chandelier suspension cables ---------- */
   (function buildRopes() {
     var mat = new THREE.LineBasicMaterial({ color: 0x1b1512, transparent: true, opacity: 0.95 });
@@ -772,6 +1570,15 @@
     /* Round 3: 반딧불 같은 등불 티끌 — 달빛 정원(서쪽) · 석조 회랑 쉼터(동쪽) */
     createDriftField({ mode: 'wrap', box: { x: [-32.4, -17.5], y: [0.35, 4.4], z: [-21.7, -9.1] }, count: 20, size: 0.085, swirl: 0.4, freq: 0.5, wind: [0.02, 0.045, 0.03], tex: 'glow', color: 0xcfd0ff, opacity: 0.46, hdr: 1.6, additive: true, twinkle: true, maxPx: 24, renderOrder: 10 });
     createDriftField({ mode: 'wrap', box: { x: [17.5, 25.6], y: [0.35, 3.6], z: [-20.9, -9.9] }, count: 12, size: 0.085, swirl: 0.4, freq: 0.5, wind: [0.02, 0.045, 0.03], tex: 'glow', color: 0xffc074, opacity: 0.48, hdr: 1.6, additive: true, twinkle: true, maxPx: 24, renderOrder: 10 });
+    /* GIGA-03: 만등 천장·불의 원 화덕 불꽃/불티 + 정원·광장·운하 반딧불 */
+    if (GIGA) {
+      (GIGA.fires || []).forEach(function (f) {
+        createDriftField({ mode: 'vortex', sources: [[f.x, f.z]], box: { x: [0, 0], y: [0.55, 0.55 + 2.0 * f.s], z: [0, 0] }, count: 16, size: 0.78 * f.s, swirl: 0.36 * f.s, spin: 0.5, rise: 0.58, tex: 'flame', atlas: [2, 4.6], color: 0xff983e, opacity: 0.84, hdr: 1.7, additive: true, maxPx: 180, renderOrder: 9 });
+        createDriftField({ mode: 'vortex', sources: [[f.x, f.z]], box: { x: [0, 0], y: [0.6, 6.2], z: [0, 0] }, count: 46, size: 0.060, swirl: 0.64, spin: 1.15, rise: 1.0, tex: 'spark', color: 0xffa451, opacity: 0.85, hdr: 2.4, additive: true, twinkle: true, maxPx: 32, renderOrder: 10 });
+        createDriftField({ mode: 'vortex', sources: [[f.x, f.z]], box: { x: [0, 0], y: [1.0, 7.2], z: [0, 0] }, count: 16, size: 2.35, swirl: 0.5, spin: 0.32, rise: 0.5, tex: 'smoke', atlas: [4, 1.5], color: 0x7d6a64, opacity: 0.18, hdr: 0.95, additive: false, maxPx: 270, renderOrder: 5 });
+      });
+      (GIGA.fields || []).forEach(function (fd) { createDriftField(fd); });
+    }
   }
 
   /* =====================================================================
@@ -819,6 +1626,10 @@
      ===================================================================== */
   var portalSystem = (window.WorldPortal && C.portals && C.portals.length) ? window.WorldPortal.create({
     THREE: THREE, scene: scene, portals: C.portals, url: 'vendor/scene/portal_magic.glb',
+    navigate: function (href) {
+      if (String(href).charAt(0) === '#') return gigaTeleportHub();
+      window.location.href = href; return undefined;
+    },
     terrainH: function (x, z) { return C.terrainH(x, z); },
     getHero: function () { return heroPos; },
     getGlowTex: function () { return vfxTex.glow; },
@@ -950,7 +1761,7 @@
     return -1;
   }
   function buildReach() {
-    var st = 0.4, x0 = C.bounds.xMin, z0 = C.bounds.zMin;
+    var st = (GIGA ? 0.5 : 0.4), x0 = C.bounds.xMin, z0 = C.bounds.zMin;
     var nx = Math.floor((C.bounds.xMax - x0) / st) + 1, nz = Math.floor((C.bounds.zMax - z0) / st) + 1;
     /* colliders are static, so the flood fills the heroine's whole connected component:
        a cached flood that already holds the current cell is still exact — reuse it */
@@ -1002,9 +1813,10 @@
     var o = raycaster.ray.origin, d = raycaster.ray.direction;
     if (d.y > -0.02) return null;
     /* 2-step ray/terrain intersection — the plaza dais is raised 0.075m */
-    var t = -o.y / d.y; if (t < 0 || t > 90) return null;
+    var maxRay = (GIGA ? 150 : 90);
+    var t = -o.y / d.y; if (t < 0 || t > maxRay) return null;
     var h0 = C.terrainH(o.x + d.x * t, o.z + d.z * t);
-    t = (o.y - h0) / -d.y; if (t < 0 || t > 90) return null;
+    t = (o.y - h0) / -d.y; if (t < 0 || t > maxRay) return null;
     var px = o.x + d.x * t, pz = o.z + d.z * t;
     px = clamp(px, C.bounds.xMin, C.bounds.xMax); pz = clamp(pz, C.bounds.zMin, C.bounds.zMax);
     var R = H.radius + 0.08;
@@ -2201,39 +3013,69 @@
     var grd = mmCtx.createRadialGradient(R, R, 10, R, R, R);
     grd.addColorStop(0, 'rgba(22,32,66,0.92)'); grd.addColorStop(1, 'rgba(7,10,22,0.94)');
     mmCtx.fillStyle = grd; mmCtx.fillRect(0, 0, S, S);
-    var sc = S / 76; // world 76m → map (Round 3: bounds ±35.2 east/west)
-    var wx = function (x) { return R + x * sc; }, wz = function (z) { return R + (z + 3) * sc; };
-    /* plaza disc */
+    var viewR = 58; /* 반경 130 m 월드 — 미니맵은 주인공 중심 반경 58 m */
+    var sc = (R - 4) / viewR;
+    var wx = function (x) { return R + (x - heroPos.x) * sc; }, wz = function (z) { return R + (z - heroPos.z) * sc; };
+    /* 신규 구역 도로 리본 */
+    if (GIGA) {
+      mmCtx.lineCap = 'round'; mmCtx.lineJoin = 'round';
+      for (var ri = 0; ri < GIGA.roads.length; ri++) {
+        var rd = GIGA.roads[ri];
+        mmCtx.beginPath();
+        for (var rj = 0; rj < rd.pts.length; rj++) { var qx = wx(rd.pts[rj][0]), qz = wz(rd.pts[rj][1]); if (rj === 0) mmCtx.moveTo(qx, qz); else mmCtx.lineTo(qx, qz); }
+        mmCtx.strokeStyle = 'rgba(170,186,230,0.20)'; mmCtx.lineWidth = Math.max(3, rd.w * sc); mmCtx.stroke();
+      }
+      /* 운하 수로 */
+      var cn = GIGA.f5.canal;
+      mmCtx.fillStyle = 'rgba(80,140,220,0.28)';
+      mmCtx.fillRect(wx(cn.x0), wz(cn.z0), (cn.x1 - cn.x0) * sc, (cn.z1 - cn.z0) * sc);
+    }
+    /* 코어 광장 원 */
     mmCtx.beginPath(); mmCtx.arc(wx(0), wz(-16), 12.2 * sc, 0, Math.PI * 2);
     mmCtx.fillStyle = 'rgba(255,180,95,0.10)'; mmCtx.fill();
     mmCtx.strokeStyle = 'rgba(255,190,120,0.35)'; mmCtx.lineWidth = 2; mmCtx.stroke();
-    /* colliders */
-    mmCtx.fillStyle = 'rgba(150,165,215,0.22)';
+    /* colliders (화면 반경 안만) */
+    mmCtx.fillStyle = 'rgba(150,165,215,0.24)';
     for (var i = 0; i < colliders.length; i++) {
       var c = colliders[i];
       var w = c.maxX - c.minX, d = c.maxZ - c.minZ;
       if (c.maxY - c.minY < 0.45 || w < 0.5 || d < 0.5) continue;
-      if (w > 28 || d > 28) continue;
+      if (w > 24 || d > 24) continue;
+      var ccx = (c.minX + c.maxX) / 2, ccz = (c.minZ + c.maxZ) / 2;
+      if (Math.hypot(ccx - heroPos.x, ccz - heroPos.z) > viewR + 14) continue;
       mmCtx.fillRect(wx(c.minX), wz(c.minZ), Math.max(2, w * sc), Math.max(2, d * sc));
+    }
+    /* 구역 표식 [F1]~[F8] */
+    if (GIGA) {
+      mmCtx.font = '600 ' + Math.round(S * 0.052) + 'px "JetBrains Mono", "Maplestory", monospace'; mmCtx.textAlign = 'center';
+      for (var di = 0; di < GIGA.districts.length; di++) {
+        var ds = GIGA.districts[di], dxm = ds.cx - heroPos.x, dzm = ds.cz - heroPos.z, dm = Math.hypot(dxm, dzm);
+        if (dm > viewR - 6) continue;
+        var mx = R + dxm * sc, my = R + dzm * sc;
+        mmCtx.beginPath(); mmCtx.arc(mx, my, 11, 0, Math.PI * 2);
+        mmCtx.fillStyle = 'rgba(9,13,28,0.72)'; mmCtx.fill();
+        mmCtx.strokeStyle = 'rgba(255,196,132,0.5)'; mmCtx.lineWidth = 1.5; mmCtx.stroke();
+        mmCtx.fillStyle = 'rgba(255,214,160,0.92)'; mmCtx.fillText(ds.id, mx, my + 4);
+      }
     }
     /* records */
     for (var r = 0; r < C.records.length; r++) {
       var rc = C.records[r], px = wx(rc.anchor[0]), py = wz(rc.anchor[2]);
+      if (Math.hypot(px - R, py - R) > R + 6) continue;
       mmCtx.beginPath(); mmCtx.arc(px, py, (r === hoverIdx || r === activeIdx) ? 6.5 : 4.6, 0, Math.PI * 2);
       mmCtx.fillStyle = (r === activeIdx) ? '#ffd9a0' : 'rgba(255,180,90,0.92)'; mmCtx.fill();
     }
     /* destination */
     if (dest) { mmCtx.beginPath(); mmCtx.arc(wx(dest.x), wz(dest.z), 4, 0, Math.PI * 2); mmCtx.strokeStyle = '#8fe6db'; mmCtx.lineWidth = 2; mmCtx.stroke(); }
-    /* hero arrow */
-    var hx = wx(heroPos.x), hy = wz(heroPos.z);
-    mmCtx.save(); mmCtx.translate(hx, hy); mmCtx.rotate(Math.atan2(Math.sin(heroYaw), -Math.cos(heroYaw)));
+    /* hero arrow (always centred) */
+    mmCtx.save(); mmCtx.translate(R, R); mmCtx.rotate(Math.atan2(Math.sin(heroYaw), -Math.cos(heroYaw)));
     mmCtx.beginPath(); mmCtx.moveTo(0, -10); mmCtx.lineTo(7, 8); mmCtx.lineTo(0, 4); mmCtx.lineTo(-7, 8); mmCtx.closePath();
     mmCtx.fillStyle = '#8fe6db'; mmCtx.strokeStyle = 'rgba(6,10,22,0.9)'; mmCtx.lineWidth = 2; mmCtx.fill(); mmCtx.stroke();
     mmCtx.restore();
     mmCtx.restore();
     /* rim + north tick */
     mmCtx.beginPath(); mmCtx.arc(R, R, R - 2, 0, Math.PI * 2); mmCtx.strokeStyle = 'rgba(255,190,120,0.3)'; mmCtx.lineWidth = 2; mmCtx.stroke();
-    mmCtx.fillStyle = 'rgba(255,220,170,0.85)'; mmCtx.font = '600 ' + Math.round(S * 0.072) + 'px JetBrains Mono, monospace'; mmCtx.textAlign = 'center';
+    mmCtx.fillStyle = 'rgba(255,220,170,0.85)'; mmCtx.font = '600 ' + Math.round(S * 0.072) + 'px "JetBrains Mono", "Maplestory", monospace'; mmCtx.textAlign = 'center';
     mmCtx.fillText('[N]', R, S * 0.115);
   }
 
@@ -2312,7 +3154,7 @@
       }
       simulate(dt, wx, wz, !!keys.run);
     }
-    updateCamera(dt, false);
+    if (!freeCamOn) updateCamera(dt, false);
     if (ED && ED.ready) editorTick(dt);
 
     /* cinematic lantern / bonfire flicker: layered noise + slow gust swell + warm colour drift */
@@ -2365,6 +3207,10 @@
       dru.pulse.material.opacity = 0.42 * (1 - pulse) * inS;
     }
     if (contactShadow) { contactShadow.position.set(heroPos.x, heroY + 0.02, heroPos.z); }
+    if (gigaSkyDome) {
+      _gv.copy(moonDir).applyQuaternion(_gq.copy(camera.quaternion).invert());
+      gigaSkyDome.material.uniforms.uMoonDir.value.copy(_gv);
+    }
     if (moonMesh) {
       moonMesh.position.set(camera.position.x + moonDir.x * 150, camera.position.y + moonDir.y * 150, camera.position.z + moonDir.z * 150);
       moonMesh.quaternion.copy(camera.quaternion);
@@ -2380,6 +3226,15 @@
     updateMarkers();
     mmTimer -= dt;
     if (mmTimer <= 0) { mmTimer = 0.08; drawMinimap(); }
+    zTimer -= dt;
+    if (zTimer <= 0) { zTimer = 0.16; updateZoneChip(); }
+  }
+  var zTimer = 0, zoneKeyLast = '';
+  function updateZoneChip() {
+    var el = doc.getElementById('zoneChip'); if (!el || !GIGA) return;
+    var d = gigaZone(heroPos.x, heroPos.z); if (!d) return;
+    var key = d.id + d.name;
+    if (key !== zoneKeyLast) { zoneKeyLast = key; el.textContent = '[' + d.id + ' · ' + d.name.replace(/^\[|\]$/g, '') + ']'; }
   }
   var _tmpSize = new THREE.Vector2();
 
@@ -2456,14 +3311,15 @@
     tick(0.016);
     renderFrame();
 
-    W03.ready = true; W03.frames = 0; W03.world = { colliders: colliders.length, scatter: scatterPlaced, glows: glows.length, fields: driftFields.length, pointLights: pointLights.length, glassMats: glassMats.length, stoneSets: Object.keys(stoneTex).length, palette: ED.defList.length };
+    W03.ready = true; W03.frames = 0; W03.world = { colliders: colliders.length, scatter: scatterPlaced, glows: glows.length, fields: driftFields.length, pointLights: pointLights.length, glassMats: glassMats.length, stoneSets: Object.keys(stoneTex).length, palette: ED.defList.length, giga: GIGA ? { districts: GIGA.districts.length, instTotal: GIGA.instanceTotal, instMeshes: gigaStats.instMeshes, instCount: gigaStats.instCount, mergedMeshes: gigaStats.mergedMeshes, portals: C.portals.length } : null };
+    updateZoneChip();
     root.classList.add('is-ready');
     var boot = qs('#boot'); if (boot) { boot.classList.add('is-done'); setTimeout(function () { boot.style.display = 'none'; }, 900); }
     lastNow = 0;
     requestAnimationFrame(frame);
   }
 
-  Promise.all([skyReady, groundReady, scatterReady, vfxReady, heroReady, portalReady]).then(function () {
+  Promise.all([skyReady, groundReady, scatterReady, vfxReady, heroReady, portalReady, gigaReady]).then(function () {
     afterReady();
   }).catch(function (e) {
     console.error('[w03] boot failed', e);
@@ -2481,6 +3337,32 @@
   /* ---------- verification / scripting API ---------- */
   W03.camera = camera; W03.scene = scene;
   W03.setRenderEnabled = function (v) { W03.renderEnabled = v !== false; };
+  /* GIGA-03 검수·미리보기 API */
+  W03.freeCam = function (px, py, pz, tx, ty, tz) {
+    freeCamOn = true; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz);
+    var dd = Math.hypot(tx - px, ty - py, tz - pz);
+    var wantNear = clamp(dd * 0.004, C.near || 0.08, 1.4);
+    if (Math.abs(camera.near - wantNear) > 1e-4) { camera.near = wantNear; camera.updateProjectionMatrix(); }
+    if (scene.fog && C.fog) scene.fog.density = C.fog.density * (dd > 46 ? (C.fog.overviewMul || 0.2) : 1);
+    renderFrame();
+  };
+  W03.releaseCam = function () { freeCamOn = false; updateCamera(0.016, true); renderFrame(); };
+  W03.snap = function () { renderFrame(); return canvas.toDataURL('image/png'); };
+  W03.setHud = function (v) { root.classList.toggle('shot-clean', v === false); };
+  W03.giga = GIGA ? {
+    districts: GIGA.districts, stations: GIGA.stations, radius: GIGA.radius,
+    counts: GIGA.counts, instanceTotal: GIGA.instanceTotal,
+    stats: function () {
+      var tris = 0, meshes = 0;
+      scene.traverse(function (o) { if (o.isMesh || o.isInstancedMesh) { meshes++; var g = o.geometry; if (g) { var n = (g.index ? g.index.count : g.attributes.position.count) / 3; tris += n * (o.isInstancedMesh ? o.count : 1); } } });
+      return { instMeshes: gigaStats.instMeshes, instCount: gigaStats.instCount, mergedMeshes: gigaStats.mergedMeshes, structTris: Math.round(gigaStats.structTris || 0), meshes: meshes, tris: Math.round(tris), colliders: colliders.length, sky: W03.sky };
+    },
+    zone: function () { var d = gigaZone(heroPos.x, heroPos.z); return d ? { id: d.id, name: d.name, unit: d.unit, cx: d.cx, cz: d.cz, r: d.r } : null; },
+    zoneAt: function (x, z) { var d = gigaZone(x, z); return d ? d.id : null; },
+    station: function (x, z) { var d = gigaZone(x == null ? heroPos.x : x, z == null ? heroPos.z : z); return d ? { id: d.id, name: d.name, unit: d.unit } : null; },
+    blocks: function (x, z, r) { return blockedAt(x, z, r === undefined ? 0.34 : r); },
+    hub: gigaTeleportHub
+  } : null;
   W03.teleport = function (x, z, yaw) {
     heroPos.x = clamp(x, C.bounds.xMin, C.bounds.xMax); heroPos.z = clamp(z, C.bounds.zMin, C.bounds.zMax);
     if (yaw !== undefined) heroYaw = yaw;
@@ -2531,11 +3413,16 @@
   };
   W03.finishDrawer = function () { if (!drawer) return; var tr = drawer.style.transition; drawer.style.transition = 'none'; drawer.classList.add('open'); void drawer.offsetWidth; drawer.style.transition = tr; };
   W03.state = function () {
-    return { x: heroPos.x, y: heroY, z: heroPos.z, yaw: heroYaw, speed: curSpeed, animSpeed: animSpeed, orbit: { theta: orbit.theta, phi: orbit.phi, dist: orbit.dist }, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, weights: [wI, wW, wR], activeIdx: activeIdx, hoverIdx: hoverIdx, dest: dest ? { x: dest.x, z: dest.z } : null };
+    var zd = gigaZone(heroPos.x, heroPos.z);
+    return { x: heroPos.x, y: heroY, z: heroPos.z, yaw: heroYaw, speed: curSpeed, animSpeed: animSpeed, orbit: { theta: orbit.theta, phi: orbit.phi, dist: orbit.dist }, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, weights: [wI, wW, wR], activeIdx: activeIdx, hoverIdx: hoverIdx, dest: dest ? { x: dest.x, z: dest.z } : null, zone: zd ? { id: zd.id, name: zd.name } : null };
   };
   W03.heroInfo = function () { return heroInfo; };
   W03.skyCheck = function () {
     try {
+      if (gigaSkyDome) {
+        var su = gigaSkyDome.material.uniforms;
+        return { dome: true, kind: W03.sky && W03.sky.dome ? W03.sky.dome.kind : '4k', w: su.uMap.value.image.width, h: su.uMap.value.image.height, shift: su.uShift.value, gamma: su.uGamma.value, gain: [su.uGain.value.x, su.uGain.value.y, su.uGain.value.z], intensity: su.uIntensity.value, hasHdrIbl: !!(scene.environment), camTopElev: (function () { camera.getWorldDirection(_pv); return +(Math.asin(_pv.y) * 180 / Math.PI + (C.fov || 46) / 2).toFixed(1); })() };
+      }
       var bg = scene.background; if (!bg || !bg.image || !bg.image.data) return null;
       var d = bg.image.data, Wv = bg.image.width, Hv = bg.image.height, best = -1, bx = 0, by = 0;
       for (var y = 0; y < Hv; y += 2) for (var x = 0; x < Wv; x += 2) {
@@ -2586,6 +3473,35 @@
       [24.2, -12.8], [22.6, -11.5], [19.6, -11.6], [19.2, -15.4], [17.2, -15.4], [14.6, -15.4], [12.0, -15.4], // south-west loop → back out
       [7.4, -14.8], [6.6, -10.2], [1.5, -8.5], [1.0, -4.5], [1.0, 2.0], [4.6, 7.2], [0, 10.0], [-2.6, 12.6], [-3.6, 15.6], [0, 17.0], [0, 12.4]
     ];
+    /* GIGA-03: 8구역 순환 — 남문 대로·F8·F6 / 서쪽 관문·F3 / 동쪽 관문·F4 / 북동 우회·운하 F5 / 남서 극장 F7 */
+    var waypointsG = GIGA ? [
+      /* A. 남문 대로 → 별의 종루(F8) → 만등 천장(F6) → 복귀 */
+      [0, 17.0], [0, 21.4], [0, 26.0], [0, 34.0], [0, 46.0], [0, 58.0], [0, 70.0], [0, 80.0], [0, 90.0], [0, 94.0], [0, 96.0], [0, 99.2],
+      [0, 103.0], [0, 106.2], [-5.4, 104.4], [-8.4, 107.6], [-7.6, 112.6], [-5.4, 118.0], [0, 118.6], [5.6, 118.0], [7.4, 114.0], [7.6, 109.0], [6.0, 103.0], [3.0, 99.5], [0, 99.2], [0, 96.0], [0, 90.0], [0, 80.0], [0, 72.0],
+      [6.0, 72.4], [14.0, 74.0], [24.0, 73.0], [36.0, 70.5], [46.0, 68.0], [54.0, 64.5], [57.0, 62.8], [60.2, 62.2], [63.0, 62.5], [66.2, 61.0], [67.8, 58.8], [70.2, 58.7], [74.5, 57.4], [76.4, 59.2], [76.6, 62.4], [78.0, 65.4], [78.6, 68.6], [77.8, 71.2], [75.2, 70.8], [76.0, 74.4], [70.5, 76.8], [64.0, 75.0], [59.0, 72.2], [56.5, 68.5], [52.5, 65.2], [46.0, 68.0], [36.0, 70.5], [24.0, 73.0], [14.0, 74.0], [6.0, 72.4], [0, 72.0],
+      [0, 58.0], [0, 46.0], [0, 34.0], [0, 26.0], [0, 21.4], [0, 17.0],
+      /* B. 서쪽 관문 → 달빛 정원 테라스(F3) → 거울 연못 한 바퀴 → 복귀 */
+      [0, 5.0], [0, -6.0], [-3.0, -9.5], [-9.0, -13.5], [-12.0, -15.4], [-16.0, -15.4], [-18.6, -15.4], [-21.2, -15.4], [-21.2, -20.0], [-25.0, -20.0], [-29.3, -20.0], [-29.3, -15.4], [-29.3, -11.0],
+      [-29.6, -12.4], [-31.0, -12.4], [-32.6, -11.7], [-34.4, -11.2], [-36.5, -10.2], [-40.0, -9.0], [-44.0, -8.0], [-49.4, -6.6], [-52.0, -5.6], [-54.0, -4.8], [-55.4, -3.2], [-56.1, -2.5], [-58.5, -2.5], [-62.0, -2.5], [-63.4, -3.9], [-65.0, -5.7], [-65.68, -6.18],
+      [-66.73, -9.44], [-69.81, -5.03], [-74.69, -2.76], [-80.06, -3.23], [-84.47, -6.31], [-86.74, -11.19], [-86.0, -13.7], [-85.4, -14.9], [-86.0, -13.7], [-86.74, -11.19], [-84.47, -6.31], [-80.06, -3.23], [-74.69, -2.76], [-69.81, -5.03], [-66.73, -9.44],
+      [-65.68, -6.18], [-65.0, -5.7], [-63.4, -3.9], [-62.0, -2.5], [-58.5, -2.5], [-56.1, -2.5], [-55.4, -3.2], [-54.0, -4.8], [-52.0, -5.6], [-49.4, -6.6], [-44.0, -8.0], [-40.0, -9.0], [-36.5, -10.2], [-34.4, -11.2], [-32.6, -11.7], [-31.0, -12.4], [-29.6, -12.4], [-29.3, -11.0],
+      [-29.3, -15.4], [-29.3, -20.0], [-25.0, -20.0], [-21.2, -20.0], [-21.2, -15.4], [-18.6, -15.4], [-16.0, -15.4], [-12.0, -15.4], [-9.0, -13.5], [-3.0, -9.5], [0, -6.0], [0, 5.0],
+      /* C. 동쪽 관문 → 회랑 수도원(F4) 12각 회랑·종루·보물상자 → 복귀 */
+      [1.0, 2.0], [1.0, -4.5], [1.5, -8.5], [6.6, -10.2], [7.4, -14.8], [12.0, -15.4], [14.6, -15.4], [17.2, -15.4], [19.3, -15.4], [21.5, -13.4], [24.0, -12.2], [26.5, -11.6], [29.5, -11.6], [33.0, -11.4], [38.0, -11.0], [44.0, -10.2], [49.5, -10.4], [52.0, -10.8],
+      [54.0, -12.78], [55.84, -12.29], [55.84, -8.71], [57.62, -5.62], [62.5, -3.6], [67.38, -5.62], [69.16, -8.71], [71.0, -8.22], [72.6, -8.4], [73.4, -10.6], [73.8, -13.4], [75.0, -15.4], [78.4, -15.8], [79.8, -18.2], [79.8, -21.5], [77.6, -23.6], [74.0, -24.2], [70.8, -23.4], [74.0, -24.2], [77.6, -23.6], [79.8, -21.5], [79.8, -18.2], [80.8, -14.0], [81.4, -9.0], [80.0, -5.0], [76.6, -3.0], [76.0, -6.4], [73.6, -7.8], [71.0, -8.22],
+      [69.16, -8.71], [67.38, -5.62], [62.5, -3.6], [57.62, -5.62], [55.84, -8.71], [55.84, -12.29], [54.0, -12.78], [52.0, -10.8], [49.5, -10.4], [44.0, -10.2], [38.0, -11.0], [33.0, -11.4], [29.5, -11.6], [26.5, -11.6], [24.0, -12.2], [21.5, -13.4], [19.3, -15.4], [17.2, -15.4], [14.6, -15.4], [12.0, -15.4], [7.4, -14.8], [6.6, -10.2], [1.5, -8.5], [1.0, -4.5], [1.0, 2.0], [0, 5.0], [0, 10.0],
+      /* D. 남문 밖 동편 우회 → 북동 모퉁이 → 운하 석교 3기·수문·수변 노점(F5) → 복귀 */
+      [0, 17.0], [0, 24.0], [3.0, 25.4], [8.0, 27.4], [12.0, 27.4], [16.0, 27.4], [19.5, 27.0], [22.0, 25.2], [27.0, 22.0], [30.0, 16.0], [31.0, 8.0], [31.0, -6.0], [31.0, -18.0], [31.0, -27.0], [28.0, -29.5], [22.0, -31.5], [17.8, -30.8], [12.0, -34.5], [6.5, -39.5], [4.7, -45.0], [4.7, -50.0], [4.7, -56.0],
+      [0, -56.0], [-4.7, -56.0], [-4.7, -60.0], [-4.7, -70.0], [-4.7, -74.0], [0, -74.0], [4.7, -74.0], [4.7, -82.0], [4.7, -84.0], [4.7, -92.0], [4.7, -98.0], [4.7, -104.0], [4.7, -98.0], [4.7, -92.0],
+      [0, -92.0], [-4.7, -92.0], [-4.7, -88.4], [-7.3, -88.4], [-4.7, -90.4], [-4.7, -92.0], [-4.7, -84.0], [-4.7, -74.0], [-4.7, -60.0], [-4.7, -56.0], [0, -56.0], [4.7, -56.0], [4.7, -50.0], [4.7, -45.0],
+      [6.5, -39.5], [12.0, -34.5], [17.8, -30.8], [22.0, -31.5], [28.0, -29.5], [31.0, -27.0], [31.0, -18.0], [31.0, -6.0], [31.0, 8.0], [30.0, 16.0], [27.0, 22.0], [22.0, 25.2], [19.5, 27.0], [16.0, 27.4], [12.0, 27.4], [8.0, 27.4], [3.0, 25.4], [0, 24.0], [0, 17.0],
+      /* E. 남서 극장길 → 불의 원(F7) 입구·무대 앞·화덕 뒤 → 외곽 보물상자 → 복귀 */
+      [0, 17.0], [0, 21.4], [0, 30.0], [0, 46.0], [0, 58.0], [0, 72.0], [-8.0, 73.4], [-14.0, 74.0], [-24.0, 73.2], [-34.0, 71.0], [-44.0, 67.0], [-51.0, 63.4], [-54.5, 58.5], [-56.6, 56.4],
+      [-58.5, 56.4], [-64.2, 57.4], [-67.2, 59.2], [-67.4, 61.8], [-68.6, 64.0], [-71.4, 64.8], [-74.2, 63.8], [-75.6, 61.6], [-75.2, 59.0], [-73.5, 57.72], [-70.2, 57.72], [-67.5, 58.2], [-64.5, 58.0], [-58.5, 56.4], [-56.6, 56.4],
+      [-54.8, 59.0], [-55.55, 69.5], [-61.1, 75.56], [-68.7, 78.71], [-76.92, 78.35], [-84.21, 74.55], [-86.4, 72.6], [-86.2, 70.8], [-86.4, 72.6], [-84.21, 74.55], [-76.92, 78.35], [-68.7, 78.71], [-61.1, 75.56], [-55.55, 69.5], [-54.0, 62.5], [-52.0, 62.8], [-46.0, 66.0], [-30.0, 72.0], [-14.0, 74.0], [0, 72.0],
+      [0, 58.0], [0, 46.0], [0, 30.0], [0, 21.4], [0, 17.0]
+    ] : [];
+    waypoints = waypoints.concat(waypointsG);
     function goto(tx, tz, run, maxSteps) {
       for (var i = 0; i < maxSteps; i++) {
         var dx = tx - heroPos.x, dz = tz - heroPos.z, dl = Math.hypot(dx, dz);
@@ -2613,7 +3529,17 @@
       { from: [-25.0, -12.6], to: [-25.0, -15.4] }, // 달빛 정원 horse statue
       { from: [23.2, -15.4], to: [26.1, -15.4] },   // 회랑 east arcade
       { from: [19.4, -19.5], to: [19.4, -21.4] },   // 회랑 north arcade
-      { from: [17.8, -19.3], to: [16.7, -19.3] }    // 동쪽 gateway wall panel
+      { from: [17.8, -19.3], to: [16.7, -19.3] },   // 동쪽 gateway wall panel
+      /* GIGA-03 신규 구조물 벽면 밀기 */
+      { from: [1.0, 46.0], to: [9.0, 46.0] },     // F2 상가 정면 벽
+      { from: [-75.0, -22.0], to: [-75.0, -12.0] }, // F3 거울 연못 림
+      { from: [73.5, -13.0], to: [73.5, -18.5] },   // F4 종루
+      { from: [4.7, -65.0], to: [0.0, -65.0] },     // F5 운하 수면
+      { from: [66.0, 62.0], to: [72.0, 62.0] },     // F6 중앙 화덕
+      { from: [-53.0, 60.0], to: [-72.0, 60.0] },   // F7 계단석
+      { from: [0.0, 105.0], to: [0.0, 112.0] },     // F8 별의 종루
+      { from: [8.0, 92.0], to: [8.0, 100.0] },      // F8 외성문 벽
+      { from: [-30.0, -12.7], to: [-33.4, -12.7] }  // F1 서쪽 관문 기둥
     ];
     pushes.forEach(function (p) {
       W03.teleport(p.from[0], p.from[1], 0);
@@ -2625,6 +3551,7 @@
     /* orbit sweep near walls: camera must never clip or drop under terrain+0.85 */
     var spots = [[0, 12.4, 0, 1.8], [-2.2, 11.4, 0, 2.2], [0, -13.0, 0, 3.0], [7.4, -11.0, 0.6, 2.2], [-12.4, -15.4, 0, 3.2], [0, -25.6, 0, 3.0], [2.6, 5.4, 0, 1.8], [-7.0, -11.0, 0.4, 2.2],
       [-21.5, -15.4, 0, 3.0], [-29.5, -19.6, 0.6, 2.2], [-19.5, -15.4, 0, 2.2], [20.2, -15.4, 0, 3.0], [24.6, -15.4, 0.5, 2.2], [19.6, -19.3, 0.3, 2.4]];
+    if (GIGA) spots = spots.concat([[0, 46, 0, 3.0], [15.6, 28.5, 0, 3.0], [-62, -2.5, 0, 3.0], [60.5, -9.0, 0, 3.0], [4.7, -56, 0, 3.0], [72, 57, 0, 3.0], [-68, 58, 0, 3.0], [0, 104.5, 0, 3.0]]);
     spots.forEach(function (s) {
       W03.teleport(s[0], s[1], s[2]);
       for (var a = 0; a < 24; a++) {

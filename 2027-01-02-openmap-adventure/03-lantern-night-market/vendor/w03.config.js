@@ -179,7 +179,7 @@
 
   /* ---------- 6. Distant aqueduct arcade skyline behind the gate ---------- */
   add({ kind: 'tex', url: 'vendor/scene/aqueduct.glb', tint: 0x5e6888, rough: 0.9, env: 0.35,
-    instances: [inst(-15.2, -37.5, 0, 1.9), inst(-7.6, -37.5, 0, 1.9), inst(0, -37.8, 0, 1.95), inst(7.6, -37.5, 0, 1.9), inst(15.2, -37.5, 0, 1.9)] });
+    instances: [inst(-15.2, -37.5, 0, 1.9, { noCol: true }), inst(-7.6, -37.5, 0, 1.9, { noCol: true }), inst(0, -37.8, 0, 1.95, { noCol: true }), inst(7.6, -37.5, 0, 1.9, { noCol: true }), inst(15.2, -37.5, 0, 1.9, { noCol: true })] });
 
   /* ---------- 7. Rubble accents ---------- */
   kit('w_rubble', { stoneSet: 'roughstone', triScale: 0.42, stoneColor: 0xa2b3e7 }, [inst(-11.5, -5.3, 0.6, 1.15), inst(11.3, -26.0, 1.9, 1.05), inst(-4.9, 19.6, 2.4, 0.75)]);
@@ -310,7 +310,8 @@
      ===================================================================== */
 
   /* ---- 8a. West 달빛 정원 외곽: 창이 빛나는 석조 벽이 정원을 감싼다 ---- */
-  kit('w_lancets', { stoneColor: 0x9fb0e4 }, [inst(-33.2, -20.8, PI / 2, 1.35), inst(-33.2, -15.4, PI / 2, 1.35), inst(-33.2, -10.0, PI / 2, 1.35)]);
+  /* GIGA-03: z -12.7..-8.9 구간은 서쪽 관문(달빛 정원 → 서쪽 정원길)으로 개방 (세 번째 패널 제거) */
+  kit('w_lancets', { stoneColor: 0x9fb0e4 }, [inst(-33.2, -20.8, PI / 2, 1.35), inst(-33.2, -15.4, PI / 2, 1.35)]);
   kit('w_lancets', { stoneColor: 0x96a7db }, [inst(-30.5, -22.5, 0, 1.35), inst(-25.1, -22.5, 0, 1.35), inst(-19.7, -22.5, 0, 1.35)]);
   kit('w_lancets', { stoneColor: 0x96a7db }, [inst(-30.5, -8.3, 0, 1.35), inst(-25.1, -8.3, 0, 1.35), inst(-19.7, -8.3, 0, 1.35)]);
   /* 담쟁이 아치 → 정원 서쪽 벽 앞의 달빛 니치 (통행구 없는 장식) */
@@ -319,8 +320,9 @@
   /* ---- 8b. East 석조 회랑 쉼터: 3면 회랑 아치 + 그 뒤 창벽 ---- */
   kit('w_cloister_arcade', { stoneColor: 0xa6b7eb }, [inst(19.4, -21.4, 0, 1.05), inst(23.6, -21.4, 0, 1.05)]);
   kit('w_cloister_arcade', { stoneColor: 0xa6b7eb }, [inst(19.4, -9.4, PI, 1.05), inst(23.6, -9.4, PI, 1.05)]);
-  kit('w_cloister_arcade', { stoneColor: 0xa6b7eb }, [inst(26.1, -11.6, -PI / 2, 1.05), inst(26.1, -15.8, -PI / 2, 1.05), inst(26.1, -20.0, -PI / 2, 1.05)]);
-  kit('w_lancets', { stoneColor: 0x93a5da }, [inst(28.3, -11.8, -PI / 2, 1.35), inst(28.3, -17.2, -PI / 2, 1.35), inst(28.3, -22.6, -PI / 2, 1.35)]);
+  /* GIGA-03: z -13.7..-9.5 구간은 동쪽 관문(회랑 쉼터 → 동쪽 회랑길)으로 개방 (첫 패널 2장 제거) */
+  kit('w_cloister_arcade', { stoneColor: 0xa6b7eb }, [inst(26.1, -15.8, -PI / 2, 1.05), inst(26.1, -20.0, -PI / 2, 1.05)]);
+  kit('w_lancets', { stoneColor: 0x93a5da }, [inst(28.3, -17.2, -PI / 2, 1.35), inst(28.3, -22.6, -PI / 2, 1.35)]);
   kit('w_lancets', { stoneColor: 0x96a7db }, [inst(19.9, -23.4, 0, 1.35), inst(25.3, -23.4, 0, 1.35)]);
   kit('w_lancets', { stoneColor: 0x96a7db }, [inst(19.9, -7.4, 0, 1.35), inst(25.3, -7.4, 0, 1.35)]);
 

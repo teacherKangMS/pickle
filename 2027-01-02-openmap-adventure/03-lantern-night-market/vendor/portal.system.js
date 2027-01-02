@@ -254,7 +254,11 @@
       if (opts.onFade) { try { opts.onFade(it.def); } catch (e) {} }
       var href = it.def.href;
       setTimeout(function () {
-        if (opts.navigate) opts.navigate(href); else window.location.href = href;
+        if (opts.navigate) {
+          var r = opts.navigate(href);
+          /* 페이지 이동 없이 같은 월드 안에서 목적지를 바꾸는 포털(구역 → 허브 귀환) */
+          if (r === 'stay') { fading = false; if (fadeEl) { fadeEl.classList.remove('is-on'); fadeEl.setAttribute('aria-hidden', 'true'); } }
+        } else window.location.href = href;
       }, fadeMs);
       return true;
     }

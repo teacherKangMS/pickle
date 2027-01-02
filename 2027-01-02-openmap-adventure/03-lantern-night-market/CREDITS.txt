@@ -1,4 +1,4 @@
-에셋 출처·라이선스 (Asset Credits & Licenses) — 03 · 야간 등불 축제 거리 (v3.4 · Round 5)
+에셋 출처·라이선스 (Asset Credits & Licenses) — 03 · 야간 등불 축제 거리 (v4.0 · GIGA-03)
 ─────────────────────────────────────────────────────────────────────────
 이 파일과 README.md 에만 기록합니다. 인게임 HUD/드로어/모달/에디터 UI에는 표시하지 않습니다.
 [Round 5 꾸미기 팔레트 20종] 은 아래 '시장 소품'·'Round 3 확장 소품'을 그대로 묶어 쓴 것이며
@@ -32,3 +32,21 @@
       — Kenney (www.kenney.nl) · CC0 1.0 · vendor/vfx/ 로컬 번들 (vendor/vfx/CREDITS.txt)
 [엔진] three.js r159 · MIT · GLTFLoader / RGBELoader (three.js examples) · MIT
 [폰트] Pretendard · Instrument Serif · JetBrains Mono · SIL OFL 1.1
+[게임 폰트] MapleStory Light/Bold — © NEXON Korea Corp. ((주)넥슨코리아) · 무료 사용·번들 허용(수정·편집 금지) · vendor/fonts/LICENSE.txt
+            JalnanGothic — © GC Company ((주)여기어때컴퍼니) · 무료 사용·번들 허용(수정·개작 금지) · vendor/fonts/LICENSE.txt
+
+[GIGA-03 추가]
+[4K 밤하늘] kloppenheim_02_puresky_4k.jpg (4096×2048, tonemapped equirect JPG) — Poly Haven · CC0 1.0
+            (vendor/sky/sky_night_4k.jpg · scene.background 전용 스카이 돔 · PMREM IBL 은 기존 sky_night_1k.hdr 그대로)
+[PBR 텍스처 9세트] old_stone_wall_02, mossy_stone_wall, clay_roof_tiles_02, wood_planks, cobblestone_floor_01,
+            thatch_roof_angled, plastered_stone_wall (full-volume-pack) · cobblestone_floor_08, marble_tiles (02 공유)
+            — Poly Haven · CC0 1.0 (diff 512² / nor 512² / arm 256² JPEG)
+[LOD1 인스턴스 13종] shrub_04, potted_plant_01, island_tree_02, boulder_01, rock_moss_set_02, ceramic_vase_02,
+            brass_vase_01, wicker_basket_02, painted_wooden_chair_01, painted_wooden_table, tea_set_01,
+            wooden_candlestick, street_lamp_02 — Poly Haven · full-volume-pack LOD1 (gltfpack) · CC0 1.0
+[궁등 샹들리에] chinese_chandelier.glb — Poly Haven · giga-sky-and-arch · CC0 1.0
+[추가 재사용] wooden_lantern_01 · brass_diya_lantern · stone_fire_pit · chest_treasure · corinthian_column · w_tower ·
+            w_spire · w_lancets · w_cloister_arcade · gothic_statue · aqueduct · wine_barrel_01 ·
+            standing_chalkboard_01 · painted_wooden_bench — 기존 03 번들과 동일 출처(위 항목) · CC0 1.0
+[절차적 제작] 종이 등롱(Lathe 10각 + 종이결 캔버스 텍스처), 시계 문자판(216px 캔버스), PBR 구조물 병합 메시(GB),
+            도로 리본, 하늘 돔 셰이더 — 자체 제작
