@@ -1063,6 +1063,18 @@
     var r = C.records[i]; if (!r) return;
     activeIdx = i; hoverIdx = i;
     var facts = [['[위치]', r.area], ['[번호]', '[기록 ' + r.num + ' · ' + C.records.length + '곳 중]']];
+    /* 학습 스테이션(edu.station.js) 연동 — 이 기록이 속한 구역의 학습 단원을 바로 연다 */
+    var eduZid = r.eduZone || null, eduHtml = '';
+    if (eduZid && window.EduStation) {
+      var dz = null, dl = C.gigaDistricts || [];
+      for (var q = 0; q < dl.length; q++) { if (dl[q].id === eduZid) { dz = dl[q]; break; } }
+      var eduDone = false;
+      try { var es = window.EduStation.getState(); eduDone = !!(es && es.completed && es.completed[eduZid]); } catch (e) {}
+      eduHtml = '<button type="button" class="drawer-edu' + (eduDone ? ' is-done' : '') + '" data-edu-zone="' + eduZid + '" aria-label="' + (dz ? dz.name : eduZid) + ' 구역 학습 단원 열기">' +
+        '<span class="de-ico" aria-hidden="true">' + (eduDone ? '✓' : '📚') + '</span>' +
+        '<span class="de-tx"><b>' + (eduDone ? '[학습 완료 · 다시 보기]' : '[학습 단원 열기]') + '</b><em>' + (dz ? dz.name : eduZid) + ' 구역 ' + eduZid + '</em></span>' +
+        '<span class="de-arrow" aria-hidden="true">→</span></button>';
+    }
     ui.drawerBody.innerHTML =
       '<p class="d-kick"><i></i>' + r.tag + '</p>' +
       '<h2 class="d-title">' + r.title + '</h2>' +
@@ -1070,6 +1082,7 @@
       '<p class="d-body">' + r.desc + '</p>' +
       (r.points || []).map(function (p) { return '<p class="d-body d-body--soft">' + p + '</p>'; }).join('') +
       '<dl class="d-facts">' + facts.map(function (f) { return '<div><dt>' + f[0] + '</dt><dd>' + f[1] + '</dd></div>'; }).join('') + '</dl>' +
+      eduHtml +
       '<p class="d-hint">' + (r.lore || '') + '</p>' +
       '<p class="d-hint">' + C.copy.drawer.hint + '</p>';
     ui.drawer.classList.add('is-open');

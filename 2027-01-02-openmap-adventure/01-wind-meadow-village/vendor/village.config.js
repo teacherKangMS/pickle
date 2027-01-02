@@ -514,7 +514,7 @@
      ===================================================================== */
   V.records = [
     {
-      id: 'gate', num: '01', area: '[남쪽 입구]', short: '[바람의 관문]',
+      id: 'gate', num: '01', area: '[남쪽 입구]', short: '[바람의 관문]', eduZone: 'D1',
       tag: '[기록 01 · 관문]', title: '[바람의 관문]', en: '[The Wind Gate]',
       anchor: [0, 4.55, 12.0], halo: [0, 2.6, 11.2], haloScale: 3.0, haloColor: 0xffe2a8,
       proxy: { x: 0, y: 2.2, z: 12.0, w: 4.8, h: 4.4, d: 2.0 },
@@ -527,7 +527,7 @@
       lore: '[세계관 기록] [관문의 문지기는 낯선 길손에게도 먼저 물 한 잔을 건넨 뒤에야 길을 묻습니다.]'
     },
     {
-      id: 'tower', num: '02', area: '[북쪽 언덕]', short: '[바람 언덕의 망루]',
+      id: 'tower', num: '02', area: '[북쪽 언덕]', short: '[바람 언덕의 망루]', eduZone: 'D6',
       tag: '[기록 02 · 망루]', title: '[바람 언덕의 망루]', en: '[The Hill Watchtower]',
       anchor: [-0.4, 12.4, -30.6], halo: [-0.4, 7.6, -30.6], haloScale: 4.2, haloColor: 0xffe2a8,
       proxy: { x: -0.4, y: 8.6, z: -30.6, w: 7.4, h: 8.2, d: 7.4 },
@@ -540,7 +540,7 @@
       lore: '[세계관 기록] [옛날 마을 사람들은 이 망루의 깃발로 내일의 바람을 읽었다고 전해집니다.]'
     },
     {
-      id: 'fire', num: '03', area: '[광장 중심]', short: '[광장의 화덕]',
+      id: 'fire', num: '03', area: '[광장 중심]', short: '[광장의 화덕]', eduZone: 'D1',
       tag: '[기록 03 · 화덕]', title: '[광장의 화덕]', en: '[The Plaza Hearth]',
       anchor: [0.3, 1.5, -0.5], halo: [0.3, 0.85, -0.5], haloScale: 2.6, haloColor: 0xffc070,
       proxy: { x: 0.3, y: 0.75, z: -0.5, w: 2.4, h: 1.5, d: 2.4 },
@@ -553,7 +553,7 @@
       lore: '[세계관 기록] [불씨를 나눠 가진 집은 그해 겨울 춥지 않다는 말이 전해집니다.]'
     },
     {
-      id: 'market', num: '04', area: '[서편 노점]', short: '[들장 노점]',
+      id: 'market', num: '04', area: '[서편 노점]', short: '[들장 노점]', eduZone: 'D1',
       tag: '[기록 04 · 시장]', title: '[들장 노점]', en: '[The Meadow Stall]',
       anchor: [-7.3, 2.5, 2.0], halo: [-7.3, 1.15, 2.0], haloScale: 2.2, haloColor: 0xffd28a,
       proxy: { x: -7.3, y: 1.15, z: 2.0, w: 2.3, h: 2.0, d: 2.3 },
@@ -566,7 +566,7 @@
       lore: '[세계관 기록] [장이 서는 날 가장 먼저 열리는 것은 늘 이 서편 노점의 사과 바구니였습니다.]'
     },
     {
-      id: 'statue', num: '05', area: '[광장 북서쪽]', short: '[길을 지키는 석상]',
+      id: 'statue', num: '05', area: '[광장 북서쪽]', short: '[길을 지키는 석상]', eduZone: 'D1',
       tag: '[기록 05 · 수호]', title: '[길을 지키는 석상]', en: '[The Guardian Statue]',
       anchor: [-7.7, 2.85, -8.5], halo: [-7.7, 1.45, -8.5], haloScale: 2.0, haloColor: 0xffd28a,
       proxy: { x: -7.7, y: 1.25, z: -8.5, w: 2.2, h: 2.5, d: 2.2 },
@@ -579,7 +579,7 @@
       lore: '[세계관 기록] [석상의 등불이 바람에 꺼지지 않는 날이면 마을에 반가운 손님이 온다고 합니다.]'
     },
     {
-      id: 'shelter', num: '06', area: '[북쪽 너머]', short: '[바람을 피하는 석조 요새]',
+      id: 'shelter', num: '06', area: '[북쪽 너머]', short: '[바람을 피하는 석조 요새]', eduZone: 'D6',
       tag: '[기록 06 · 석조 요새 쉼터]', title: '[바람을 품은 석조 요새 쉼터]', en: '[The Wind-Fortress Shelter]',
       anchor: [-13.0, 13.6, -42.0], halo: [-13.0, 11.9, -42.0], haloScale: 5.2, haloColor: 0xffc070,
       proxy: { x: -13.0, y: 8.4, z: -42.1, w: 15.0, h: 9.4, d: 14.6 },
@@ -592,7 +592,7 @@
       lore: '[세계관 기록] [이 쉼터의 불씨는 길을 떠나는 사람이 다음 사람을 위해 남기고 가는 것이라고 전해집니다.]'
     },
     {
-      id: 'overlook', num: '07', area: '[동쪽 구릉]', short: '[구릉 위의 망루 전망대]',
+      id: 'overlook', num: '07', area: '[동쪽 구릉]', short: '[구릉 위의 망루 전망대]', eduZone: 'D8',
       tag: '[기록 07 · 전망대]', title: '[구릉 위의 망루 전망대]', en: '[The Ridge Watch]',
       anchor: [37.8, 11.15, -2.9], halo: [37.8, 7.5, -2.9], haloScale: 3.3, haloColor: 0xffe2a8,
       proxy: { x: 37.8, y: 6.1, z: -2.9, w: 5.6, h: 4.4, d: 5.6 },

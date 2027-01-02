@@ -150,6 +150,25 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
   transition:background .2s, transform .2s}
 #drawerClose:hover{background:#fff;transform:translateY(-1px)}
 
+/* ---------- 학습 스테이션(edu.station.js) 연동 — 기록 드로어 단원 열기 버튼 · 기록 핀 학습 완료 표시 ---------- */
+.drawer-edu{display:flex;align-items:center;gap:11px;width:100%;margin:14px 0 8px;padding:11px 13px;border-radius:16px;border:1px solid rgba(201,119,42,.42);
+  background:linear-gradient(150deg,#fff3d8,#ffe2ae);color:#3a2406;text-align:left;cursor:pointer;
+  box-shadow:0 8px 20px rgba(201,119,42,.18);transition:transform .18s,box-shadow .18s,border-color .18s}
+.drawer-edu:hover{transform:translateY(-1px);border-color:#c9772a;box-shadow:0 12px 26px rgba(201,119,42,.28)}
+.drawer-edu:active{transform:translateY(0) scale(.995)}
+.drawer-edu .de-ico{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:16px;line-height:1;
+  background:radial-gradient(circle at 32% 28%,#ffd98a,#e9a23b 60%,#c9772a);color:#3a2406;box-shadow:inset 0 0 0 2px rgba(255,255,255,.5)}
+.drawer-edu .de-tx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.drawer-edu .de-tx b{font-size:13px;font-weight:800;letter-spacing:-.01em;color:#7d4408}
+.drawer-edu .de-tx em{font-style:normal;font-size:11px;font-weight:600;color:#8a5a22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drawer-edu .de-arrow{flex:none;font-size:16px;font-weight:800;color:#b0691c}
+.drawer-edu.is-done{background:linear-gradient(150deg,#e9f6e2,#cfeac4);border-color:rgba(46,110,60,.42);box-shadow:0 8px 20px rgba(46,110,60,.16)}
+.drawer-edu.is-done .de-ico{background:radial-gradient(circle at 32% 28%,#ff8a7b,#d63a32 62%,#a8241f);color:#fff8ea;font-weight:800}
+.drawer-edu.is-done .de-tx b{color:#1b5a34}
+.drawer-edu.is-done .de-tx em{color:#2e6a45}
+.pin.is-edu-done .pin-dot::before{content:'✓';position:absolute;right:-5px;top:-5px;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;
+  font-size:9px;font-weight:800;line-height:1;color:#3a2406;background:linear-gradient(160deg,#ffd98a,#e9a23b);border:1.5px solid #fff;box-shadow:0 3px 7px rgba(120,70,10,.32)}
+
 /* ---------- Intro (cover) ---------- */
 #intro{position:fixed;inset:0;z-index:30;display:flex;align-items:center;
   background:linear-gradient(90deg, rgba(251,252,246,.95) 0%, rgba(248,251,244,.86) 20%, rgba(247,250,243,.46) 36%, rgba(247,250,243,0) 52%);
@@ -473,5 +492,48 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
 <script src="vendor/giga.build.js"></script>
 <script src="vendor/portal.system.js"></script>
 <script src="vendor/village.engine.js"></script>
+<!-- 학습 스테이션(edu.station.js v1.0) — 통합사회2 · 윤리와 사상 8단원 ↔ 01 초원 바람 마을 8구역(D1~D8) -->
+<script src="vendor/edu.station.js"></script>
+<script>
+(function () {
+  if (!window.EduStation) return;
+  /* 기록 id → 01 구역(D1~D8) 학습 단원 매핑 (village.config.js 의 eduZone·vendor/edu.station.units.json 과 동일) */
+  var RECORD_ZONE = { gate: 'D1', fire: 'D1', market: 'D1', statue: 'D1', tower: 'D6', shelter: 'D6', overlook: 'D8' };
+  function completed() {
+    try { var st = EduStation.getState(); return (st && st.completed) || {}; } catch (e) { return {}; }
+  }
+  function markPins(comp) {
+    var pins = document.querySelectorAll('#pins .pin');
+    for (var i = 0; i < pins.length; i++) {
+      var z = RECORD_ZONE[pins[i].dataset.id];
+      pins[i].classList.toggle('is-edu-done', !!(z && comp && comp[z]));
+    }
+  }
+  EduStation.init({
+    worldId: 'openmap-01',
+    unitsJson: './vendor/edu.station.units.json',
+    onStampChange: function (p) {
+      var comp = (p && p.state && p.state.completed) || completed();
+      markPins(comp);
+      document.body.dataset.eduStamps = String(p && p.count != null ? p.count : Object.keys(comp).length);
+    }
+  });
+  EduStation.ready.then(function () {
+    var comp = completed();
+    markPins(comp);
+    document.body.dataset.eduStamps = String(Object.keys(comp).length);
+  });
+  /* 기록 핀이 늦게 생성되므로(#pins 자식 변화) 학습 완료 도장을 다시 반영 */
+  var pinsEl = document.getElementById('pins');
+  if (pinsEl && window.MutationObserver) {
+    new MutationObserver(function () { markPins(completed()); }).observe(pinsEl, { childList: true });
+  }
+  /* 기록 드로어의 [학습 단원 열기] 버튼 → 세계관 드로어를 닫고 edu.station 드로어를 연다 (모듈의 [data-edu-zone] 위임이 openZone 호출) */
+  document.addEventListener('click', function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest('#drawer [data-edu-zone]') : null;
+    if (t && window.__world && window.__world.closeDrawer) window.__world.closeDrawer();
+  });
+})();
+</script>
 </body>
 </html>
