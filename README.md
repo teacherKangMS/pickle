@@ -27,7 +27,7 @@ P2 — 01 빈 초원 숲 군락 26곳(교목 200·덤불 234·바위 114·들꽃
 
 그래픽 코어 — 01 유물 리빌은 공용 `graphics.core.js v1.0` 장착: AMD FSR1 RCAS 샤프닝 · Tight Shadow(texel snapping) · Contact Shadow · Rim Light · Puddle Clearcoat · AgX + 컬러 그레이딩 · IGN 디더링 · Anisotropy Max (`?gfx=0` Before 비교 · `?q=ultra|high|balanced|lite`).
 
-## Day 1 · 공양식 4종 (Track A · v3.1 · 2027 양머리 여주 · RPG 게임 폰트 · 2027-01-01)
+## Day 1 · 공양식 4종 (Track A · v3.1 · 2027 양머리 여주 · 자연 포즈 보정 · RPG 게임 폰트 · 2027-01-01)
 
 | # | 이름 | 특징 | 라이브 | .zip |
 | --- | --- | --- | --- | --- |
