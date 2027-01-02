@@ -17,6 +17,7 @@
   6) 꾸미기    : [꾸미기] 토글 → 스튜디오 에디터 패널 (팔레트 20종 · 팔레트 배치 · 이동/회전/스케일 · Undo/Redo · layout.json · localStorage · 콜라이더 자동 갱신)
   7) 외부 요청 0 : three.js r159 · GLTFLoader · RGBELoader · 폰트 · HDRI · 텍스처 · GLB 전부 vendor/ 로컬 번들
   8) 에셋 출처·라이선스 : README.md · CREDITS.txt 에만 기록 (화면/모달/에디터 UI에 노출하지 않음)
+  9) 학습 스테이션 : vendor/edu.station.js v1.0 + vendor/edu.station.units.json (F1~F8 8단원) · 상단 중앙 [학습 n/8 완료] 배지 → 학습 지도 · 기록 드로어의 금빛 [학습 단원 열기] 버튼
 -->
 <style>
 @font-face{font-family:'Pretendard';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Regular.woff') format('woff')}
@@ -81,7 +82,7 @@ html.shot-clean .topbar,html.shot-clean .legend,html.shot-clean .markers,html.sh
 /* ---------- floating record markers (compact number medallion → name on hover) ---------- */
 .markers{position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden}
 .mk{position:absolute;left:0;top:0;pointer-events:auto;display:inline-flex;align-items:center;height:28px;border:1px solid rgba(255,206,150,.34);border-radius:999px;background:rgba(8,12,26,.68);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fdf2e0;font-size:.65rem;font-weight:600;white-space:nowrap;letter-spacing:.005em;box-shadow:0 4px 16px rgba(0,0,0,.32);transition:opacity .25s, border-color .22s, background .22s, box-shadow .22s;will-change:transform}
-.mk .mk-num{display:grid;place-items:center;min-width:26px;height:26px;padding:0 8px;font-family:var(--mono);font-size:.56rem;color:var(--amber);letter-spacing:.02em}
+.mk .mk-num{position:relative;display:grid;place-items:center;min-width:26px;height:26px;padding:0 8px;font-family:var(--mono);font-size:.56rem;color:var(--amber);letter-spacing:.02em}
 .mk .mk-name{max-width:0;opacity:0;overflow:hidden;padding-right:0;transition:max-width .32s cubic-bezier(.22,.8,.24,1), opacity .2s ease, padding-right .32s cubic-bezier(.22,.8,.24,1)}
 .mk:hover,.mk.is-hover,.mk.is-active{border-color:var(--amber);background:rgba(44,29,13,.82);box-shadow:0 0 0 3px rgba(255,180,90,.12), 0 8px 22px rgba(0,0,0,.35);color:var(--amber-hot)}
 .mk:hover .mk-name,.mk.is-hover .mk-name,.mk.is-active .mk-name{max-width:150px;opacity:1;padding-right:12px}
@@ -185,6 +186,27 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 .ed-status{margin:0;min-height:14px;font-family:var(--mono);font-size:.55rem;letter-spacing:.02em;color:var(--ink3);text-align:center}
 .editor-on .markers,.editor-on .legend,.editor-on .minimap-wrap{display:none}
 
+/* ---------- 학습 스테이션(edu.station.js v1.0) 연동 — 기록 드로어 금빛 [학습 단원 열기] 버튼 · 기록 마커/목록 학습 완료 도장 ---------- */
+.drawer-edu{display:flex;align-items:center;gap:11px;width:100%;margin:0 0 14px;padding:11px 13px;border-radius:15px;border:1px solid rgba(255,220,160,.7);
+  background:linear-gradient(150deg,#ffe2ad 0%,#f2b35a 52%,#e0932f 100%);color:#2a1604;text-align:left;cursor:pointer;
+  box-shadow:0 10px 28px rgba(224,140,50,.32), inset 0 1px 0 rgba(255,255,255,.6);transition:transform .18s,box-shadow .18s,border-color .18s}
+.drawer-edu[hidden]{display:none}
+.drawer-edu:hover{transform:translateY(-1px);border-color:#fff1d6;box-shadow:0 14px 34px rgba(242,170,80,.44), inset 0 1px 0 rgba(255,255,255,.68)}
+.drawer-edu:active{transform:translateY(0) scale(.995)}
+.drawer-edu .de-ico{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:16px;line-height:1;
+  background:radial-gradient(circle at 32% 28%,#3b2410,#180f06 64%);color:#ffe0a8;box-shadow:inset 0 0 0 2px rgba(255,236,196,.32)}
+.drawer-edu .de-tx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.drawer-edu .de-tx b{font-size:.82rem;font-weight:700;letter-spacing:.01em;color:#2a1604}
+.drawer-edu .de-tx em{font-style:normal;font-size:.68rem;font-weight:600;color:#563309;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drawer-edu .de-arrow{flex:none;font-size:1rem;font-weight:800;color:#563309}
+.drawer-edu.is-done{background:linear-gradient(150deg,#d6f2e2 0%,#9fd8b8 55%,#6fbf93 100%);border-color:rgba(190,240,210,.7);box-shadow:0 10px 28px rgba(40,140,90,.3), inset 0 1px 0 rgba(255,255,255,.55)}
+.drawer-edu.is-done .de-ico{background:radial-gradient(circle at 32% 28%,#ff8a7b,#d63a32 62%,#a8241f);color:#fff8ea;font-weight:800}
+.drawer-edu.is-done .de-tx b{color:#0f3a22}
+.drawer-edu.is-done .de-tx em,.drawer-edu.is-done .de-arrow{color:#1b5636}
+.mk.is-edu-done .mk-num::after{content:'✓';position:absolute;right:-7px;top:-8px;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;
+  font-family:var(--sans);font-size:.5rem;font-weight:800;line-height:1;color:#2a1604;background:linear-gradient(160deg,#ffd98a,#e9a23b);border:1.5px solid #0b1020;box-shadow:0 3px 8px rgba(120,70,10,.45)}
+.legend li button.is-edu-done .nm::after{content:' ✓';color:#ffd98a;font-weight:700}
+
 /* ---------- mobile ---------- */
 @media (max-width:760px){
   .topbar{padding:14px 14px;align-items:center}
@@ -278,6 +300,7 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
   <h2 class="d-title" id="dTitle"></h2>
   <p class="d-desc" id="dDesc"></p>
   <ul class="d-points" id="dPoints"></ul>
+  <button class="drawer-edu" id="drawerEdu" type="button" hidden></button>
   <p class="d-lore" id="dLore"></p>
 </aside>
 
@@ -342,6 +365,56 @@ html.no3d .topbar,html.no3d .legend,html.no3d .minimap-wrap,html.no3d .markers,h
 <script src="vendor/w03.config.js"></script>
 <script src="vendor/w03.giga.js"></script>
 <script src="vendor/portal.system.js"></script>
+<!-- AAA 그래픽 코어 v1.0 공용 모듈 (기본 ON · ?gfx=0 이면 기존 파이프라인 Before) -->
+<script src="vendor/graphics.core.js"></script>
 <script src="vendor/night.engine.js"></script>
+<!-- 학습 스테이션(edu.station.js v1.0) — 통합사회2 · 윤리와 사상 8단원 ↔ 03 야간 등불 축제 거리 8구역(F1~F8) -->
+<script src="vendor/edu.station.js"></script>
+<script>
+(function () {
+  if (!window.EduStation) return;
+  function completed() {
+    try { var st = EduStation.getState(); return (st && st.completed) || {}; } catch (e) { return {}; }
+  }
+  function eduZones() { var w = window.__w03; return (w && w.eduZones) || []; }
+  function markStamps(comp) {
+    var zs = eduZones();
+    var mks = document.querySelectorAll('#markers .mk');
+    for (var i = 0; i < mks.length; i++) {
+      var z = zs[Number(mks[i].getAttribute('data-rec'))];
+      mks[i].classList.toggle('is-edu-done', !!(z && comp && comp[z]));
+    }
+    var lbs = document.querySelectorAll('#legendList button[data-rec]');
+    for (var k = 0; k < lbs.length; k++) {
+      var z2 = zs[Number(lbs[k].getAttribute('data-rec'))];
+      lbs[k].classList.toggle('is-edu-done', !!(z2 && comp && comp[z2]));
+    }
+  }
+  EduStation.init({
+    worldId: 'openmap-03',
+    unitsJson: './vendor/edu.station.units.json',
+    onStampChange: function (p) {
+      var comp = (p && p.state && p.state.completed) || completed();
+      markStamps(comp);
+      document.body.dataset.eduStamps = String(p && p.count != null ? p.count : Object.keys(comp).length);
+    }
+  });
+  EduStation.ready.then(function () {
+    var comp = completed();
+    markStamps(comp);
+    document.body.dataset.eduStamps = String(Object.keys(comp).length);
+  });
+  /* 기록 마커(#markers)는 월드 부팅 뒤에 생성되므로 DOM 변화를 감지해 학습 완료 도장을 다시 반영 */
+  var markersEl = document.getElementById('markers');
+  if (markersEl && window.MutationObserver) {
+    new MutationObserver(function () { markStamps(completed()); }).observe(markersEl, { childList: true });
+  }
+  /* 기록 드로어의 금빛 [학습 단원 열기] 버튼 → 세계관 드로어를 닫고 edu.station 단원 드로어를 연다 (모듈의 [data-edu-zone] 위임이 openZone 호출) */
+  document.addEventListener('click', function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest('#drawer [data-edu-zone]') : null;
+    if (t && window.__w03 && window.__w03.closeRecord) window.__w03.closeRecord();
+  });
+})();
+</script>
 </body>
 </html>

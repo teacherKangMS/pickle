@@ -118,6 +118,51 @@
 - **보물상자 1개** — 달빛 정원 남서쪽 알코브 `(-31.65, -9.65)` · 1.25배 · `Box3` 콜라이더(관통 0) · 옆에 작은 촛불 글로우 1개. 회랑 쉼터 기록 07의 클릭 판정과 겹치던 구간은 포털 메시 클릭을 먼저 판정하도록 정리했습니다.
 - 폴더 용량 `36.8MB`(40MB 이하).
 
+**AAA 그래픽 코어 v1.0 장착 (2027-01-02)**
+- `vendor/graphics.core.js`(v1.0.0 · 49.7 KB · 전역 `GraphicsCore`)를 `index.html`에서 로드. **기본 After = graphics.core.js ON**, **`?gfx=0` = Before(기존 ACES 파이프라인 그대로)**.
+- After 활성 모듈: **AgX + Grade**(쉐도우 쿨블루 × 하이라이트 호박색 분리 · `exposure 1.00`) · **Puddle Clearcoat**(젖은 코블스톤 거리·광장 바닥, 기존 wet 마스크와 체인) · **Selective HDR Bloom**(threshold 1.20 — 등불·포탈·달만) · **RCAS 샤프닝 0.36 + IGN 디더링** · **Tight Shadow**(달빛 라이트 24~28 m 박스 · texel-snap · 히로인 추적) · **Contact Shadow Decal**(히로인 · 보물상자 · 화덕 · 포탈 발밑) · **Rim Light**(Silver Mage `0.28` · 보물상자 `0.22`) · **Anisotropy Max**.
+- 검증 API: `__w03.gfx`(`info()` · `pipeline()` · `tight()` · `rims()` · `puddles()` · `contacts()` · `heroContact()` · `exposure()` · `setExposure()`).
+
+## 학습 스테이션(edu.station.js v1.0) 실장착 (2027-01-02)
+
+공용 교육 학습·복습 모듈 `edu.station.js v1.0.0`을 03의 8구역 `F1~F8`에 1:1로 실장착했습니다. **`graphics.core.js v1.0` 8/8 기능·눈부심 완화 튜닝(`bloom 0.18 / 1.52`, `clearcoat 0.55 / 0.50`, `rim 0.18`, `exposure 0.94`)·Silver Mage·RPG 폰트·포털 9기·꾸미기 에디터·`__w03.audit()` 수치는 변경 없음.**
+
+| 파일 | 내용 |
+| --- | --- |
+| `vendor/edu.station.js` **(신규)** | 모듈 원본 복사 (77,586 B · v1.0.0 · CSS 자동 주입 · 의존성 0) |
+| `vendor/edu.station.units.json` **(신규)** | 샘플 8단원 원본 그대로 (23,744 B · `F1~F8` × 핵심 개념 3줄·키워드 5·심화 질문·퀴즈 3문항 = 24문항) |
+| `vendor/w03.config.js` | `W.records[]` 7곳에 `eduZone` 키 추가 (화덕·등공방·아치·만찬·석상 → `F1`, 달빛 정원 → `F3`, 회랑 쉼터 → `F4`) |
+| `vendor/night.engine.js` | `openRecord()`에 기록→구역 금빛 `[학습 단원 열기]` 버튼 1줄(`#drawerEdu` · `data-edu-zone`) · `__w03.records`/`__w03.eduZones` 노출 (그래픽 튜닝값·다른 로직 무수정) |
+| `index.html` | 하단에 `vendor/edu.station.js` + `EduStation.init({ worldId:'openmap-03', unitsJson:'./vendor/edu.station.units.json', onStampChange })` 브리지, `.drawer-edu` / `.mk.is-edu-done` / `.legend … .is-edu-done` CSS, 기록 드로어에 `#drawerEdu` 버튼 |
+
+### 8단원 ↔ 8구역(F1~F8) 매칭
+| 구역 | 장소(단원 JSON `place`) | 단원명 | 기록 드로어 진입 |
+| --- | --- | --- | --- |
+| F1 | 성문 안 축제 광장 | 인권의 의미와 역사 | 기록 01~05 (화덕·등공방 노점·달빛 아치·밤의 만찬 노점·길을 지키는 석상) |
+| F2 | 남문 대로 · 상가 거리 | 인권 보장과 헌법 | 학습 지도 |
+| F3 | 서쪽 달빛 정원 · 테라스 광장 | 시장 경제의 원리 | 기록 06 (달빛 정원) |
+| F4 | 동쪽 회랑 수도원 · 종루 거리 | 사회 불평등과 정의론 | 기록 07 (회랑 쉼터) |
+| F5 | 북쪽 수도교 · 운하 다리 거리 | 문화 다양성과 문화상대주의 | 학습 지도 |
+| F6 | 남동 만등 천장 광장 | 동양 고대 윤리 사상 | 학습 지도 |
+| F7 | 남서 축제 화덕 극장 | 서양 윤리: 의무론과 결과론 | 학습 지도 |
+| F8 | 남쪽 별빛 전망대 · 별의 종루 | 사회 계약과 정의로운 국가 | 학습 지도 |
+
+### 쓰는 법
+1. **상단 중앙 배지 `학습 0/8 완료`**(모듈 HUD, 클릭 → 학습 지도) — 1440px에서 타이틀·`[F1 · 구역 칩]`·`[꾸미기]`와 겹침 0, ≤760px에서는 타이틀 아래 좌측 스택. `#boot`(z 20) 아래(z 14)라 부팅 중에는 가려집니다.
+2. **학습 지도**(배지 클릭) — 8구역 `F1~F8` · 전체 정답률 · 선생님 도구(수업 JSON 불러오기 / 학습 기록 내보내기·불러오기 / 기록 초기화).
+3. **기록 드로어의 금빛 `[학습 단원 열기 · <구역명> · Fn 구역]` 버튼** — 기록 드로어가 닫히고 해당 구역 단원 드로어가 열립니다(핵심 개념 3줄 · 키워드 5칩 · 심화 질문 · 3지선다/OX 3문항 · 오답 시 `다시 도전` · 3문항 통과 시 스탬프 도장).
+4. **스탬프 반영** — HUD `학습 n/8 완료`+진행 바, 해당 구역 기록 마커 `[01]`… 에 금빛 ✓ 도장(`.mk.is-edu-done`), 기록 목록(`[기록 목록]`) 이름 뒤 ✓, 기록 드로어 버튼이 `[학습 완료 · 다시 보기]`로 바뀝니다. 저장은 `localStorage['edu.station.v1::openmap-03']`(월드별 분리).
+5. 단원 내용 교체는 `vendor/edu.station.units.json`만 바꾸면 됩니다(`edu-station.units/v1` 스키마 · 같은 id의 진행도 유지).
+
+### 학습 스테이션 실측 검증 (헤드리스 Chromium · SwiftShader)
+- 기능(1440×900 · 렌더 루프 정지, DOM/스토리지만): `학습 0/8 완료` → 학습 지도 8구역 → 기록 06 `[달빛 정원]` 드로어 + 금빛 버튼(`data-edu-zone=F3`) → 클릭 시 기록 드로어 닫힘 · 단원 `시장 경제의 원리`(핵심 3·키워드 5·심화 질문·Q1) → 오답 즉시 채점+`다시 도전` → 정답 → OX → Q3 → 스탬프(`es-fx is-on`·파티클 14) → `학습 1/8 완료`(13%) · 기록 마커/목록 `[5]` ✓ · `localStorage` 저장(시도 4·정답 3·정답률 75%) → 학습 지도에서 F1 `인권의 의미와 역사` 3문항 통과 → `학습 2/8 완료`(25%) · 마커 `[0~5]` ✓ · 기록 07(F4)은 미완료 상태 유지 · ESC 닫힘
+- 새 프로세스 재부팅(같은 `localStorage` 기록): `학습 2/8 완료`(25%) · 마커 `[0~5]` ✓ · 학습 지도 완료 `F1, F3` · 기록 01 드로어 `✓ [학습 완료 · 다시 보기]` — **리로드 유지 확인**
+- 콘솔 에러 `0` · 경고 `0` · 비로컬 요청 `0` (추가 로컬 요청은 `edu.station.js`·`edu.station.units.json` 2건뿐 · 폰트는 기존 로컬 번들 재사용)
+- `__w03.audit()`: 스텝 **34,113** · `dotMin 0.9853` · 관통 `0` · `penetrationMax 0` · 웨이포인트 미도달 `0` · `camInsideCollider 0` — **실장착 전 수치와 완전히 동일**
+- 그래픽 코어 유지: `exposure 0.94` · `bloomThreshold 1.52` · `rim hero 0.18 / chest 0.22` · puddle `clearcoatBase 0.55 / 0.50` · 8/8 기능 ON · 포털 9기 · 꾸미기 팔레트 20종 · 기록 7곳
+- 미리보기 3장: `/workspace/preview/w03-edu-hud.png`(1440×900 · 배지 + 밤 야시장) · `/workspace/preview/w03-edu-drawer.png`(1440×900 · 단원 요약 드로어) · `/workspace/preview/w03-edu-mobile.png`(390×844 · 모바일 바텀시트)
+- 폴더 용량: `du -sk` **44,600 KB(44M)** · `du -sb` 45.3 MB(+107 KB) — 45 MB 이하 유지
+
 ## 실행
 
 ```bash

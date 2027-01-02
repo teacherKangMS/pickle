@@ -91,10 +91,29 @@
   function applyFov() { camera.fov = (window.innerWidth < window.innerHeight ? 58 : (C.fov || 46)); camera.updateProjectionMatrix(); }
   applyFov();
 
+  /* =====================================================================
+     AAA 그래픽 코어 v1.0 연결 — 기본 ON(After) · ?gfx=0 이면 기존 파이프라인(Before)
+     AgX+Grade · Selective HDR Bloom · RCAS+IGN · Puddle Clearcoat · Tight Shadow · Contact Shadow · Rim · Anisotropy Max
+     ===================================================================== */
+  var GFX_QUERY = window.location.search || '';
+  var GFX = (window.GraphicsCore && !/[?&]gfx=0(?:&|$)/.test(GFX_QUERY))
+    ? window.GraphicsCore.create({ renderer: renderer, scene: scene, camera: camera, search: GFX_QUERY, pipeline: false })
+    : null;
+  var gfxPipeline = null, tightShadow = null;
+  var gfxPuddles = [], gfxContacts = [], gfxHeroContact = null;
+  var gfxRim = { hero: null, chest: null };
+  var gfxExposure = 0.94;
+  if (GFX) {
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    /* 픽셀비 상한을 graphics.core 티어(dprMax)에도 맞춤 (모바일 balanced 1.5 · lite 1.0) */
+    var _gfxPrCap = Math.min(C.dprMax || 1.75, GFX.tier.dprMax);
+    if (_gfxPrCap !== (C.dprMax || 1.75)) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, _gfxPrCap)); renderer.setSize(window.innerWidth, window.innerHeight, false); }
+  }
+
   /* ---------- post pass: ACES + grade + IGN dither (r159 core has no EffectComposer) ---------- */
   var post = null;
   (function initPost() {
-    if (!C.post || !renderer.capabilities.isWebGL2) return;
+    if (GFX || !C.post || !renderer.capabilities.isWebGL2) return;
     try {
       var rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false });
       try { rt.samples = IS_SOFTWARE ? 0 : 2; } catch (e) {}
@@ -154,16 +173,42 @@
       sizePost();
     } catch (e) { console.warn('[w03] post disabled', e); post = null; }
   })();
+  if (GFX) {
+    gfxPipeline = GFX.createPipeline({
+      tone: 'agx',                 // AgX + 쉐도우 쿨블루 × 하이라이트 호박색 분리 그레이딩
+      threshold: 1.52, knee: 0.45, // Selective HDR Bloom: 등불·화덕 심지만 은은하게 (바닥 반사광 제외)
+      sharpness: 0.36,             // RCAS 샤프닝 + IGN 디더링
+      vignetteStrength: 0.34,
+      look: { contrast: 1.12, slope: 1.05, saturation: 1.26 },
+      grading: { saturation: 1.12, split: 1.0, shadowCool: [0.80, 0.92, 1.22], highlightWarm: [1.16, 1.02, 0.80] }
+    });
+    sizePost();
+  }
   function sizePost() {
+    if (gfxPipeline) {
+      var bs = renderer.getDrawingBufferSize(new THREE.Vector2());
+      gfxPipeline.setSize(window.innerWidth, window.innerHeight, bs.x, bs.y);
+    }
     if (!post) return;
     var s = renderer.getDrawingBufferSize(new THREE.Vector2());
     post.rt.setSize(s.x, s.y); post.mat.uniforms.uRes.value.set(s.x, s.y);
   }
   function renderFrame() {
+    if (gfxPipeline) {
+      syncGfxFrame();
+      gfxPipeline.render({ exposure: gfxExposure, bloom: 0.18, threshold: 1.52, knee: 0.45, time: time || 0 });
+      return;
+    }
     if (post) {
       renderer.setRenderTarget(post.rt); renderer.render(scene, camera);
       renderer.setRenderTarget(null); renderer.render(post.scene, post.cam);
     } else renderer.render(scene, camera);
+  }
+
+  /* After 전용 매 프레임 동기화 — Tight Shadow(히로인 추적) · 히로인 Contact Decal */
+  function syncGfxFrame() {
+    if (tightShadow) tightShadow.update([heroPos.x, heroY, heroPos.z], { dir: moonDir });
+    if (gfxHeroContact) { gfxHeroContact.visible = true; gfxHeroContact.setGround(heroPos.x, heroY + 0.02, heroPos.z); }
   }
 
   /* =====================================================================
@@ -312,8 +357,22 @@
       geo.rotateX(-Math.PI / 2);
       geo.translate(G.center[0], 0, G.center[1]);
     }
-    var mat = new THREE.MeshStandardMaterial({ color: G.tint || 0xffffff, roughness: G.roughness, metalness: G.metalness || 0, envMapIntensity: G.envIntensity });
+    var mat = GFX
+      ? new THREE.MeshPhysicalMaterial({ color: G.tint || 0xffffff, roughness: G.roughness, metalness: G.metalness || 0, envMapIntensity: G.envIntensity, clearcoat: 0.55, clearcoatRoughness: 0.05 })
+      : new THREE.MeshStandardMaterial({ color: G.tint || 0xffffff, roughness: G.roughness, metalness: G.metalness || 0, envMapIntensity: G.envIntensity });
     if (G.wet) enhanceWetFloor(mat, G.fade ? Object.assign({}, G.wet, { fade: G.fade }) : G.wet);
+    if (GFX) {
+      /* After: 젖은 코블스톤 바닥 웅덩이 Clearcoat 반사 (기존 wet 마스크와 체인 결합) */
+      var ph = GFX.applyPuddleClearcoat(mat, {
+        scale: 0.17, threshold: 0.49, feather: 0.14, wetness: 0.62,
+        roughnessWet: 0.18, clearcoatRoughnessWet: 0.14, clearcoat: 0.55, clearcoatRoughness: 0.05, seed: 2.4
+      });
+      if (ph) {
+        mat = ph.material; gfxPuddles.push(ph);
+        var pk0 = mat.customProgramCacheKey;
+        mat.customProgramCacheKey = (function (prev) { return function () { return (prev ? prev.call(this) : 'w03wet') + '|gfxpuddle'; }; })(pk0);
+      }
+    }
     if (G.fade) { mat.transparent = true; mat.depthWrite = false; }
     var mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.name = 'cobble-street'; scene.add(mesh);
     if (GIGA) {
@@ -339,8 +398,21 @@
     var puv = new Float32Array(pp.count * 2);
     for (var u = 0; u < pp.count; u++) { puv[u * 2] = pp.getX(u) / P.tile; puv[u * 2 + 1] = pp.getZ(u) / P.tile; }
     pgeo.setAttribute('uv', new THREE.BufferAttribute(puv, 2));
-    var pmat = new THREE.MeshStandardMaterial({ color: P.tint || 0xffffff, roughness: P.roughness, metalness: P.metalness || 0, envMapIntensity: P.envIntensity });
+    var pmat = GFX
+      ? new THREE.MeshPhysicalMaterial({ color: P.tint || 0xffffff, roughness: P.roughness, metalness: P.metalness || 0, envMapIntensity: P.envIntensity, clearcoat: 0.50, clearcoatRoughness: 0.06 })
+      : new THREE.MeshStandardMaterial({ color: P.tint || 0xffffff, roughness: P.roughness, metalness: P.metalness || 0, envMapIntensity: P.envIntensity });
     if (P.wet) enhanceWetFloor(pmat, P.wet);
+    if (GFX) {
+      var ph2 = GFX.applyPuddleClearcoat(pmat, {
+        scale: 0.15, threshold: 0.53, feather: 0.15, wetness: 0.58,
+        roughnessWet: 0.20, clearcoatRoughnessWet: 0.16, clearcoat: 0.50, clearcoatRoughness: 0.06, seed: 5.7
+      });
+      if (ph2) {
+        pmat = ph2.material; gfxPuddles.push(ph2);
+        var pk1 = pmat.customProgramCacheKey;
+        pmat.customProgramCacheKey = (function (prev) { return function () { return (prev ? prev.call(this) : 'w03wet') + '|gfxpuddle'; }; })(pk1);
+      }
+    }
     var pmesh = new THREE.Mesh(pgeo, pmat); pmesh.receiveShadow = true; pmesh.name = 'plaza-disc'; scene.add(pmesh);
 
     var tl = new THREE.TextureLoader();
@@ -1443,7 +1515,16 @@
   var moonLight = new THREE.DirectionalLight(LI.moonColor || 0xb0c7ff, LI.moonIntensity === undefined ? 1.26 : LI.moonIntensity); scene.add(moonLight); scene.add(moonLight.target);
   var moonDir = V3(C.sky.moonDir[0], C.sky.moonDir[1], C.sky.moonDir[2]).normalize();
   moonLight.target.position.set(0, 1, -8);
-  if (!IS_SOFTWARE) {
+  if (GFX) {
+    /* After: 달빛 라이트를 24~28m Tight Player-Following Shadow(texel-snap)로 전환 */
+    moonLight.castShadow = false;
+    tightShadow = GFX.createTightShadow({
+      light: moonLight, scene: scene,
+      size: Math.min(28, GFX.tier.shadowBox), mapSize: GFX.tier.shadowSize,
+      softness: GFX.tier.softness, near: 2, far: 110, distance: 42,
+      bias: -0.0007, normalBias: 0.03
+    });
+  } else if (!IS_SOFTWARE || /[?&]shadows=1/.test(location.search)) {
     moonLight.castShadow = true;
     moonLight.shadow.mapSize.set(2048, 2048);
     moonLight.shadow.camera.near = 4; moonLight.shadow.camera.far = 90;
@@ -1632,6 +1713,7 @@
       if (o.material) { o.material.envMapIntensity = 1.05; tuneMat(o.material); }
     });
     heroRoot.add(heroModel);
+    if (GFX) gfxRim.hero = GFX.applyRimLight(heroModel, 0xa9c8ff, 0.18, { power: 3.0 });   // Silver Mage Rim Light 0.18
     heroRoot.position.set(heroPos.x, heroY, heroPos.z); heroRoot.rotation.y = heroYaw;
     heroModel.updateMatrixWorld(true);
     var bb = new THREE.Box3().setFromObject(heroModel);
@@ -1686,7 +1768,7 @@
   var recordProxies = [], recordHalos = [], recordMarkers = [], legendBtns = [];
   var recordRoot = new THREE.Group(); recordRoot.name = 'records'; scene.add(recordRoot);
   var hoverIdx = -1, activeIdx = -1;
-  var drawer = qs('#drawer'), dTag = qs('#dTag'), dTitle = qs('#dTitle'), dDesc = qs('#dDesc'), dPoints = qs('#dPoints'), dLore = qs('#dLore');
+  var drawer = qs('#drawer'), dTag = qs('#dTag'), dTitle = qs('#dTitle'), dDesc = qs('#dDesc'), dPoints = qs('#dPoints'), dLore = qs('#dLore'), drawerEdu = qs('#drawerEdu');
   var markersEl = qs('#markers'), legendEl = qs('#legendList');
 
   function buildRecords() {
@@ -1732,6 +1814,24 @@
     if (dDesc) dDesc.textContent = r.desc;
     if (dPoints) { dPoints.innerHTML = ''; r.points.forEach(function (p) { var li = doc.createElement('li'); li.textContent = p; dPoints.appendChild(li); }); }
     if (dLore) dLore.textContent = r.lore;
+    /* 학습 스테이션(edu.station.js) 연동 — 이 기록이 속한 구역의 학습 단원을 여는 금빛 버튼 1줄 */
+    if (drawerEdu) {
+      var ezid = r.eduZone || null, ez = null, ezDone = false, ezList = (W03.giga && W03.giga.districts) || [];
+      if (ezid && window.EduStation) {
+        for (var zk = 0; zk < ezList.length; zk++) { if (ezList[zk].id === ezid) { ez = ezList[zk]; break; } }
+        try { var es = window.EduStation.getState(); ezDone = !!(es && es.completed && es.completed[ezid]); } catch (e) {}
+        var ezName = ez ? ez.name : ('[' + ezid + ']');
+        drawerEdu.hidden = false;
+        drawerEdu.className = 'drawer-edu' + (ezDone ? ' is-done' : '');
+        drawerEdu.setAttribute('data-edu-zone', ezid);
+        drawerEdu.setAttribute('aria-label', ezName + ' 구역 학습 단원 열기');
+        drawerEdu.innerHTML = '<span class="de-ico" aria-hidden="true">' + (ezDone ? '✓' : '📚') + '</span>' +
+          '<span class="de-tx"><b>' + (ezDone ? '[학습 완료 · 다시 보기]' : '[학습 단원 열기]') + '</b><em>' + ezName + ' · ' + ezid + ' 구역</em></span>' +
+          '<span class="de-arrow" aria-hidden="true">→</span>';
+      } else {
+        drawerEdu.hidden = true; drawerEdu.className = 'drawer-edu'; drawerEdu.removeAttribute('data-edu-zone'); drawerEdu.innerHTML = '';
+      }
+    }
     if (drawer) { drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); }
     root.classList.add('drawer-open');
     recordMarkers.forEach(function (m, k) { m.classList.toggle('is-active', k === i); });
@@ -3199,10 +3299,12 @@
       l.color.copy(u.col).lerp(u.hot, clamp(fk * 2.4, 0, 1));
       if (u.key === 'fire') { l.position.x = C.bonfire.x + Math.sin(time * 7.1) * 0.07; l.position.y = 1.55 + Math.sin(time * 9.3) * 0.06; l.position.z = C.bonfire.z + Math.cos(time * 6.3) * 0.06; }
     }
-    /* moon light follows the hero for crisp GPU shadows */
-    moonLight.position.set(heroPos.x + moonDir.x * 42, heroY + moonDir.y * 42 + 4, heroPos.z + moonDir.z * 42);
-    moonLight.target.position.set(heroPos.x, heroY + 1.0, heroPos.z);
-    moonLight.target.updateMatrixWorld();
+    /* moon light follows the hero for crisp GPU shadows (After: Tight Shadow가 대체) */
+    if (!tightShadow) {
+      moonLight.position.set(heroPos.x + moonDir.x * 42, heroY + moonDir.y * 42 + 4, heroPos.z + moonDir.z * 42);
+      moonLight.target.position.set(heroPos.x, heroY + 1.0, heroPos.z);
+      moonLight.target.updateMatrixWorld();
+    }
 
     /* glows breathing */
     for (var g = 0; g < glows.length; g++) {
@@ -3273,6 +3375,40 @@
   /* =====================================================================
      BOOT & API
      ===================================================================== */
+  /* =====================================================================
+     After 전용 — Contact Shadow Decal (히로인·보물상자·화덕·포탈 발밑) + 보물상자 Rim
+     ===================================================================== */
+  function buildGfxStage() {
+    if (!GFX) return;
+    // 1) 히로인 발밑 (매 프레임 추적)
+    gfxHeroContact = GFX.createContactShadow({ size: 1.55, opacity: 0.64, softness: 0.46, y: 0.02 });
+    gfxHeroContact.visible = false;
+    scene.add(gfxHeroContact); gfxContacts.push(gfxHeroContact);
+    // 2) 보물상자 발밑 + Rim Light 0.22
+    scatterRoot.children.forEach(function (wrap) {
+      if (!wrap.name || wrap.name.indexOf('sc|vendor/scene/chest_treasure.glb|') !== 0) return;
+      var box = new THREE.Box3().setFromObject(wrap);
+      if (box.isEmpty()) return;
+      var c = box.getCenter(V3(0, 0, 0)), sz = box.getSize(V3(0, 0, 0));
+      var cs = GFX.createContactShadow({ size: Math.max(sz.x, sz.z) * 1.55, opacity: 0.58, softness: 0.42, y: 0.02 });
+      cs.position.set(c.x, box.min.y + 0.02, c.z);
+      scene.add(cs); gfxContacts.push(cs);
+      if (!gfxRim.chest) gfxRim.chest = GFX.applyRimLight(wrap, 0xffd08a, 0.22, { power: 3.0 });
+    });
+    // 3) 화덕 발밑
+    if (C.bonfire) {
+      var bs = GFX.createContactShadow({ size: 3.7, opacity: 0.56, softness: 0.42, y: 0.02 });
+      bs.position.set(C.bonfire.x, C.terrainH(C.bonfire.x, C.bonfire.z) + 0.02, C.bonfire.z);
+      scene.add(bs); gfxContacts.push(bs);
+    }
+    // 4) 마법 포탈 발밑
+    if (C.portals) C.portals.forEach(function (p) {
+      var cs = GFX.createContactShadow({ size: 4.2 * (p.scale || 0.85), opacity: 0.46, softness: 0.45, y: 0.02 });
+      cs.position.set(p.x, C.terrainH(p.x, p.z) + 0.02, p.z);
+      scene.add(cs); gfxContacts.push(cs);
+    });
+  }
+
   var contactShadow = null, moonMesh = null;
   function afterReady() {
     /* destination ring — subtle teal ground ring + inner core + expanding pulse (click-to-move feedback) */
@@ -3294,6 +3430,7 @@
       var sg = new THREE.PlaneGeometry(1.55, 1.25); sg.rotateX(-Math.PI / 2);
       var sm = new THREE.MeshBasicMaterial({ map: vfxTex.glow, color: 0x000000, transparent: true, opacity: 0.52, depthWrite: false, toneMapped: false });
       contactShadow = new THREE.Mesh(sg, sm); contactShadow.renderOrder = 2; contactShadow.frustumCulled = false; scene.add(contactShadow);
+      if (GFX) contactShadow.visible = false;   // After: 곱연산 Contact Shadow Decal이 대체
     }
     /* crisp round moon + analytic circular halo at infinity along moonDir.
        The quad fades to exactly zero before its edge (smoothstep on radius) so nothing
@@ -3336,6 +3473,7 @@
       scene.add(moonMesh);
     })();
     buildGlows(); buildRecords(); buildVfx();
+    if (GFX) { GFX.applyMaxAnisotropy(scene, renderer); buildGfxStage(); }
     initEditor();
 
     updateCamera(0.016, true);
@@ -3360,7 +3498,7 @@
   });
 
   window.addEventListener('resize', function () {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, C.dprMax || 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Math.min(C.dprMax || 1.75, GFX ? GFX.tier.dprMax : 99)));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight; applyFov();
     sizePost();
@@ -3395,6 +3533,19 @@
     blocks: function (x, z, r) { return blockedAt(x, z, r === undefined ? 0.34 : r); },
     hub: gigaTeleportHub
   } : null;
+  W03.gfx = GFX ? {
+    on: true,
+    pipe: function () { return gfxPipeline; },
+    info: function () { return GFX.info(); },
+    pipeline: function () { return gfxPipeline ? gfxPipeline.info() : null; },
+    tight: function () { return tightShadow ? tightShadow.info() : null; },
+    rims: function () { var o = {}; for (var k in gfxRim) if (gfxRim[k]) o[k] = gfxRim[k].info(); return o; },
+    puddles: function () { return gfxPuddles.map(function (h) { return h.info(); }); },
+    contacts: function () { return gfxContacts.length; },
+    heroContact: function () { return gfxHeroContact ? { pos: gfxHeroContact.position.toArray(), opacity: gfxHeroContact.material.uniforms.uOpacity.value } : null; },
+    exposure: function () { return gfxExposure; },
+    setExposure: function (v) { gfxExposure = v; renderFrame(); return gfxExposure; }
+  } : null;
   W03.teleport = function (x, z, yaw) {
     heroPos.x = clamp(x, C.bounds.xMin, C.bounds.xMax); heroPos.z = clamp(z, C.bounds.zMin, C.bounds.zMax);
     if (yaw !== undefined) heroYaw = yaw;
@@ -3409,6 +3560,7 @@
     updateCamera(0.016, true); tick(0.016);
   };
   W03.openRecord = openRecord; W03.closeRecord = closeRecord;
+  W03.records = C.records; W03.eduZones = (C.records || []).map(function (r) { return r.eduZone || null; });
   W03.portals = portalSystem ? {
     state: function () { return portalSystem.state(); },
     enter: function () { return portalSystem.tryEnter(); },

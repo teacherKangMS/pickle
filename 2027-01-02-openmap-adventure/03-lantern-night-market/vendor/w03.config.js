@@ -503,10 +503,14 @@
 
   /* =====================================================================
      RECORDS — 5 clickable festival records (Raycaster) → slide drawer
+     eduZone: 공용 학습 스테이션(edu.station.js · vendor/edu.station.units.json)의
+     구역 id — 기록 드로어의 [학습 단원 열기] 버튼이 이 구역 단원을 연다.
+     (F1 성문 안 축제 광장 · F3 서쪽 달빛 정원 · F4 동쪽 회랑 수도원)
      ===================================================================== */
   W.records = [
     {
       id: 'bonfire', num: '01', area: '[광장 중앙]', short: '[꺼지지 않는 화덕]',
+      eduZone: 'F1',
       tag: '[기록 01 · 불]', title: '[꺼지지 않는 화덕]',
       anchor: [0, 2.5, -16], halo: [0, 1.25, -16], haloScale: 3.6, haloColor: 0xff9a4a,
       proxy: { x: 0, y: 1.2, z: -16, w: 3.4, h: 2.6, d: 3.4 },
@@ -520,6 +524,7 @@
     },
     {
       id: 'lamp', num: '02', area: '[거리 왼편]', short: '[등공방 노점]',
+      eduZone: 'F1',
       tag: '[기록 02 · 등]', title: '[등공방 노점]',
       anchor: [-4.5, 2.35, 12.2], halo: [-4.6, 1.3, 12.2], haloScale: 2.4, haloColor: 0xffb45c,
       proxy: { x: -4.5, y: 1.2, z: 12.2, w: 2.6, h: 2.4, d: 2.9 },
@@ -533,6 +538,7 @@
     },
     {
       id: 'arch', num: '03', area: '[광장 서쪽]', short: '[달빛 아치]',
+      eduZone: 'F1',
       tag: '[기록 03 · 문]', title: '[달빛 아치]',
       anchor: [-13.4, 4.3, -15.4], halo: [-13.2, 3.1, -15.4], haloScale: 3.0, haloColor: 0xffc070,
       /* Round 3: 프록시를 아치 상부(아치권·마커 높이 y 3.3‥5.9)로 올려, 아래 통행구 바닥을 클릭하면 기록 대신 정원으로 걸어 들어갈 수 있게 함 */
@@ -547,6 +553,7 @@
     },
     {
       id: 'feast', num: '04', area: '[광장 동쪽]', short: '[밤의 만찬 노점]',
+      eduZone: 'F1',
       tag: '[기록 04 · 상]', title: '[밤의 만찬 노점]',
       anchor: [10.0, 2.15, -12.0], halo: [10.0, 1.35, -12.0], haloScale: 2.5, haloColor: 0xffb45c,
       proxy: { x: 10.0, y: 1.2, z: -12.0, w: 3.0, h: 2.4, d: 3.2 },
@@ -560,6 +567,7 @@
     },
     {
       id: 'guardian', num: '05', area: '[광장 남서]', short: '[길을 지키는 석상]',
+      eduZone: 'F1',
       tag: '[기록 05 · 수호]', title: '[길을 지키는 석상]',
       anchor: [-9.6, 2.85, -9.6], halo: [-9.6, 1.55, -9.6], haloScale: 2.3, haloColor: 0xffb45c,
       proxy: { x: -9.6, y: 1.4, z: -9.6, w: 2.5, h: 2.8, d: 2.5 },
@@ -573,6 +581,7 @@
     },
     {
       id: 'garden', num: '06', area: '[서쪽 정원]', short: '[달빛 정원]',
+      eduZone: 'F3',
       tag: '[기록 06 · 정원]', title: '[달빛 정원]',
       anchor: [-24.95, 3.45, -15.4], halo: [-24.95, 1.75, -15.4], haloScale: 3.1, haloColor: 0xb8c8ff,
       proxy: { x: -24.95, y: 1.5, z: -15.4, w: 3.2, h: 3.1, d: 3.2 },
@@ -586,6 +595,7 @@
     },
     {
       id: 'cloister', num: '07', area: '[동쪽 회랑]', short: '[회랑 쉼터]',
+      eduZone: 'F4',
       tag: '[기록 07 · 회랑]', title: '[회랑 쉼터]',
       anchor: [21.54, 2.35, -15.4], halo: [21.54, 1.3, -15.4], haloScale: 2.7, haloColor: 0xffb45c,
       proxy: { x: 21.54, y: 1.25, z: -15.4, w: 3.2, h: 2.6, d: 3.2 },
