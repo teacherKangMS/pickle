@@ -13,9 +13,9 @@
   1) 문구 수정 : <main id="scenes"> 안의 [대괄호] 문구만 바꾸면 됩니다. (챕터·전시 카드·드로어 포함)
   2) 색·분위기 : :root 색 변수 (에메랄드 + 샴페인 골드 + 앤티크 브라스)
   3) 장면 구성 : 8화면 (00 입장 → 07 착지) · 스크롤이 카메라·주인공 동작을 이끕니다
-  4) 3D 배경  : 하늘=Poly Haven HDRI(IBL) · 지형=PBR 텍스처+변위 · 바위/유적/성상/나무/고사리=실제 CC0 GLB + 양 머리 장갑(ramhead-data.js)
+  4) 3D 배경  : 하늘=Poly Haven HDRI(IBL) · 지형=PBR 텍스처+변위 · 바위/유적/성상/나무/고사리=실제 CC0 GLB + 2027 양머리 여주 VRM(vendor/vrm-hero.js)
                 WebGL 이 안 되는 환경에서는 즉시 2D 캔버스 + 카드 모드로 자동 전환됩니다.
-  5) 외부 요청 0 : three.js · GLTFLoader · 폰트 · 3D 모델 전부 로컬 파일
+  5) 외부 요청 0 : three.js · GLTFLoader · 폰트(메이플스토리 · 여기어때 잘난체 고딕 · Pretendard · Instrument Serif · JetBrains Mono) · 3D 모델 전부 로컬 파일
 -->
 <style>
 @font-face{font-family:'Pretendard';font-weight:200;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-ExtraLight.woff') format('woff')}
@@ -28,12 +28,23 @@
 @font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Regular.woff') format('woff')}
 @font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Italic.woff') format('woff')}
 @font-face{font-family:'JetBrains Mono';font-weight:400 700;font-style:normal;font-display:swap;src:url('vendor/fonts/JetBrainsMono.woff') format('woff')}
+/* 게임 폰트 — 메이플스토리 Light/Bold + 여기어때 잘난체 고딕 (로컬 번들, 외부 요청 0) */
+@font-face{font-family:'Maplestory';font-weight:300;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:500;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:800;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
 
 *,*::before,*::after{box-sizing:border-box}
 :root{
-  --sans:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Noto Sans CJK KR',system-ui,sans-serif;
-  --serif:'Instrument Serif',Georgia,'Noto Serif KR',serif;
-  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:'Maplestory','Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Noto Sans CJK KR',system-ui,sans-serif;
+  --display:'JalnanGothic','Maplestory',sans-serif;
+  --serif:'Instrument Serif','JalnanGothic',Georgia,'Noto Serif KR',serif;
+  --mono:'JetBrains Mono','Maplestory',ui-monospace,SFMono-Regular,Menlo,monospace;
   --bg:#04120d;
   --ink:#F4EFE2;
   --dim:rgba(226,220,200,.74);
@@ -121,9 +132,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   background:linear-gradient(180deg,transparent,rgba(233,201,140,.55) 20%,rgba(233,201,140,.15) 75%,transparent)}
 .kick{display:flex;align-items:center;gap:12px;font-family:var(--mono);font-size:10px;letter-spacing:.3em;color:var(--gold);text-transform:uppercase;margin-bottom:22px}
 .kick::before{content:"";width:34px;height:1px;background:rgba(233,201,140,.6)}
-.display{margin:0;font-weight:200;font-size:clamp(46px,6.4vw,96px);line-height:1.02;letter-spacing:-.03em;color:#FBF6E9;
+.display{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(42px,5.6vw,84px);line-height:1.06;letter-spacing:.01em;color:#FBF6E9;
   text-shadow:0 4px 44px rgba(0,10,6,.8)}
-.display em{font-family:var(--serif);font-style:italic;color:var(--gold-hi);font-weight:400}
+.display em{font-family:'Maplestory';font-style:normal;color:var(--gold-hi);font-weight:700}
 .sub{margin:26px 0 0;font-size:clamp(15.5px,1.3vw,19px);font-weight:300;line-height:1.7;color:var(--dim);max-width:32ch;word-break:keep-all}
 .byline{margin-top:36px;display:flex;align-items:center;gap:14px;font-family:var(--mono);font-size:10.5px;letter-spacing:.24em;color:#DCC99F}
 .byline::before{content:"";width:30px;height:1px;background:rgba(233,201,140,.6)}
@@ -131,9 +142,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .idx b{font-family:var(--serif);font-style:italic;font-weight:400;font-size:22px;letter-spacing:0;color:var(--gold-hi);line-height:1}
 .idx i{width:30px;height:1px;background:rgba(233,201,140,.5)}
 .idx em{font-style:normal;color:var(--faint)}
-h2{margin:0;font-weight:300;font-size:clamp(30px,3.4vw,50px);line-height:1.14;letter-spacing:-.025em;color:#F8F2E3;text-shadow:0 3px 30px rgba(0,8,5,.75)}
+h2{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(27px,3.1vw,46px);line-height:1.2;letter-spacing:.01em;color:#F8F2E3;text-shadow:0 3px 30px rgba(0,8,5,.75)}
 h2 em{font-family:var(--serif);font-style:italic;color:var(--gold-hi);font-weight:400}
-h2 .thin{color:#C9BFA6}
+h2 .thin{font-family:'Maplestory';font-weight:300;color:#C9BFA6}
 .lead{margin:20px 0 0;font-size:clamp(14.5px,1.1vw,17.5px);font-weight:300;line-height:1.78;color:var(--dim);max-width:38ch;word-break:keep-all}
 .points{margin:24px 0 0;padding:0;list-style:none;max-width:400px}
 .points li{display:flex;gap:16px;align-items:baseline;padding:11px 0;border-top:1px solid var(--line2)}
@@ -148,7 +159,7 @@ h2 .thin{color:#C9BFA6}
 .stats .l{margin-top:10px;font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;color:var(--gold)}
 .stats .d{margin-top:5px;font-size:12px;line-height:1.5;color:var(--faint)}
 .quote{margin:24px 0 0;padding:2px 0 2px 22px;border-left:1px solid rgba(233,201,140,.65);max-width:500px}
-.quote p{margin:0;font-family:var(--serif);font-style:italic;font-size:clamp(21px,2.1vw,31px);line-height:1.3;letter-spacing:-.005em;color:#FBF3DF;text-wrap:balance}
+.quote p{margin:0;font-family:var(--display);font-style:normal;font-weight:400;font-size:clamp(19px,1.85vw,27px);line-height:1.42;letter-spacing:.01em;color:#FBF3DF;text-wrap:balance}
 .quote cite{display:block;margin-top:12px;font-style:normal;font-family:var(--mono);font-size:9.5px;letter-spacing:.24em;color:var(--gold)}
 .rows{margin:24px 0 0;max-width:450px}
 .rows .r{display:grid;grid-template-columns:40px 1fr;gap:14px;padding:13px 0;border-top:1px solid var(--line2)}
@@ -169,7 +180,7 @@ h2 .thin{color:#C9BFA6}
 .scene--cover .copy::before{display:none}
 .scene--cover .copy::after{display:none}
 .scene--cover .kick{justify-content:flex-start}
-.scene--cover .display{font-size:clamp(46px,5.6vw,88px);font-weight:200}
+.scene--cover .display{font-size:clamp(40px,5.2vw,80px);font-weight:400}
 .scene--cover .sub{margin:16px 0 0;max-width:40ch}
 .scene--cover .byline{justify-content:flex-start;margin-top:22px}
 .scene--cover .byline::before{display:block}
@@ -232,8 +243,8 @@ body.drawer-open #scrim{background:radial-gradient(110% 100% at 30% 50%, rgba(2,
 .d-close:hover{border-color:var(--gold-hi);background:rgba(233,201,140,.1)}
 .d-tags{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px}
 .d-tags span{font-family:var(--mono);font-size:9px;letter-spacing:.18em;padding:5px 9px;border:1px solid rgba(233,201,140,.36);color:#F0DDAD;background:rgba(233,201,140,.05)}
-#dTitle{margin:0;font-weight:300;font-size:clamp(26px,2.4vw,34px);line-height:1.18;letter-spacing:-.02em;color:#FCF6E8}
-#dSub{margin:12px 0 0;font-family:var(--serif);font-style:italic;font-size:19px;line-height:1.35;color:var(--gold-hi)}
+#dTitle{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(23px,2.2vw,30px);line-height:1.24;letter-spacing:.01em;color:#FCF6E8}
+#dSub{margin:12px 0 0;font-family:'Maplestory';font-style:normal;font-weight:400;font-size:16px;line-height:1.45;color:var(--gold-hi)}
 #dDesc{margin:20px 0 0;font-size:14px;line-height:1.8;color:var(--dim);font-weight:300;word-break:keep-all}
 .d-sep{height:1px;margin:24px 0 4px;background:linear-gradient(90deg,rgba(233,201,140,.55),rgba(233,201,140,0))}
 #dPoints{margin:0;padding:0;list-style:none}
@@ -268,19 +279,19 @@ body.drawer-open #scrim{background:radial-gradient(110% 100% at 30% 50%, rgba(2,
   .scene{justify-content:flex-start;align-items:flex-end;padding:14vh 20px 11vh;min-height:118vh}
   .copy{width:100%;max-width:520px}
   .copy::after{display:none}
-  .display{font-size:clamp(42px,12vw,66px)}
-  .scene--cover .display{font-size:clamp(38px,11.2vw,60px)}
+  .display{font-size:clamp(36px,10.8vw,58px)}
+  .scene--cover .display{font-size:clamp(34px,10vw,56px)}
   .scene--cover{min-height:100vh;justify-content:flex-start;align-items:flex-end;padding:8vh 20px 8vh}
   .scene--cover .copy{width:100%;max-width:520px}
   .scene--cover .lore{max-width:430px}
   .scene--cover .kick::before{display:block}
   .scene--cover .byline::before{display:block}
-  h2{font-size:clamp(28px,7.8vw,42px)}
+  h2{font-size:clamp(25px,6.8vw,38px)}
   .sub,.lead{font-size:15px}
   .stats>div{padding:14px 10px 2px 0}
   .stats>div+div{padding-left:11px}
   .stats .v{font-size:24px}
-  .quote p{font-size:21px}
+  .quote p{font-size:20px}
   .scrollcue{display:none}
   #badge{display:none}
   #drawer{top:auto;left:0;right:0;bottom:0;width:100%;max-height:82vh;border-right:0;border-top:1px solid rgba(233,201,140,.35);transform:translateY(104%);padding:24px 22px calc(26px + env(safe-area-inset-bottom))}
@@ -452,7 +463,7 @@ body.drawer-open #scrim{background:radial-gradient(110% 100% at 30% 50%, rgba(2,
 <script src="vendor/three.min.js"></script>
 <script src="vendor/gltf-loader.js"></script>
 <script src="vendor/rgbe-loader.js"></script>
-<script src="vendor/ramhead-data.js"></script>
+<script src="vendor/vrm-hero.js"></script>
 <script>
 (function(){
 'use strict';
@@ -476,13 +487,13 @@ function b64bytes(b64){var bin=atob(b64),n=bin.length,out=new Uint8Array(n);for(
 ===================================================================== */
 var EX={
   vanguard:{
-    no:'EX-00 · 기사', tags:['주인공','유물 기사','황혼의 성소'],
-    title:'VANGUARD-RELIC · 유물원의 기사',
-    sub:'양의 뿔 머리 장갑을 쓴 흑요석 안드로이드',
-    desc:'[이 세계의 주인공을 소개하는 문단. 왜 폐쇄된 유물원을 지키는지, 어떤 갑옷과 장갑을 걸쳤는지 한두 문장으로 적는다.]',
-    points:[['i','[장갑] 앤티크 황동으로 주조한 양의 뿔 머리 장갑, 두개골에 밀착'],['ii','[갑주] 흑요석 에메랄드 옻칠 갑옷과 황동 장식'],['iii','[동작] 정지 · 질주 · 도약 · 활공 4단 스크롤 안무']],
-    foot:'<b>기록</b> EX-00 · 유물원의 기사 · 황혼의 성소',
-    lore:'[세계관 기록] 버려진 성소를 지키는 흑요석 기사. 황동 뿔 장갑에 스며든 이끼 향이 오래된 성소의 기도를 증언한다.'
+    no:'EX-00 · 주인공', tags:['주인공','2027 정미년','황혼의 성소'],
+    title:'SHEEP GIRL 2027 · 성소의 여주',
+    sub:'양뿔과 크림빛 곱슬머리, 홍백 기모노 차림의 새해 주인공',
+    desc:'[이 세계의 주인공을 소개하는 문단. 왜 황혼의 유물원에 머무는지, 어떤 옷차림으로 성소를 거니는지 한두 문장으로 적는다.]',
+    points:[['i','[외형] 크림빛 곱슬머리와 양뿔, 홍백 기모노 상의와 진홍 하카마'],['ii','[동작] 정지 · 보행 · 질주 · 도약 · 활공을 스크롤에 맞춰 잇는 안무'],['iii','[생동] 눈 깜빡임과 미소, 옷고름과 소매의 스프링 리깅']],
+    foot:'<b>기록</b> EX-00 · 성소의 여주 · 황혼의 유물원',
+    lore:'[세계관 기록] 버려진 성소를 거니는 정미년의 양머리 여주. 자카란다 꽃잎이 떨어지는 황혼의 길을 붉은 하카마가 스친다.'
   },
   lantern:{
     no:'EX-01 · 등', tags:['EXHIBIT 01','조명','앤티크 램프'],
@@ -713,7 +724,7 @@ function webglProbe(){
 /* =====================================================================
    6. WEBGL WORLD — REAL CC0 ENVIRONMENT (Poly Haven GLB · HDRI · PBR)
 ===================================================================== */
-var CFG={"hdri":"vendor/hdri/river_walk_1_2k.hdr","sky":{"rot":3.7416,"tint":16771524,"bright":1.02,"contrast":1.34,"cobaltTint":[1.26,0.98,0.62],"cobaltAmt":0.55,"horizonCol":[1.0,0.6,0.2],"horizonAmt":0.72,"sunCol":[1.35,0.86,0.38],"sunGlow":1.15,"storm":0.38},"exposure":1.14,"post":{"exposure":1.08,"sat":1.15,"contrast":1.13,"lift":[-0.008,0.002,0.004],"gain":[1.035,1.0,0.955],"dither":1.0},"fog":{"color":1582618,"density":0.0044},"ribbonOp":0.5,"envProps":1.05,"propHue":16773852,"propTint":0.95,"exEnv":1.15,"exCol":1.0,"halo":[1.35,0.95,0.38],"rimColor":[1.0,0.78,0.42],"rimHero":1.05,"rimHeroCol":[1.35,0.9,0.42],"rimMetal":0.38,"rimProp":0.2,"rimPlant":0.15,"rimTerrain":0.1,"stoneNS":1.36,"stoneClear":0.34,"stoneClearRough":0.5,"stoneRoughMul":0.88,"stoneMetal":0.02,"metalness":0.92,"metalRough":0.24,"metalClear":0.64,"metalClearRough":0.15,"plantRough":0.58,"plantClear":0.24,"exKind":"metal","airRun":[0.62,0.18],"modelKind":{"soldier":"metal","lantern":"metal","brassvase":"metal","calathea":"plant","gothic_statue":"stone","jacaranda_tree":"plant","rock_face_02":"stone","mountainside":"stone","boulder_01":"stone","rock_moss_set_01":"stone","fern_02":"plant","shrub_02":"plant","shrub_03":"plant","dead_tree_trunk_02":"wood","tree_stump_01":"wood","root_cluster_01":"wood","modular_fort_01":"stone","large_castle_door":"wood","stone_fire_pit":"stone","brass_candleholders":"metal"},"models":["soldier","lantern","brassvase","calathea","gothic_statue","jacaranda_tree","rock_face_02","mountainside","boulder_01","rock_moss_set_01","fern_02","shrub_02","shrub_03","dead_tree_trunk_02","tree_stump_01","root_cluster_01","modular_fort_01","large_castle_door","stone_fire_pit","brass_candleholders"],"terrain":{"base":"assets/terrain/forestfloor","size":900,"seg":240,"ox":0,"oz":-60,"tile":14,"tileD":70,"dispAmp":2.2,"corridor":7.4,"wallH":15,"wallStart":11,"wallFull":40,"wall2H":52,"wall2Start":54,"wall2Full":230,"color":15919314,"ns":1.36,"env":0.85,"detailScale":0.33,"detailAmt":0.2},"lights":{"hemi":[16769972,1055244,0.28],"key":[16770232,4.4],"rim":[16761456,3.6],"fill":[16771528,1.55],"bounce":[16763256,0.95],"warm":[16754250,2.8]},"extraWarm":[16752720,2.3,22,-3.2,1.5,-142],"warmPos":[-2.9,1.35,-99.5],"hero":{"file":"soldier","visor":"visor","body":{"color":1324072,"metalness":0.8,"roughness":0.33,"clearcoat":0.68,"clearcoatRoughness":0.18,"envMapIntensity":1.85,"sheen":0.4,"sheenColor":5223820,"sheenRoughness":0.65},"joint":{"color":396553,"metalness":0.6,"roughness":0.5,"envMapIntensity":0.7},"visorMat":{"color":14266986,"metalness":1.0,"roughness":0.2,"clearcoat":0.3,"clearcoatRoughness":0.2,"envMapIntensity":1.75},"mask":{"color":12557408,"metalness":1.0,"roughness":0.22,"clearcoat":0.46,"clearcoatRoughness":0.16,"envMapIntensity":1.88,"k":1.6,"up":0.64,"fwd":-0.29,"eye":[1.9,1.25,0.45],"eyePos":[0.15,0.135,0.235]},"front":-1,"startGate":[0.062,0.09],"turnInPlace":[0.01,0.058],"coverYaw":3.141592653589793,"glideTilt":0.92},"artifacts":{"kind":"forest"},"mist":{"count":6,"color":[1.0,0.82,0.5],"opacity":0.07,"z0":12,"z1":-200,"additive":false,"yBase":0.35,"ySpan":2.2},"godrays":{"color":[1.0,0.72,0.3],"opacity":0.14,"len":30,"rTop":0.45,"rBot":2.6,"spots":[[-4.5,1.2,-10,1.0,0.066],[3.8,1.2,-24,1.1,0.0715],[-2.8,1.2,-40,1.25,0.0715],[4.2,1.2,-58,1.2,0.0715],[-3.8,1.2,-76,1.3,0.0715],[2.6,1.3,-96,1.5,0.077],[-3.4,1.4,-120,1.5,0.066],[3.0,1.4,-145,1.6,0.066],[0.5,1.4,-175,1.7,0.0605]]},"flames":[[-2.9,0.95,-99.5,1.35,0.92],[-2.9,0.72,-99.5,0.78,0.72],[-3.4,0.95,-142,1.45,0.92],[-3.4,0.72,-142,0.82,0.72]],"aoSpots":[[0.3,-98.0,null,4.0,0.55],[3.2,-101,null,1.4,0.5],[-2.9,-99.5,null,1.9,0.55],[0.2,-115.5,null,4.4,0.5],[0.2,-138,null,4.4,0.5],[-3.4,-142,null,2.0,0.55],[0.2,-180,null,5.0,0.5]],"props":[["jacaranda_tree",-13.0,-7,0.62,20,-0.5,0,0,1],["jacaranda_tree",12.5,-13,0.58,140,-0.5,0,0,1],["jacaranda_tree",-13.5,-28,0.66,250,-0.6,0,0,1],["jacaranda_tree",13.5,-46,0.58,80,-0.5,0,0,1],["jacaranda_tree",-13.0,-56,0.68,300,-0.6,0,0,1],["jacaranda_tree",13.5,-68,0.6,10,-0.6,0,0,1],["jacaranda_tree",-13.5,-86,0.64,200,-0.5,0,0,1],["jacaranda_tree",13.0,-98,0.6,100,-0.5,0,0,1],["jacaranda_tree",-18.5,-22,0.85,0,-1.4,0,0,0,1],["jacaranda_tree",18.5,-78,0.85,10,-1.4,0,0,0,1],["jacaranda_tree",0.5,-140,0.95,200,-1.8,0,0,0,1],["mountainside",-23,-8,3.0,30,-2.5,0,6,1],["mountainside",25,-18,3.2,-40,-2.6,0,-6,1],["rock_face_02",-15.5,-19,2.6,50,-1.2,0,0,1],["mountainside",-25,-46,3.6,70,-3,0,0,1],["rock_face_02",15.8,-36,2.4,-20,-1.2,0,0,1],["mountainside",27,-56,3.4,15,-3,0,0,1],["rock_face_02",-15,-70,2.8,10,-1.4,0,0,1],["mountainside",-28,-86,3.8,-35,-3,0,0,1],["mountainside",26,-98,3.6,45,-3,0,0,1],["rock_face_02",-15.5,-112,3.0,60,-1.5,0,0,1],["rock_face_02",14.5,-124,2.8,-30,-1.5,0,0,1],["mountainside",-54,20,6.0,10,-6,0,0,0,1],["mountainside",58,-20,6.2,-25,-6,0,0,0,1],["mountainside",54,-122,6.5,-15,-8,0,0,0,1],["fern_02",-4.9,-5.5,1.9,30,-0.05,0,0,0],["fern_02",4.8,-9.5,1.7,120,-0.05,0,0,0],["fern_02",-5.3,-15,2.1,200,-0.05,0,0,0],["fern_02",5.6,-21,1.9,70,-0.05,0,0,0],["fern_02",-5.0,-33,2.0,150,-0.05,0,0,0],["fern_02",5.2,-38,1.8,20,-0.05,0,0,0],["fern_02",-5.6,-49,2.2,90,-0.05,0,0,0],["fern_02",5.4,-57,1.9,260,-0.05,0,0,0],["fern_02",-5.2,-67,2.0,10,-0.05,0,0,0],["fern_02",5.8,-75,2.1,190,-0.05,0,0,0],["fern_02",-5.4,-84,1.9,60,-0.05,0,0,0],["fern_02",5.2,-91,2.0,300,-0.05,0,0,0],["fern_02",-5.8,-101,2.2,130,-0.05,0,0,0],["fern_02",6.0,-108,2.0,40,-0.05,0,0,0],["shrub_02",-7.4,-13,1.0,30,-0.15,0,0,1],["shrub_02",8.2,-24,1.15,140,-0.15,0,0,1],["shrub_02",-8.0,-44,1.1,250,-0.15,0,0,1],["shrub_02",7.8,-60,1.05,80,-0.15,0,0,1],["shrub_02",-7.6,-72,1.2,310,-0.15,0,0,1],["shrub_02",8.4,-82,1.1,20,-0.15,0,0,1],["shrub_03",-6.2,-9,2.6,0,-0.05,0,0,0],["shrub_03",6.4,-30,2.8,80,-0.05,0,0,0],["shrub_03",-6.0,-40,2.5,160,-0.05,0,0,0],["shrub_03",6.2,-54,2.7,230,-0.05,0,0,0],["shrub_03",-6.4,-78,2.6,300,-0.05,0,0,0],["rock_moss_set_01",-6.6,-26,0.9,20,-0.25,0,0,1],["rock_moss_set_01",6.8,-48,0.85,160,-0.25,0,0,1],["rock_moss_set_01",-6.8,-80,0.95,240,-0.25,0,0,1],["boulder_01",-5.2,-36,1.7,40,-0.3,0,0,1],["boulder_01",5.6,-66,1.9,110,-0.3,0,0,1],["boulder_01",-5.6,-92,1.5,70,-0.3,0,0,1],["dead_tree_trunk_02",-6.4,-52,1.3,40,0.08,0,0,1],["dead_tree_trunk_02",6.2,-80,1.1,-30,0.05,0,0,1],["tree_stump_01",-5.0,-22,1.2,10,-0.05,0,0,1],["tree_stump_01",4.8,-46,1.05,100,-0.05,0,0,1],["root_cluster_01",-5.4,-60,1.6,20,-0.15,0,0,1],["root_cluster_01",5.4,-97,1.4,-40,-0.15,0,0,1],["stone_fire_pit",-2.9,-99.5,1.15,0,-0.08,0,0,1],["large_castle_door",0.2,-114.75,1.55,0,0,0,0,0],["brass_candleholders",4.6,-102.5,2.1,20,0,0,0,1],["jacaranda_tree",-16.5,-34,0.72,40,-0.7,0,0,0,1],["jacaranda_tree",16.5,-56,0.74,120,-0.7,0,0,0,1],["jacaranda_tree",-17.0,-74,0.76,200,-0.7,0,0,0,1],["jacaranda_tree",16.8,-112,0.78,20,-0.8,0,0,0,1],["jacaranda_tree",-17.5,-144,0.82,90,-0.8,0,0,0,1],["jacaranda_tree",18.0,-178,0.88,300,-0.9,0,0,0,1],["jacaranda_tree",-22.0,-196,1.0,80,-1.4,0,0,0,1],["jacaranda_tree",22.0,-212,1.0,200,-1.4,0,0,0,1],["jacaranda_tree",1.5,-196,0.98,30,-1.6,0,0,0,1],["fern_02",-4.2,-30,1.7,15,-0.05,0,0,0],["fern_02",4.4,-70,1.8,95,-0.05,0,0,0],["fern_02",-4.4,-90,1.8,175,-0.05,0,0,0],["fern_02",-5.2,-118,2.0,20,-0.05,0,0,0],["fern_02",5.4,-124,2.1,110,-0.05,0,0,0],["fern_02",-5.6,-132,2.2,200,-0.05,0,0,0],["fern_02",5.8,-140,2.1,290,-0.05,0,0,0],["fern_02",-5.4,-150,2.0,40,-0.05,0,0,0],["fern_02",5.6,-158,2.2,130,-0.05,0,0,0],["fern_02",-6.0,-170,2.1,220,-0.05,0,0,0],["fern_02",6.2,-180,2.0,310,-0.05,0,0,0],["fern_02",-5.8,-194,2.2,70,-0.05,0,0,0],["fern_02",6.0,-206,2.1,160,-0.05,0,0,0],["shrub_02",-8.6,-100,1.15,40,-0.15,0,0,1],["shrub_02",8.8,-116,1.1,150,-0.15,0,0,1],["shrub_02",-8.4,-134,1.2,260,-0.15,0,0,1],["shrub_02",8.6,-152,1.15,70,-0.15,0,0,1],["shrub_02",-8.8,-170,1.2,170,-0.15,0,0,1],["shrub_02",8.6,-186,1.1,280,-0.15,0,0,1],["shrub_03",6.4,-112,2.8,210,-0.05,0,0,0],["shrub_03",-6.2,-124,2.6,20,-0.05,0,0,0],["shrub_03",6.0,-138,2.9,100,-0.05,0,0,0],["shrub_03",-6.4,-156,2.7,180,-0.05,0,0,0],["shrub_03",6.2,-172,2.8,260,-0.05,0,0,0],["shrub_03",-6.4,-190,2.6,340,-0.05,0,0,0],["lantern",-4.4,-132,1.5,20,0.0,0,0,1],["lantern",4.6,-134,1.5,100,0.0,0,0,1],["lantern",-4.8,-146,1.6,200,0.0,0,0,0],["lantern",5.0,-150,1.5,280,0.0,0,0,0],["lantern",1.2,-164,1.6,60,0.0,0,0,0],["brass_candleholders",-2.2,-100.6,2.2,40,0,0,0,1],["brass_candleholders",2.4,-102.0,2.0,200,0,0,0,1],["brass_candleholders",-2.6,-143.0,2.2,80,0,0,0,1],["brass_candleholders",2.6,-145.5,2.1,240,0,0,0,1],["stone_fire_pit",-3.4,-142.0,1.3,30,-0.08,0,0,1],["stone_fire_pit",3.6,-156.0,1.1,110,-0.08,0,0,1],["boulder_01",-5.8,-126,1.8,30,-0.3,0,0,1],["boulder_01",5.8,-148,2.0,100,-0.3,0,0,1],["boulder_01",-6.0,-166,1.7,40,-0.3,0,0,1],["rock_moss_set_01",6.8,-130,1.0,50,-0.25,0,0,1],["rock_moss_set_01",-6.8,-150,1.05,170,-0.25,0,0,1],["rock_moss_set_01",6.6,-176,1.0,290,-0.25,0,0,1],["root_cluster_01",-5.8,-140,1.7,30,-0.15,0,0,1],["root_cluster_01",5.6,-164,1.6,110,-0.15,0,0,1],["tree_stump_01",5.4,-124,1.2,60,-0.05,0,0,1],["tree_stump_01",-5.2,-158,1.15,150,-0.05,0,0,1],["dead_tree_trunk_02",-6.8,-136,1.3,20,0.08,0,0,1],["dead_tree_trunk_02",6.6,-190,1.25,70,0.05,0,0,1],["mountainside",-70,-70,8.0,30,-9,0,0,0,1],["mountainside",72,-90,8.4,-30,-9,0,0,0,1],["mountainside",-64,-160,9.0,60,-11,0,0,0,1],["mountainside",68,-188,9.4,-50,-11,0,0,0,1],["mountainside",0,-240,11.0,20,-13,0,0,0,1],["mountainside",-50,60,7.0,15,-8,0,0,0,1],["mountainside",54,70,7.2,-25,-8,0,0,0,1],["mountainside",2,150,8.5,40,-10,0,0,0,1]],"fort":[["wall_thin_straight_04",6.4,-14,0.9,84,-0.35,0,0,1],["wall_thin_gate_01",0.3,-98.0,1.15,0,-0.35,0,0,1],["wall_thin_straight_02",-10.2,-27,0.8,8,-0.6,0,0,1],["wall_thin_straight_02",10.6,-31,0.8,-6,-0.6,0,0,1],["tower_round",15.5,-53,0.5,20,-1.0,0,0,1],["wall_thin_corner_02",-11.8,-48,0.75,25,-0.6,0,0,1],["wall_thick_straight_01",12.0,-63,0.7,15,-0.8,0,0,1],["wall_thin_straight_03",-11.0,-104,0.85,0,-0.5,0,0,1],["wall_thin_straight_04",11.0,-104,0.85,0,-0.5,0,0,1],["wall_thin_gate_01",0.2,-115.5,1.12,0,-0.3,0,0,1],["tower_round",-13.0,-124.0,0.6,0,-1.0,0,0,1],["tower_round",13.6,-126.0,0.62,0,-1.0,0,0,1],["wall_thin_straight_02",-10.6,-130.0,0.85,4,-0.8,0,0,1],["wall_thin_straight_03",11.0,-132.0,0.85,-4,-0.8,0,0,1],["wall_thin_gate_01",0.2,-138.0,1.15,0,-0.35,0,0,1],["tower_round",-12.0,-152.0,0.7,0,-1.1,0,0,1],["wall_thin_straight_04",-11.2,-160.0,0.85,2,-0.8,0,0,1],["tower_round",14.0,-168.0,0.75,0,-1.2,0,0,1],["wall_thin_straight_01",11.6,-170.0,0.9,-2,-0.9,0,0,1],["wall_thin_gate_01",0.2,-180.0,1.3,0,-0.35,0,0,1],["wall_thin_straight_02",-12.0,-190.0,0.9,4,-0.9,0,0,1],["wall_thin_straight_03",12.4,-196.0,0.9,-4,-0.9,0,0,1],["tower_round",-14.5,-208.0,0.85,0,-1.3,0,0,1],["tower_round",14.8,-212.0,0.88,0,-1.3,0,0,1]],"exhibits":[{"id":"lantern","model":"lantern","size":1.05,"x":-3.05,"z":-27.6,"y":2.15,"spin":0.16,"haloR":0.95,"light":[16756835,2.6,12]},{"id":"brassvase","model":"brassvase","size":1.35,"x":2.75,"z":-45.6,"y":2.25,"spin":-0.3,"haloR":1.12,"light":[16764042,3.2,8]},{"id":"calathea","model":"calathea","size":1.15,"x":-3.0,"z":-66.5,"gy":1.95,"spin":0.22,"haloR":1.0,"light":[16764042,3.0,8]},{"id":"statue","model":"gothic_statue","size":2.35,"x":3.2,"z":-101,"gy":1.18,"spin":0.1,"haloR":1.6,"light":[16760944,1.6,9]}],"vfx":{"files":["smoke_a.png","smoke_b.png","glow.png","spark.png","flame.png","fire.png","leaf_atlas.png"]}};
+var CFG={"hdri":"vendor/hdri/river_walk_1_2k.hdr","sky":{"rot":3.7416,"tint":16771524,"bright":1.02,"contrast":1.34,"cobaltTint":[1.26,0.98,0.62],"cobaltAmt":0.55,"horizonCol":[1.0,0.6,0.2],"horizonAmt":0.72,"sunCol":[1.35,0.86,0.38],"sunGlow":1.15,"storm":0.38},"exposure":1.14,"post":{"exposure":1.08,"sat":1.15,"contrast":1.13,"lift":[-0.008,0.002,0.004],"gain":[1.035,1.0,0.955],"dither":1.0},"fog":{"color":1582618,"density":0.0044},"ribbonOp":0.5,"envProps":1.05,"propHue":16773852,"propTint":0.95,"exEnv":1.15,"exCol":1.0,"halo":[1.35,0.95,0.38],"rimColor":[1.0,0.78,0.42],"rimHero":1.05,"rimHeroCol":[1.35,0.9,0.42],"rimMetal":0.38,"rimProp":0.2,"rimPlant":0.15,"rimTerrain":0.1,"stoneNS":1.36,"stoneClear":0.34,"stoneClearRough":0.5,"stoneRoughMul":0.88,"stoneMetal":0.02,"metalness":0.92,"metalRough":0.24,"metalClear":0.64,"metalClearRough":0.15,"plantRough":0.58,"plantClear":0.24,"exKind":"metal","airRun":[0.62,0.18],"modelKind":{"lantern":"metal","brassvase":"metal","calathea":"plant","gothic_statue":"stone","jacaranda_tree":"plant","rock_face_02":"stone","mountainside":"stone","boulder_01":"stone","rock_moss_set_01":"stone","fern_02":"plant","shrub_02":"plant","shrub_03":"plant","dead_tree_trunk_02":"wood","tree_stump_01":"wood","root_cluster_01":"wood","modular_fort_01":"stone","large_castle_door":"wood","stone_fire_pit":"stone","brass_candleholders":"metal"},"models":["lantern","brassvase","calathea","gothic_statue","jacaranda_tree","rock_face_02","mountainside","boulder_01","rock_moss_set_01","fern_02","shrub_02","shrub_03","dead_tree_trunk_02","tree_stump_01","root_cluster_01","modular_fort_01","large_castle_door","stone_fire_pit","brass_candleholders"],"terrain":{"base":"assets/terrain/forestfloor","size":900,"seg":240,"ox":0,"oz":-60,"tile":14,"tileD":70,"dispAmp":2.2,"corridor":7.4,"wallH":15,"wallStart":11,"wallFull":40,"wall2H":52,"wall2Start":54,"wall2Full":230,"color":15919314,"ns":1.36,"env":0.85,"detailScale":0.33,"detailAmt":0.2},"lights":{"hemi":[16769972,1055244,0.28],"key":[16770232,4.4],"rim":[16761456,3.6],"fill":[16771528,1.55],"bounce":[16763256,0.95],"warm":[16754250,2.8]},"extraWarm":[16752720,2.3,22,-3.2,1.5,-142],"warmPos":[-2.9,1.35,-99.5],"hero":{"vrm":"assets/sheepgirl.vrm","front":-1,"height":1.5,"glideTilt":0.92,"airT":[0.3,0.115],"startGate":[0.062,0.09],"material":{"roughness":0.86,"metalness":0.0,"envMapIntensity":0.55,"doubleSide":true,"castShadow":true},"turnInPlace":[0.01,0.058],"coverYaw":3.141592653589793},"artifacts":{"kind":"forest"},"mist":{"count":6,"color":[1.0,0.82,0.5],"opacity":0.07,"z0":12,"z1":-200,"additive":false,"yBase":0.35,"ySpan":2.2},"godrays":{"color":[1.0,0.72,0.3],"opacity":0.14,"len":30,"rTop":0.45,"rBot":2.6,"spots":[[-4.5,1.2,-10,1.0,0.066],[3.8,1.2,-24,1.1,0.0715],[-2.8,1.2,-40,1.25,0.0715],[4.2,1.2,-58,1.2,0.0715],[-3.8,1.2,-76,1.3,0.0715],[2.6,1.3,-96,1.5,0.077],[-3.4,1.4,-120,1.5,0.066],[3.0,1.4,-145,1.6,0.066],[0.5,1.4,-175,1.7,0.0605]]},"flames":[[-2.9,0.95,-99.5,1.35,0.92],[-2.9,0.72,-99.5,0.78,0.72],[-3.4,0.95,-142,1.45,0.92],[-3.4,0.72,-142,0.82,0.72]],"aoSpots":[[0.3,-98.0,null,4.0,0.55],[3.2,-101,null,1.4,0.5],[-2.9,-99.5,null,1.9,0.55],[0.2,-115.5,null,4.4,0.5],[0.2,-138,null,4.4,0.5],[-3.4,-142,null,2.0,0.55],[0.2,-180,null,5.0,0.5]],"props":[["jacaranda_tree",-13.0,-7,0.62,20,-0.5,0,0,1],["jacaranda_tree",12.5,-13,0.58,140,-0.5,0,0,1],["jacaranda_tree",-13.5,-28,0.66,250,-0.6,0,0,1],["jacaranda_tree",13.5,-46,0.58,80,-0.5,0,0,1],["jacaranda_tree",-13.0,-56,0.68,300,-0.6,0,0,1],["jacaranda_tree",13.5,-68,0.6,10,-0.6,0,0,1],["jacaranda_tree",-13.5,-86,0.64,200,-0.5,0,0,1],["jacaranda_tree",13.0,-98,0.6,100,-0.5,0,0,1],["jacaranda_tree",-18.5,-22,0.85,0,-1.4,0,0,0,1],["jacaranda_tree",18.5,-78,0.85,10,-1.4,0,0,0,1],["jacaranda_tree",0.5,-140,0.95,200,-1.8,0,0,0,1],["mountainside",-23,-8,3.0,30,-2.5,0,6,1],["mountainside",25,-18,3.2,-40,-2.6,0,-6,1],["rock_face_02",-15.5,-19,2.6,50,-1.2,0,0,1],["mountainside",-25,-46,3.6,70,-3,0,0,1],["rock_face_02",15.8,-36,2.4,-20,-1.2,0,0,1],["mountainside",27,-56,3.4,15,-3,0,0,1],["rock_face_02",-15,-70,2.8,10,-1.4,0,0,1],["mountainside",-28,-86,3.8,-35,-3,0,0,1],["mountainside",26,-98,3.6,45,-3,0,0,1],["rock_face_02",-15.5,-112,3.0,60,-1.5,0,0,1],["rock_face_02",14.5,-124,2.8,-30,-1.5,0,0,1],["mountainside",-54,20,6.0,10,-6,0,0,0,1],["mountainside",58,-20,6.2,-25,-6,0,0,0,1],["mountainside",54,-122,6.5,-15,-8,0,0,0,1],["fern_02",-4.9,-5.5,1.9,30,-0.05,0,0,0],["fern_02",4.8,-9.5,1.7,120,-0.05,0,0,0],["fern_02",-5.3,-15,2.1,200,-0.05,0,0,0],["fern_02",5.6,-21,1.9,70,-0.05,0,0,0],["fern_02",-5.0,-33,2.0,150,-0.05,0,0,0],["fern_02",5.2,-38,1.8,20,-0.05,0,0,0],["fern_02",-5.6,-49,2.2,90,-0.05,0,0,0],["fern_02",5.4,-57,1.9,260,-0.05,0,0,0],["fern_02",-5.2,-67,2.0,10,-0.05,0,0,0],["fern_02",5.8,-75,2.1,190,-0.05,0,0,0],["fern_02",-5.4,-84,1.9,60,-0.05,0,0,0],["fern_02",5.2,-91,2.0,300,-0.05,0,0,0],["fern_02",-5.8,-101,2.2,130,-0.05,0,0,0],["fern_02",6.0,-108,2.0,40,-0.05,0,0,0],["shrub_02",-7.4,-13,1.0,30,-0.15,0,0,1],["shrub_02",8.2,-24,1.15,140,-0.15,0,0,1],["shrub_02",-8.0,-44,1.1,250,-0.15,0,0,1],["shrub_02",7.8,-60,1.05,80,-0.15,0,0,1],["shrub_02",-7.6,-72,1.2,310,-0.15,0,0,1],["shrub_02",8.4,-82,1.1,20,-0.15,0,0,1],["shrub_03",-6.2,-9,2.6,0,-0.05,0,0,0],["shrub_03",6.4,-30,2.8,80,-0.05,0,0,0],["shrub_03",-6.0,-40,2.5,160,-0.05,0,0,0],["shrub_03",6.2,-54,2.7,230,-0.05,0,0,0],["shrub_03",-6.4,-78,2.6,300,-0.05,0,0,0],["rock_moss_set_01",-6.6,-26,0.9,20,-0.25,0,0,1],["rock_moss_set_01",6.8,-48,0.85,160,-0.25,0,0,1],["rock_moss_set_01",-6.8,-80,0.95,240,-0.25,0,0,1],["boulder_01",-5.2,-36,1.7,40,-0.3,0,0,1],["boulder_01",5.6,-66,1.9,110,-0.3,0,0,1],["boulder_01",-5.6,-92,1.5,70,-0.3,0,0,1],["dead_tree_trunk_02",-6.4,-52,1.3,40,0.08,0,0,1],["dead_tree_trunk_02",6.2,-80,1.1,-30,0.05,0,0,1],["tree_stump_01",-5.0,-22,1.2,10,-0.05,0,0,1],["tree_stump_01",4.8,-46,1.05,100,-0.05,0,0,1],["root_cluster_01",-5.4,-60,1.6,20,-0.15,0,0,1],["root_cluster_01",5.4,-97,1.4,-40,-0.15,0,0,1],["stone_fire_pit",-2.9,-99.5,1.15,0,-0.08,0,0,1],["large_castle_door",0.2,-114.75,1.55,0,0,0,0,0],["brass_candleholders",4.6,-102.5,2.1,20,0,0,0,1],["jacaranda_tree",-16.5,-34,0.72,40,-0.7,0,0,0,1],["jacaranda_tree",16.5,-56,0.74,120,-0.7,0,0,0,1],["jacaranda_tree",-17.0,-74,0.76,200,-0.7,0,0,0,1],["jacaranda_tree",16.8,-112,0.78,20,-0.8,0,0,0,1],["jacaranda_tree",-17.5,-144,0.82,90,-0.8,0,0,0,1],["jacaranda_tree",18.0,-178,0.88,300,-0.9,0,0,0,1],["jacaranda_tree",-22.0,-196,1.0,80,-1.4,0,0,0,1],["jacaranda_tree",22.0,-212,1.0,200,-1.4,0,0,0,1],["jacaranda_tree",1.5,-196,0.98,30,-1.6,0,0,0,1],["fern_02",-4.2,-30,1.7,15,-0.05,0,0,0],["fern_02",4.4,-70,1.8,95,-0.05,0,0,0],["fern_02",-4.4,-90,1.8,175,-0.05,0,0,0],["fern_02",-5.2,-118,2.0,20,-0.05,0,0,0],["fern_02",5.4,-124,2.1,110,-0.05,0,0,0],["fern_02",-5.6,-132,2.2,200,-0.05,0,0,0],["fern_02",5.8,-140,2.1,290,-0.05,0,0,0],["fern_02",-5.4,-150,2.0,40,-0.05,0,0,0],["fern_02",5.6,-158,2.2,130,-0.05,0,0,0],["fern_02",-6.0,-170,2.1,220,-0.05,0,0,0],["fern_02",6.2,-180,2.0,310,-0.05,0,0,0],["fern_02",-5.8,-194,2.2,70,-0.05,0,0,0],["fern_02",6.0,-206,2.1,160,-0.05,0,0,0],["shrub_02",-8.6,-100,1.15,40,-0.15,0,0,1],["shrub_02",8.8,-116,1.1,150,-0.15,0,0,1],["shrub_02",-8.4,-134,1.2,260,-0.15,0,0,1],["shrub_02",8.6,-152,1.15,70,-0.15,0,0,1],["shrub_02",-8.8,-170,1.2,170,-0.15,0,0,1],["shrub_02",8.6,-186,1.1,280,-0.15,0,0,1],["shrub_03",6.4,-112,2.8,210,-0.05,0,0,0],["shrub_03",-6.2,-124,2.6,20,-0.05,0,0,0],["shrub_03",6.0,-138,2.9,100,-0.05,0,0,0],["shrub_03",-6.4,-156,2.7,180,-0.05,0,0,0],["shrub_03",6.2,-172,2.8,260,-0.05,0,0,0],["shrub_03",-6.4,-190,2.6,340,-0.05,0,0,0],["lantern",-4.4,-132,1.5,20,0.0,0,0,1],["lantern",4.6,-134,1.5,100,0.0,0,0,1],["lantern",-4.8,-146,1.6,200,0.0,0,0,0],["lantern",5.0,-150,1.5,280,0.0,0,0,0],["lantern",1.2,-164,1.6,60,0.0,0,0,0],["brass_candleholders",-2.2,-100.6,2.2,40,0,0,0,1],["brass_candleholders",2.4,-102.0,2.0,200,0,0,0,1],["brass_candleholders",-2.6,-143.0,2.2,80,0,0,0,1],["brass_candleholders",2.6,-145.5,2.1,240,0,0,0,1],["stone_fire_pit",-3.4,-142.0,1.3,30,-0.08,0,0,1],["stone_fire_pit",3.6,-156.0,1.1,110,-0.08,0,0,1],["boulder_01",-5.8,-126,1.8,30,-0.3,0,0,1],["boulder_01",5.8,-148,2.0,100,-0.3,0,0,1],["boulder_01",-6.0,-166,1.7,40,-0.3,0,0,1],["rock_moss_set_01",6.8,-130,1.0,50,-0.25,0,0,1],["rock_moss_set_01",-6.8,-150,1.05,170,-0.25,0,0,1],["rock_moss_set_01",6.6,-176,1.0,290,-0.25,0,0,1],["root_cluster_01",-5.8,-140,1.7,30,-0.15,0,0,1],["root_cluster_01",5.6,-164,1.6,110,-0.15,0,0,1],["tree_stump_01",5.4,-124,1.2,60,-0.05,0,0,1],["tree_stump_01",-5.2,-158,1.15,150,-0.05,0,0,1],["dead_tree_trunk_02",-6.8,-136,1.3,20,0.08,0,0,1],["dead_tree_trunk_02",6.6,-190,1.25,70,0.05,0,0,1],["mountainside",-70,-70,8.0,30,-9,0,0,0,1],["mountainside",72,-90,8.4,-30,-9,0,0,0,1],["mountainside",-64,-160,9.0,60,-11,0,0,0,1],["mountainside",68,-188,9.4,-50,-11,0,0,0,1],["mountainside",0,-240,11.0,20,-13,0,0,0,1],["mountainside",-50,60,7.0,15,-8,0,0,0,1],["mountainside",54,70,7.2,-25,-8,0,0,0,1],["mountainside",2,150,8.5,40,-10,0,0,0,1]],"fort":[["wall_thin_straight_04",6.4,-14,0.9,84,-0.35,0,0,1],["wall_thin_gate_01",0.3,-98.0,1.15,0,-0.35,0,0,1],["wall_thin_straight_02",-10.2,-27,0.8,8,-0.6,0,0,1],["wall_thin_straight_02",10.6,-31,0.8,-6,-0.6,0,0,1],["tower_round",15.5,-53,0.5,20,-1.0,0,0,1],["wall_thin_corner_02",-11.8,-48,0.75,25,-0.6,0,0,1],["wall_thick_straight_01",12.0,-63,0.7,15,-0.8,0,0,1],["wall_thin_straight_03",-11.0,-104,0.85,0,-0.5,0,0,1],["wall_thin_straight_04",11.0,-104,0.85,0,-0.5,0,0,1],["wall_thin_gate_01",0.2,-115.5,1.12,0,-0.3,0,0,1],["tower_round",-13.0,-124.0,0.6,0,-1.0,0,0,1],["tower_round",13.6,-126.0,0.62,0,-1.0,0,0,1],["wall_thin_straight_02",-10.6,-130.0,0.85,4,-0.8,0,0,1],["wall_thin_straight_03",11.0,-132.0,0.85,-4,-0.8,0,0,1],["wall_thin_gate_01",0.2,-138.0,1.15,0,-0.35,0,0,1],["tower_round",-12.0,-152.0,0.7,0,-1.1,0,0,1],["wall_thin_straight_04",-11.2,-160.0,0.85,2,-0.8,0,0,1],["tower_round",14.0,-168.0,0.75,0,-1.2,0,0,1],["wall_thin_straight_01",11.6,-170.0,0.9,-2,-0.9,0,0,1],["wall_thin_gate_01",0.2,-180.0,1.3,0,-0.35,0,0,1],["wall_thin_straight_02",-12.0,-190.0,0.9,4,-0.9,0,0,1],["wall_thin_straight_03",12.4,-196.0,0.9,-4,-0.9,0,0,1],["tower_round",-14.5,-208.0,0.85,0,-1.3,0,0,1],["tower_round",14.8,-212.0,0.88,0,-1.3,0,0,1]],"exhibits":[{"id":"lantern","model":"lantern","size":1.05,"x":-3.05,"z":-27.6,"y":2.15,"spin":0.16,"haloR":0.95,"light":[16756835,2.6,12]},{"id":"brassvase","model":"brassvase","size":1.35,"x":2.75,"z":-45.6,"y":2.25,"spin":-0.3,"haloR":1.12,"light":[16764042,3.2,8]},{"id":"calathea","model":"calathea","size":1.15,"x":-3.0,"z":-66.5,"gy":1.95,"spin":0.22,"haloR":1.0,"light":[16764042,3.0,8]},{"id":"statue","model":"gothic_statue","size":2.35,"x":3.2,"z":-101,"gy":1.18,"spin":0.1,"haloR":1.6,"light":[16760944,1.6,9]}],"vfx":{"files":["smoke_a.png","smoke_b.png","glow.png","spark.png","flame.png","fire.png","leaf_atlas.png"]}};
 var RAD=Math.PI/180;
 
 function buildCurves(){
@@ -768,7 +779,7 @@ function initGL(){
   var L=new THREE.GLTFLoader();
   var R=new THREE.RGBELoader();
   var TL=new THREE.TextureLoader();
-  var pend=1+CFG.models.length+4;
+  var pend=1+CFG.models.length+4+1;
   /* v3.0 — local CC0 VFX sprite textures (Kenney Particle Pack / Foliage Sprites) */
   G.vfxTex={};
   var VFXFILES=(CFG.vfx&&CFG.vfx.files)||[];
@@ -788,6 +799,9 @@ function initGL(){
   CFG.models.forEach(function(nm){
     loadGLB(nm,L,function(g){ g.__kind=(CFG.modelKind&&CFG.modelKind[nm])||kindOfName(nm)||'stone'; G.models[nm]=g; step(); },step);
   });
+
+  /* hero VRM — 2027 New Year sheep girl (humanoid bones · expressions · spring bones) */
+  L.load('assets/sheepgirl.vrm',function(g){ G.heroVRM=g; step(); },undefined,function(e){ console.warn('hero vrm',e); step(); });
 
   /* real PBR ground texture set (diffuse · normal · arm · displacement) */
   var T=CFG.terrain, texs=[];
@@ -1061,7 +1075,7 @@ function worldReady(){
     buildGodRays();
     buildFlames();
     setupExhibits();
-    if(G.models[CFG.hero.file]) buildHero(G.models[CFG.hero.file]);
+    if(G.heroVRM) buildHero(G.heroVRM);
     buildColliders();
     buildContactAO();
   }catch(e){ console.warn('world build',e); }
@@ -1074,7 +1088,7 @@ function worldReady(){
 }
 
 /* ---------- hero ---------- */
-var hero={root:null,tilt:null,model:null,bones:{},mixer:null,actIdle:null,actWalk:null,actRun:null,ramHead:null,accents:[],ribbons:[],hit:null,ready:false,speed:0};
+var hero={root:null,tilt:null,model:null,rig:null,bones:{},meshes:[],mixer:null,actIdle:null,actWalk:null,actRun:null,ramHead:null,accents:[],ribbons:[],hit:null,ready:false,speed:0};
 function buildRamHead(){
   var meta=window.__RAMHEAD_META;
   var raw=b64bytes(window.__RAMHEAD_B64);
@@ -1092,113 +1106,19 @@ function buildRamHead(){
   return geo;
 }
 function buildHero(gltf){
-  var model=gltf.scene;
+  var HM=CFG.hero||{};
+  var rig=window.VRMHero.create(gltf,{height:HM.height||1.5,yawOffset:0,material:HM.material||{}});
   var root=new THREE.Group(), tilt=new THREE.Group();
-  root.add(tilt);
-  tilt.position.y=1.0; model.position.y=-1.0; tilt.add(model);
-  var HM=CFG.hero;
-  var bodyMat=upgradeMat(new THREE.MeshPhysicalMaterial(HM.body),'metal');
-  var jointMat=upgradeMat(new THREE.MeshStandardMaterial(HM.joint),'metal');
-  var brassMat=HM.visorMat? upgradeMat(new THREE.MeshPhysicalMaterial(HM.visorMat),'metal'):null;
-  /* v2: fresnel rim scatter on hero silhouette / backlight */
-  addRim(bodyMat, CFG.rimHeroCol||[0.35,0.8,1.3], CFG.rimHero||1.1, 2.3);
-  addRim(jointMat, CFG.rimHeroCol||[0.35,0.8,1.3], (CFG.rimHero||1.1)*0.5, 2.7);
-  if(brassMat) addRim(brassMat, CFG.rimHeroCol||[0.35,0.8,1.3], (CFG.rimHero||1.1)*1.35, 2.1);
-  var visorRx=HM.visor? new RegExp(HM.visor,'i'):null;
-  var meshes=[];
-  model.traverse(function(o){
-    if(o.isMesh||o.isSkinnedMesh){
-      o.frustumCulled=false; o.castShadow=true; o.receiveShadow=false;
-      var nm=(o.material&&o.material.name)||'';
-      o.material=(visorRx&&visorRx.test(nm)&&brassMat)?brassMat:(/joint/i.test(nm)?jointMat:bodyMat);
-      meshes.push(o);
-    }
-    if(o.isBone){ hero.bones[o.name.replace('mixamorig','')]=o; }
-  });
-  hero.root=root; hero.tilt=tilt; hero.model=model; hero.meshes=meshes;
+  tilt.position.y=rig.hipY*rig.scale;            // whole-body tilt pivots at the hips
+  rig.group.position.y=-tilt.position.y;         // feet sit on root y = 0 (terrain height)
+  root.add(tilt); tilt.add(rig.group);
   G.scene.add(root);
-  root.rotation.y=Math.PI;   // model faces world -Z (direction of travel)
-  model.updateMatrixWorld(true);
-  root.updateMatrixWorld(true);
-
-  /* --- ram-horn head guard: fitted tightly to the Head bone (helmet proportions) --- */
-  var headBone=hero.bones['Head']||hero.bones['Neck'];
-  if(headBone&&window.__RAMHEAD_B64){
-    var hg=buildRamHead();
-    var MK=HM.mask;
-    var maskMat=new THREE.MeshPhysicalMaterial({color:MK.color,metalness:MK.metalness,roughness:MK.roughness,clearcoat:MK.clearcoat||0.4,clearcoatRoughness:MK.clearcoatRoughness||0.2,envMapIntensity:MK.envMapIntensity||1.6});
-    anisoAll(maskMat);
-    addRim(maskMat, CFG.rimHeroCol||[0.35,0.8,1.3], (CFG.rimHero||1.1)*1.55, 2.0);
-    var mask=new THREE.Mesh(hg,maskMat); mask.frustumCulled=false; mask.castShadow=true;
-    var hp=new THREE.Vector3(); headBone.getWorldPosition(hp);
-    var ht=new THREE.Vector3(); var topB=hero.bones['HeadTop_End'];
-    if(topB) topB.getWorldPosition(ht); else { ht.copy(hp); ht.y+=0.19; }
-    var headLen=clamp(hp.distanceTo(ht),0.10,0.30);          // Neck→crown height of this rig
-    var MS=(headLen*MK.k)/1.24;                              // ram geo is 1.24 units tall
-    var mg=new THREE.Group();
-    mg.position.set(hp.x+(MK.side||0)*headLen, hp.y+headLen*MK.up, hp.z+MK.fwd*headLen);
-    mg.rotation.y=Math.PI;            // ram face (+Z in geometry) → world -Z (hero facing)
-    mg.scale.setScalar(MS);
-    mg.add(mask);
-    if(MK.eye){
-      var eyeMat=new THREE.MeshBasicMaterial({color:new THREE.Color(MK.eye[0],MK.eye[1],MK.eye[2]),toneMapped:false});
-      var ep=MK.eyePos||[0.15,0.135,0.235];
-      [-1,1].forEach(function(s){
-        var e=new THREE.Mesh(new THREE.SphereGeometry(0.05,10,10),eyeMat);
-        e.position.set(s*ep[0],ep[1],ep[2]); e.scale.set(1.5,0.6,0.9); mg.add(e);
-      });
-    }
-    G.scene.add(mg); mg.updateMatrixWorld(true);
-    headBone.attach(mg);
-    hero.ramHead=mg;
-  }
-
-  // --- brass bands (relic armor trim) ---
-  function band(boneName,childName,t,radius,mat){
-    var a=hero.bones[boneName], b=hero.bones[childName]; if(!a||!b) return;
-    var pa=new THREE.Vector3(), pb=new THREE.Vector3();
-    a.getWorldPosition(pa); b.getWorldPosition(pb);
-    var dir=new THREE.Vector3().subVectors(pb,pa); var len=dir.length(); if(len<1e-4) return; dir.normalize();
-    var mid=pa.clone().addScaledVector(dir,len*t);
-    var m=new THREE.Mesh(new THREE.TorusGeometry(radius,0.012,8,28),mat.clone());
-    m.material.emissive=new THREE.Color(0xffb85c); m.material.emissiveIntensity=0.0;
-    m.position.copy(mid); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);
-    G.scene.add(m); m.updateMatrixWorld(true); a.attach(m); hero.accents.push(m);
-  }
-  band('LeftForeArm','LeftHand',0.6,0.058,brassMat);
-  band('RightForeArm','RightHand',0.6,0.058,brassMat);
-  band('LeftLeg','LeftFoot',0.5,0.070,brassMat);
-  band('RightLeg','RightFoot',0.5,0.070,brassMat);
-  // chest crest ring
-  if(hero.bones['Spine2']){
-    var sp=hero.bones['Spine2']; var pos=new THREE.Vector3(); sp.getWorldPosition(pos);
-    var core=new THREE.Group();
-    var ring=new THREE.Mesh(new THREE.TorusGeometry(0.052,0.011,8,28),new THREE.MeshBasicMaterial({color:new THREE.Color(1.15,0.78,0.32),toneMapped:false}));
-    var dot=new THREE.Mesh(new THREE.SphereGeometry(0.017,12,12),new THREE.MeshBasicMaterial({color:new THREE.Color(1.3,1.0,0.55),toneMapped:false}));
-    core.add(ring); core.add(dot);
-    core.position.set(pos.x,pos.y+0.05,pos.z+0.115);
-    G.scene.add(core); core.updateMatrixWorld(true); sp.attach(core); hero.accents.push(core);
-  }
-
-  // --- hit proxy for raycast (invisible capsule) ---
-  var hit=new THREE.Mesh(new THREE.CapsuleGeometry(0.55,1.15,4,8),new THREE.MeshBasicMaterial({visible:false}));
-  hit.position.y=1.0; hit.userData.exId='vanguard'; root.add(hit); hit.frustumCulled=false;
+  hero.root=root; hero.tilt=tilt; hero.model=rig.group; hero.rig=rig; hero.bones=rig.bones; hero.meshes=rig.meshes;
+  G.heroRig=rig;
+  /* invisible hit proxy for raycast hover / click */
+  var hit=new THREE.Mesh(new THREE.CapsuleGeometry(0.38,0.92,4,8),new THREE.MeshBasicMaterial({visible:false}));
+  hit.position.y=0.84; hit.userData.exId='vanguard'; root.add(hit); hit.frustumCulled=false;
   hero.hit=hit; G.hits.push(hit);
-
-  // --- animations ---
-  var mixer=new THREE.AnimationMixer(model);
-  var clips={}; gltf.animations.forEach(function(c){ clips[c.name.toLowerCase()]=c; });
-  hero.clips=clips;
-  hero.actIdle=mixer.clipAction(clips['idle']||gltf.animations[0]);
-  if(clips['walk']) hero.actWalk=mixer.clipAction(clips['walk']);
-  if(clips['run']) hero.actRun=mixer.clipAction(clips['run']);
-  hero.actIdle.play();
-  if(hero.actWalk){ hero.actWalk.play(); hero.actWalk.setEffectiveWeight(0); }
-  if(hero.actRun){ hero.actRun.play(); hero.actRun.setEffectiveWeight(0); }
-  hero.mixer=mixer;
-
-  // --- silk ribbons (banner scarf + two wing streamers) ---
-  hero.ribbons.push(makeRibbon({bone:'Spine2',off:new THREE.Vector3(0,0.12,-0.08),w0:0.085,N:22,colA:[0.78,0.62,0.34],colB:[0.12,0.28,0.20],op:0.70,wind:2.4,amp:0.022,kind:'silk'}));
   hero.ready=true;
 }
 
@@ -2168,28 +2088,14 @@ function updateHeroPose(p,dt,t,drive){
   var wsum=wIdle+wWalk+wRun; if(wsum<1e-4){ wIdle=1; wsum=1; }
   wIdle/=wsum; wWalk/=wsum; wRun/=wsum;
   G.w={run:wRun,walk:wWalk,idle:wIdle,jump:wJump,glide:wGlide,air:wAir,land:wLand,speed:spd};
-  if(hero.actWalk){
-    hero.actWalk.setEffectiveWeight(wWalk);
-    hero.actWalk.timeScale=clamp(spd/1.5,0.6,1.9);
+  if(hero.rig){
+    hero.rig.update(dt, t, {idle:wIdle, walk:wWalk, run:wRun, jump:wJump, glide:wGlide, land:wLand, air:airK, speed:spd});
   }
-  if(hero.actRun){
-    hero.actRun.setEffectiveWeight(wRun);
-    if(airK>0.5){
-      var airT=(CFG.hero&&CFG.hero.airT)||[0.30,0.115];
-      var target=wGlide>=wJump?airT[1]:airT[0];
-      hero.actRun.time=lerp(hero.actRun.time,target,1-Math.exp(-7*dt));
-      hero.actRun.timeScale=0.0;
-    }else{
-      hero.actRun.timeScale=clamp(spd/6.0,0.7,2.2);
-    }
-  }
-  hero.actIdle.setEffectiveWeight(wIdle);
-  hero.actIdle.timeScale=lerp(0.95,0.70,wLand);
-  hero.mixer.update(dt);
 
   /* ---- whole-body tilt only (no manual bone overrides — the clips stay anatomically intact) ---- */
   var tiltMax=(CFG.hero&&CFG.hero.glideTilt)||0.92;
-  var pitch = wRun*0.07 + wJump*0.16 + wGlide*tiltMax + Math.sin(t*1.7)*0.010;
+  var tiltDir=((CFG.hero&&CFG.hero.front)||1)<0?-1:1;   /* front<0: model faces root-local -Z */
+  var pitch = (wRun*0.07 + wJump*0.16 + wGlide*tiltMax + Math.sin(t*1.7)*0.010) * tiltDir;
   var roll = wGlide*Math.sin(t*0.8)*0.055;
   hero.tilt.rotation.x = damp(hero.tilt.rotation.x, pitch, 6, dt);
   hero.tilt.rotation.z = damp(hero.tilt.rotation.z, roll, 5, dt);
@@ -2494,7 +2400,7 @@ window.__m={
   screenOf:function(id){
     if(!G.ready) return null;
     var v=new THREE.Vector3();
-    if(id==='vanguard'){ v.copy(hero.root.position); v.y+=1.15; }
+    if(id==='vanguard'){ v.copy(hero.root.position); v.y+=0.95; }
     else if(G.ex[id]){ G.ex[id].pivot.getWorldPosition(v); }
     else return null;
     v.project(G.camera);
@@ -2549,11 +2455,13 @@ window.__m={
     return rep;
   },
   anim:function(){
+    var st=hero.rig?hero.rig.lastState:{};
     return {speed:hero.speed||0, yaw:hero.root?hero.root.rotation.y:null, p:S.p,
-      weights:{idle:hero.actIdle?hero.actIdle.getEffectiveWeight():null, walk:hero.actWalk?hero.actWalk.getEffectiveWeight():null, run:hero.actRun?hero.actRun.getEffectiveWeight():null},
-      times:{idle:hero.actIdle?hero.actIdle.time:null, walk:hero.actWalk?hero.actWalk.time:null, run:hero.actRun?hero.actRun.time:null},
-      timeScales:{walk:hero.actWalk?hero.actWalk.timeScale:null, run:hero.actRun?hero.actRun.timeScale:null}, w:G.w||null, mode:G.ready?'webgl':'2d'};
+      weights:{idle:st.idle, walk:st.walk, run:st.run}, w:G.w||null, mode:G.ready?'webgl':'2d',
+      footOffset:hero.rig?+(hero.rig.sole*hero.rig.scale).toFixed(4):null, rig:hero.rig?hero.rig.metrics():null};
   },
+  heroAudit:function(){ return hero.rig?hero.rig.jointAudit():null; },
+  heroMetrics:function(){ return hero.rig?hero.rig.metrics():null; },
   info:function(){
     return {p:S.p,k:keyK(S.p),ready:G.ready,hover:G.hover,
       hero:hero.root?hero.root.position.toArray():null,
