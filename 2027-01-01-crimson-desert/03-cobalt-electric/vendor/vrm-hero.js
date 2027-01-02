@@ -72,18 +72,31 @@
       lUpLeg: H.leftUpperLeg, lLowLeg: H.leftLowerLeg, lFoot: H.leftFoot, lToes: H.leftToes,
       rUpLeg: H.rightUpperLeg, rLowLeg: H.rightLowerLeg, rFoot: H.rightFoot, rToes: H.rightToes
     };
-    /* fingers */
+    /* fingers — the VRM humanoid map carries Thumb/Index/Middle/Ring/Little
+       (Proximal·Intermediate·Distal); node names are mixamorig<Side>Hand<Digit><1..3>.
+       Keep the per-digit 3-joint chains so each digit can curl and fan on its own. */
+    var DIGITS_INIT = ['Index', 'Middle', 'Ring', 'Pinky'];
     this.fingers = { l: [], r: [] };
-    ['Index', 'Middle', 'Ring', 'Pinky'].forEach(function (f) {
+    this.fingerSets = { l: {}, r: {} };
+    ['l', 'r'].forEach(function (sd) {
+      var side = sd === 'l' ? 'Left' : 'Right';
+      DIGITS_INIT.forEach(function (f) {
+        var chain = [];
+        for (var k = 1; k <= 3; k++) {
+          var bone = self.bones['mixamorig' + side + 'Hand' + f + k];
+          if (bone) chain.push(bone);
+        }
+        if (chain.length) { self.fingerSets[sd][f] = chain; self.fingers[sd].push(chain[0]); }
+      });
+    });
+    this.thumbSets = { l: [], r: [] };
+    ['l', 'r'].forEach(function (sd) {
+      var tside = sd === 'l' ? 'Left' : 'Right';
       for (var k = 1; k <= 3; k++) {
-        var bl = self.bones['mixamorigLeftHand' + f + k];
-        var br = self.bones['mixamorigRightHand' + f + k];
-        if (bl) self.fingers.l.push(bl);
-        if (br) self.fingers.r.push(br);
+        var tb = self.bones['mixamorig' + tside + 'HandThumb' + k];
+        if (tb) self.thumbSets[sd].push(tb);
       }
     });
-    this.thumbL = [this.bones['mixamorigLeftHandThumb1'], this.bones['mixamorigLeftHandThumb2'], this.bones['mixamorigLeftHandThumb3']].filter(Boolean);
-    this.thumbR = [this.bones['mixamorigRightHandThumb1'], this.bones['mixamorigRightHandThumb2'], this.bones['mixamorigRightHandThumb3']].filter(Boolean);
 
     /* ---- expressions ---- */
     this.blend = {};
@@ -212,7 +225,11 @@
           idx = nextIdx;
         }
         if (!chain.length) continue;
-        var rp = chain[0].bone.getWorldPosition(new T.Vector3());
+        /* side / frontness must be read in MODEL space: the rig may be yawed
+           (yawOffset π in worlds 01·02), which would otherwise flip left/right
+           and front/back for the cloth drive */
+        var rpW = chain[0].bone.getWorldPosition(new T.Vector3());
+        var rp = this.model.worldToLocal(rpW.clone());
         var isSleeve = /Sleeve/i.test(chain[0].bone.name);
         chains.push({
           bones: chain,
@@ -298,67 +315,153 @@
   /* =====================================================================
      POSE — procedural keyframe layers (angles in radians)
      ===================================================================== */
+  /* TUNE is the single tuning table for the natural silhouette. All values
+     were measured on this rig (sheepgirl.vrm, 85 joints, rest pose = T-pose
+     with identity rest rotations):
+       · arms hang ~72.8° down from the T-pose (≈15-16° off vertical) instead
+         of the stiff ~61° A-pose; elbows stay softly bent (~19°); wrists neutral
+       · fingers rotate about their local Z (curl) and Y (splay); thumb
+         adduction needs the opposite Z sign, its curl lives on local Y
+       · idle = quiet breathing (chest, shoulders, hips) + slow contrapposto
+         weight shift; the legs counter-rotate so both feet stay planted */
+  var TUNE = {
+    idle: {
+      armLower: 1.270, armLowerBr: 0.013,     // 72.8° down from horizontal (+ breath)
+      armSwing: 0.160, armSwingBr: 0.016,     // hands rest a touch in front of the hip line
+      armSway: 0.050,                         // the arm on the weighted side drifts a hair forward
+      armTwist: 0.460,                        // palm turns softly toward the thigh
+      elbow: 0.340, elbowBr: 0.028,           // ~19.5° soft elbow flexion
+      shoulderDrop: 0.050, shoulderBr: 0.020, // shoulder girdle relaxes, lifts on inhale
+      wristFlex: 0.050,                       // hand hangs neutral, slight palmar flexion
+      curl: 0.42, curlBr: 0.018,              // relaxed finger curl (≈60° total per finger)
+      thumb: 0.50, thumbAdd: 0.18,            // thumb curls softly and rests near the index
+      splay: 1.0,                             // close the T-pose finger fan
+      breath: 1.75, breathBob: 0.0030,
+      sway: 0.50,                             // slow weight shift (~12.5 s cycle)
+      shift: 0.013, roll: 0.028, yaw: 0.020,  // pelvis glide / tilt / turn
+      spineCounter: 0.023, chestCounter: 0.007, upperCounter: 0.004, headCounter: -0.006,
+      legLen: 0.70,
+      stance: 0.028, thighBase: 0.018, kneeBase: 0.04, kneeSway: 0.035,
+      headDrift: 0.075
+    },
+    walk: {
+      armLower: 1.270, armSwing: 0.22, armSwingBias: 0.42, armTwist: 0.46,
+      armOut: 0.42, elbowBack: 1.0,           // as an arm drifts back the elbow bends and lifts it off the skirt
+      shoulderDrop: 0.05, elbowBase: 0.36, elbowSwing: 0.22, wristFlex: 0.05,
+      curl: 0.46, thumb: 0.55, thumbAdd: 0.20, splay: 0.85
+    },
+    run: {
+      armLower: 1.250, armSwing: 0.60, armSwingBias: 0.16, armTwist: 0.46,
+      shoulderDrop: 0.05, elbowBase: 1.16, elbowSwing: 0.26, wristFlex: 0.05,
+      curl: 0.78, thumb: 0.60, thumbAdd: 0.22, splay: 0.70
+    },
+    jump: { armLower: 0.80, elbow: 0.62, curl: 0.52, thumb: 0.55, thumbAdd: 0.20 },
+    glide: { armLower: 0.52, elbow: 0.24, curl: 0.34, thumb: 0.40, thumbAdd: 0.16 },
+    land: { armLower: 0.92, elbow: 0.48, curl: 0.46, thumb: 0.50, thumbAdd: 0.18 },
+    /* skirt cloth drive: panels follow their same-side thigh (kBase + kFront·frontness),
+       forward-thigh panels also lift with the knee (same response as the v3.0 rig) */
+    cloth: { kBase: 0.95, kFront: 0.04, knee: 0.10 },
+    /* per-digit curl multipliers [proximal, middle, distal] and fan closing (rad at splay=1) */
+    fingers: {
+      seg: {
+        Index: [0.80, 1.00, 0.72],
+        Middle: [0.92, 1.10, 0.80],
+        Ring: [1.00, 1.16, 0.84],
+        Pinky: [1.10, 1.22, 0.90]
+      },
+      close: { Index: 0.11, Middle: 0.0, Ring: 0.05, Pinky: 0.12 },
+      /* thumb joint factors [adduction, curl] on proximal / middle / distal */
+      thumbAddF: [0.55, 0.45, 0.0],
+      thumbCurlF: [0.30, 0.55, 0.55]
+    }
+  };
+
   function makeAcc() {
     return {
-      hips: { x: 0, y: 0, z: 0, dy: 0 },
+      hips: { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0 },
       spine: { x: 0, y: 0, z: 0 }, chest: { x: 0, y: 0, z: 0 }, upperChest: { x: 0, y: 0, z: 0 },
       neck: { x: 0, y: 0, z: 0 }, head: { x: 0, y: 0, z: 0 },
-      lShoulder: { x: 0, z: 0 }, rShoulder: { x: 0, z: 0 },
+      lShoulder: { x: 0, y: 0, z: 0 }, rShoulder: { x: 0, y: 0, z: 0 },
       lArm: { lower: 0, swing: 0, twist: 0 }, rArm: { lower: 0, swing: 0, twist: 0 },
       lFore: { bend: 0 }, rFore: { bend: 0 },
-      lHand: { x: 0, z: 0 }, rHand: { x: 0, z: 0 },
+      lHand: { x: 0, y: 0, z: 0 }, rHand: { x: 0, y: 0, z: 0 },
       lUpLeg: { x: 0, y: 0, z: 0 }, rUpLeg: { x: 0, y: 0, z: 0 },
       lLowLeg: { bend: 0 }, rLowLeg: { bend: 0 },
-      lFoot: { x: 0, z: 0 }, rFoot: { x: 0, z: 0 },
+      lFoot: { x: 0, y: 0, z: 0 }, rFoot: { x: 0, y: 0, z: 0 },
       lToes: { x: 0 }, rToes: { x: 0 },
-      curl: 0, thumb: 0, chestUp: 0
+      curl: 0, curlL: 0, curlR: 0, thumb: 0, thumbAdd: 0, splay: 0
     };
   }
 
-  /* --- IDLE: relaxed standing, arms at sides, soft breathing & weight shift --- */
+  /* --- IDLE: relaxed standing — arms at the sides, soft elbows, fingers
+         loosely curled; quiet breathing + slow contrapposto weight shift --- */
   function addIdle(A, t, w) {
-    var br = Math.sin(t * 1.75);
-    var br2 = Math.sin(t * 1.75 - 0.6);
-    var sw = Math.sin(t * 0.55);
-    var sw2 = Math.sin(t * 0.42 + 1.1);
+    var K = TUNE.idle;
+    var br = Math.sin(t * K.breath);                // breathing (inhale = +)
+    var br2 = Math.sin(t * K.breath - 0.55);
+    var sw = Math.sin(t * K.sway);                  // +1 = weight settles over the LEFT leg
+    var swH = Math.sin(t * K.sway * 0.6 + 1.05);    // slower drift for the head
 
-    A.hips.dy += (0.0035 * br) * w;
-    A.hips.z += (0.018 * sw) * w;
-    A.hips.y += (-0.030 * sw) * w;
+    /* contrapposto: pelvis glides over the standing leg, free hip drops, torso counters */
+    var hz = -K.roll * sw;                          // pelvis roll: right (free) hip drops when sw > 0
+    var hx = -K.shift * sw;                         // lateral glide toward the standing leg
+    var hy = -K.yaw * sw;                           // slight pelvis turn
+    var lean = -hx / K.legLen;                      // leg tilt that keeps both ankles planted
+    A.hips.dx += hx * w; A.hips.z += hz * w; A.hips.y += hy * w;
+    A.hips.dy += (K.breathBob * br) * w;
+    A.spine.z += (K.spineCounter * sw) * w;
+    A.spine.y += (-hy * 0.55) * w;
+    A.spine.x += (0.020 + 0.006 * br) * w;
+    A.chest.z += (K.chestCounter * sw) * w;
+    A.chest.x += (-0.006 * br2) * w;               // inhale opens the chest
+    A.upperChest.z += (K.upperCounter * sw) * w;
+    A.upperChest.x += (-0.006 * br2) * w;
+    A.neck.x += (-0.010 + 0.005 * br2) * w;
+    A.head.x += (-0.010 - 0.008 * br2) * w;
+    A.head.y += (K.headDrift * swH + 0.02 * sw) * w;
+    A.head.z += (K.headCounter * sw) * w;
 
-    A.spine.z += (-0.012 * sw) * w;
-    A.spine.x += (0.022 + 0.008 * br) * w;        // (pitchForward)
-    A.chest.x += (0.012 * br2) * w;
-    A.upperChest.x += (0.010 * br2) * w;
-    A.neck.x += (-0.012 + 0.006 * br2) * w;
-    A.head.x += (-0.012 - 0.010 * br2) * w;
-    A.head.y += (0.085 * sw2 + 0.02 * sw) * w;
-    A.head.z += (0.020 * Math.sin(t * 0.47 + 0.4)) * w;
-
-    /* arms hang at the sides ~60° down from horizontal, elbows softly bent */
-    var low = 1.06 + 0.012 * br;
-    A.lShoulder.z += 0.05 * w; A.rShoulder.z += 0.05 * w;
-    A.lArm.lower += low * w; A.rArm.lower += low * w;
-    A.lArm.swing += (0.06 + 0.018 * br) * w; A.rArm.swing += (0.06 + 0.018 * br) * w;
-    A.lArm.twist += -0.16 * w; A.rArm.twist += 0.16 * w;
-    A.lFore.bend += (0.26 + 0.025 * br) * w; A.rFore.bend += (0.26 + 0.025 * br) * w;
-    A.lHand.z += 0.06 * w; A.rHand.z += 0.06 * w;
-
-    /* relaxed stance: feet a touch apart, knees soft */
-    A.lUpLeg.z += 0.028 * w; A.rUpLeg.z += 0.028 * w;
-    A.lUpLeg.x += 0.018 * w; A.rUpLeg.x += 0.018 * w;
-    A.lLowLeg.bend += 0.035 * w; A.rLowLeg.bend += 0.035 * w;
+    /* legs: stance + counter-rotation so the feet neither slide nor tilt.
+       The free-side knee softens; thigh swings forward by half the knee angle
+       (keeps the ankle over its spot) and the ankle compensates the rest so
+       the sole stays flat. */
+    A.lUpLeg.z += (K.stance + hz - lean) * w;
+    A.rUpLeg.z += (K.stance + lean - hz) * w;
+    A.lUpLeg.y += (-hy) * w; A.rUpLeg.y += (-hy) * w;
+    A.lFoot.z += (-lean) * w; A.rFoot.z += (lean) * w;
+    var knL = K.kneeBase - K.kneeSway * sw, knR = K.kneeBase + K.kneeSway * sw;
+    var thL = K.thighBase + 0.5 * knL, thR = K.thighBase + 0.5 * knR;
+    A.lUpLeg.x += thL * w; A.rUpLeg.x += thR * w;
+    A.lLowLeg.bend += knL * w; A.rLowLeg.bend += knR * w;
+    A.lFoot.x += (knL - thL) * w; A.rFoot.x += (knR - thR) * w;
     A.lToes.x += 0.02 * w; A.rToes.x += 0.02 * w;
-    A.curl += 0.24 * w; A.thumb += 0.12 * w;
+
+    /* arms hang close, elbows softly bent, palms toward the thighs */
+    A.lShoulder.z += (K.shoulderDrop - K.shoulderBr * br2) * w;
+    A.rShoulder.z += (K.shoulderDrop - K.shoulderBr * br2) * w;
+    var low = K.armLower + K.armLowerBr * br;
+    A.lArm.lower += low * w; A.rArm.lower += low * w;
+    A.lArm.swing += (K.armSwing + K.armSwingBr * br + K.armSway * Math.max(0, sw)) * w;
+    A.rArm.swing += (K.armSwing + K.armSwingBr * br + K.armSway * Math.max(0, -sw)) * w;
+    A.lArm.twist += K.armTwist * w; A.rArm.twist += K.armTwist * w;
+    A.lFore.bend += (K.elbow + K.elbowBr * br) * w;
+    A.rFore.bend += (K.elbow + K.elbowBr * br) * w;
+    A.lHand.z += K.wristFlex * w; A.rHand.z += K.wristFlex * w;
+
+    /* relaxed hand */
+    A.curl += (K.curl + K.curlBr * br2) * w;
+    A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w;
+    A.splay += K.splay * w;
   }
 
-  /* --- WALK: grounded stroll, contra-lateral arm swing --- */
+  /* --- WALK: grounded stroll, contra-lateral arm swing close to the body --- */
   function addWalk(A, ph, w) {
+    var K = TUNE.walk;
     var s = Math.sin(ph), c = Math.cos(ph);
-    var A_t = 0.30, K = 0.52;
+    var A_t = 0.30, K_ = 0.52;
     var lTh = A_t * s + 0.03, rTh = -A_t * s + 0.03;
-    var lKn = 0.07 + K * Math.pow(Math.max(0, c), 1.35) + 0.14 * Math.max(0, -s);
-    var rKn = 0.07 + K * Math.pow(Math.max(0, -c), 1.35) + 0.14 * Math.max(0, s);
+    var lKn = 0.07 + K_ * Math.pow(Math.max(0, c), 1.35) + 0.14 * Math.max(0, -s);
+    var rKn = 0.07 + K_ * Math.pow(Math.max(0, -c), 1.35) + 0.14 * Math.max(0, s);
     A.lUpLeg.x += lTh * w; A.rUpLeg.x += rTh * w;
     A.lLowLeg.bend += lKn * w; A.rLowLeg.bend += rKn * w;
     A.lFoot.x += (lKn - lTh) * 0.85 * w; A.rFoot.x += (rKn - rTh) * 0.85 * w;
@@ -377,21 +480,27 @@
     A.head.y += -0.04 * s * w;
     A.head.x += -0.025 * w;
 
-    A.lShoulder.z += 0.05 * w; A.rShoulder.z += 0.05 * w;
-    A.lArm.lower += 1.06 * w; A.rArm.lower += 1.06 * w;
-    A.lArm.swing += (-0.32 * s + 0.05) * w; A.rArm.swing += (0.32 * s + 0.05) * w;
-    A.lArm.twist += -0.14 * w; A.rArm.twist += 0.14 * w;
-    A.lFore.bend += (0.40 + 0.16 * Math.max(0, -s)) * w; A.rFore.bend += (0.40 + 0.16 * Math.max(0, s)) * w;
-    A.curl += 0.34 * w; A.thumb += 0.14 * w;
+    A.lShoulder.z += K.shoulderDrop * w; A.rShoulder.z += K.shoulderDrop * w;
+    A.lArm.lower += K.armLower * w; A.rArm.lower += K.armLower * w;
+    A.lArm.swing += (-K.armSwing * s + K.armSwingBias) * w;
+    A.rArm.swing += (K.armSwing * s + K.armSwingBias) * w;
+    A.lArm.twist += K.armTwist * w; A.rArm.twist += K.armTwist * w;
+    var backL = Math.max(0, K.armSwing * s - K.armSwingBias), backR = Math.max(0, -K.armSwing * s - K.armSwingBias);
+    A.lArm.lower -= K.armOut * backL * w; A.rArm.lower -= K.armOut * backR * w;
+    A.lFore.bend += (K.elbowBase + K.elbowSwing * Math.max(0, -s) + K.elbowBack * backL) * w;
+    A.rFore.bend += (K.elbowBase + K.elbowSwing * Math.max(0, s) + K.elbowBack * backR) * w;
+    A.lHand.z += K.wristFlex * w; A.rHand.z += K.wristFlex * w;
+    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += K.splay * w;
   }
 
   /* --- RUN: forward drive, high knees, pumping bent arms --- */
   function addRun(A, ph, w) {
+    var K = TUNE.run;
     var s = Math.sin(ph), c = Math.cos(ph);
-    var A_t = 0.56, K = 1.02;
+    var A_t = 0.56, K_ = 1.02;
     var lTh = clamp(A_t * s + 0.10, -0.40, 0.64), rTh = clamp(-A_t * s + 0.10, -0.40, 0.64);
-    var lKn = 0.22 + K * Math.pow(Math.max(0, c), 1.15) + 0.30 * Math.max(0, -s);
-    var rKn = 0.22 + K * Math.pow(Math.max(0, -c), 1.15) + 0.30 * Math.max(0, s);
+    var lKn = 0.22 + K_ * Math.pow(Math.max(0, c), 1.15) + 0.30 * Math.max(0, -s);
+    var rKn = 0.22 + K_ * Math.pow(Math.max(0, -c), 1.15) + 0.30 * Math.max(0, s);
     A.lUpLeg.x += lTh * w; A.rUpLeg.x += rTh * w;
     A.lLowLeg.bend += lKn * w; A.rLowLeg.bend += rKn * w;
     A.lFoot.x += (lKn * 0.72 - lTh * 0.55 + 0.18) * w; A.rFoot.x += (rKn * 0.72 - rTh * 0.55 + 0.18) * w;
@@ -408,32 +517,36 @@
     A.neck.x += -0.08 * w; A.head.x += -0.08 * w;
     A.neck.y += -0.08 * s * w; A.head.y += -0.05 * s * w;
 
-    A.lShoulder.z += 0.06 * w; A.rShoulder.z += 0.06 * w;
-    A.lArm.lower += 1.15 * w; A.rArm.lower += 1.15 * w;
-    A.lArm.swing += (-0.62 * s + 0.10) * w; A.rArm.swing += (0.62 * s + 0.10) * w;
-    A.lArm.twist += -0.20 * w; A.rArm.twist += 0.20 * w;
-    A.lFore.bend += (1.12 + 0.26 * Math.max(0, -s)) * w; A.rFore.bend += (1.12 + 0.26 * Math.max(0, s)) * w;
-    A.lHand.z += 0.10 * w; A.rHand.z += 0.10 * w;
-    A.curl += 0.68 * w; A.thumb += 0.30 * w;
+    A.lShoulder.z += K.shoulderDrop * w; A.rShoulder.z += K.shoulderDrop * w;
+    A.lArm.lower += K.armLower * w; A.rArm.lower += K.armLower * w;
+    A.lArm.swing += (-K.armSwing * s + K.armSwingBias) * w;
+    A.rArm.swing += (K.armSwing * s + K.armSwingBias) * w;
+    A.lArm.twist += K.armTwist * w; A.rArm.twist += K.armTwist * w;
+    A.lFore.bend += (K.elbowBase + K.elbowSwing * Math.max(0, -s)) * w;
+    A.rFore.bend += (K.elbowBase + K.elbowSwing * Math.max(0, s)) * w;
+    A.lHand.z += K.wristFlex * w; A.rHand.z += K.wristFlex * w;
+    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += K.splay * w;
   }
 
   /* --- JUMP (airborne, rising) --- */
   function addJump(A, w) {
+    var K = TUNE.jump;
     A.hips.x += 0.06 * w;
     A.spine.x += -0.03 * w;
     A.lUpLeg.x += 0.30 * w; A.rUpLeg.x += 0.14 * w;
     A.lLowLeg.bend += 0.58 * w; A.rLowLeg.bend += 0.46 * w;
     A.lFoot.x += -0.20 * w; A.rFoot.x += -0.12 * w;
-    A.lArm.lower += 0.72 * w; A.rArm.lower += 0.72 * w;
+    A.lArm.lower += K.armLower * w; A.rArm.lower += K.armLower * w;
     A.lArm.swing += -0.18 * w; A.rArm.swing += -0.18 * w;
     A.lArm.twist += -0.10 * w; A.rArm.twist += 0.10 * w;
-    A.lFore.bend += 0.62 * w; A.rFore.bend += 0.62 * w;
+    A.lFore.bend += K.elbow * w; A.rFore.bend += K.elbow * w;
     A.head.x += -0.06 * w;
-    A.curl += 0.45 * w;
+    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += 0.6 * w;
   }
 
   /* --- GLIDE (body tilted forward by the engine; arms swept like wings, legs trailing) --- */
   function addGlide(A, t, w) {
+    var K = TUNE.glide;
     var fl = Math.sin(t * 1.6);
     A.hips.x += 0.10 * w;
     A.spine.x += -0.06 * w; A.chest.x += -0.04 * w;
@@ -441,35 +554,46 @@
     A.lUpLeg.x += -0.10 * w; A.rUpLeg.x += -0.02 * w;
     A.lLowLeg.bend += 0.20 * w; A.rLowLeg.bend += 0.34 * w;
     A.lFoot.x += -0.32 * w; A.rFoot.x += -0.36 * w;
-    A.lArm.lower += 0.50 * w + 0.03 * fl * w; A.rArm.lower += 0.50 * w + 0.03 * fl * w;
+    A.lArm.lower += K.armLower * w + 0.03 * fl * w; A.rArm.lower += K.armLower * w + 0.03 * fl * w;
     A.lArm.swing += -0.34 * w; A.rArm.swing += -0.34 * w;
     A.lArm.twist += -0.30 * w; A.rArm.twist += 0.30 * w;
-    A.lFore.bend += 0.24 * w; A.rFore.bend += 0.24 * w;
-    A.curl += 0.30 * w;
+    A.lFore.bend += K.elbow * w; A.rFore.bend += K.elbow * w;
+    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += 0.5 * w;
   }
 
   /* --- LAND (soft knee absorb) --- */
   function addLand(A, w) {
+    var K = TUNE.land;
     A.hips.dy += -0.02 * w;
     A.hips.x += 0.10 * w;
     A.spine.x += 0.08 * w;
     A.lUpLeg.x += 0.34 * w; A.rUpLeg.x += 0.34 * w;
     A.lLowLeg.bend += 0.62 * w; A.rLowLeg.bend += 0.62 * w;
     A.lFoot.x += -0.24 * w; A.rFoot.x += -0.24 * w;
-    A.lArm.lower += 0.88 * w; A.rArm.lower += 0.88 * w;
+    A.lArm.lower += K.armLower * w; A.rArm.lower += K.armLower * w;
     A.lArm.swing += 0.20 * w; A.rArm.swing += 0.20 * w;
-    A.lFore.bend += 0.45 * w; A.rFore.bend += 0.45 * w;
+    A.lFore.bend += K.elbow * w; A.rFore.bend += K.elbow * w;
     A.head.x += 0.04 * w;
+    A.curl += K.curl * w; A.thumb += K.thumb * w; A.thumbAdd += K.thumbAdd * w; A.splay += 0.6 * w;
   }
 
   /* --- apply accumulated pose to the skeleton --- */
+  var DIGITS = ['Index', 'Middle', 'Ring', 'Pinky'];
+  var SPLAY_SIGN = { Index: 1, Middle: 0, Ring: -1, Pinky: -1 };
+
   VRMHero.prototype._applyPose = function (A) {
     var b = this.b;
     var self = this;
     function restQ(bone) { return self.restQ[bone.name] || _q1.identity(); }
 
     /* torso chain (positive x = lean forward) */
-    if (b.hips) { _e1.set(-A.hips.x, A.hips.y, A.hips.z, 'YXZ'); b.hips.quaternion.setFromEuler(_e1); b.hips.position.copy(this.restHip); b.hips.position.y += A.hips.dy; }
+    if (b.hips) {
+      _e1.set(-A.hips.x, A.hips.y, A.hips.z, 'YXZ'); b.hips.quaternion.setFromEuler(_e1);
+      b.hips.position.copy(this.restHip);
+      b.hips.position.x += A.hips.dx || 0;
+      b.hips.position.y += A.hips.dy || 0;
+      b.hips.position.z += A.hips.dz || 0;
+    }
     if (b.spine) { _e1.set(-A.spine.x, A.spine.y, A.spine.z, 'YXZ'); b.spine.quaternion.setFromEuler(_e1); }
     if (b.chest) { _e1.set(-A.chest.x, A.chest.y, A.chest.z, 'YXZ'); b.chest.quaternion.setFromEuler(_e1); }
     if (b.upperChest) { _e1.set(-A.upperChest.x, A.upperChest.y, A.upperChest.z, 'YXZ'); b.upperChest.quaternion.setFromEuler(_e1); }
@@ -489,33 +613,47 @@
     if (b.rArm) {
       b.rArm.quaternion.copy(restQ(b.rArm)).multiply(_q3.setFromAxisAngle(_v1.set(1, 0, 0), A.rArm.swing))
         .multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), -A.rArm.lower))
-        .multiply(_q1.setFromAxisAngle(_v1.set(1, 0, 0), -A.rArm.twist));
+        .multiply(_q1.setFromAxisAngle(_v1.set(1, 0, 0), A.rArm.twist));
     }
     /* elbows: hinge about local Y (left −, right + bends the forearm forward) */
     if (b.lFore) { _e1.set(0, -A.lFore.bend, 0, 'XYZ'); b.lFore.quaternion.setFromEuler(_e1); }
     if (b.rFore) { _e1.set(0, A.rFore.bend, 0, 'XYZ'); b.rFore.quaternion.setFromEuler(_e1); }
-    if (b.lHand) { _e1.set(0, 0, A.lHand.z, 'XYZ'); b.lHand.quaternion.setFromEuler(_e1); }
-    if (b.rHand) { _e1.set(0, 0, -A.rHand.z, 'XYZ'); b.rHand.quaternion.setFromEuler(_e1); }
+    if (b.lHand) { _e1.set(A.lHand.x, A.lHand.y, A.lHand.z, 'XYZ'); b.lHand.quaternion.setFromEuler(_e1); }
+    if (b.rHand) { _e1.set(-A.rHand.x, -A.rHand.y, -A.rHand.z, 'XYZ'); b.rHand.quaternion.setFromEuler(_e1); }
 
-    /* fingers */
-    for (var i = 0; i < this.fingers.l.length; i++) {
-      var seg = (i % 3 === 0 ? 0.85 : i % 3 === 1 ? 1.05 : 0.75);
-      _e1.set(0, 0, A.curl * seg, 'XYZ'); this.fingers.l[i].quaternion.setFromEuler(_e1);
+    /* fingers: curl about local Z (+ left / − right), splay about local Y (closes the T-pose fan) */
+    var FS = TUNE.fingers;
+    for (var sd = 0; sd < 2; sd++) {
+      var side = sd === 0 ? 'l' : 'r';
+      var sign = sd === 0 ? 1 : -1;
+      var sets = this.fingerSets[side];
+      var ampCurl = A.curl + (sd === 0 ? A.curlL : A.curlR);
+      for (var d = 0; d < DIGITS.length; d++) {
+        var dg = DIGITS[d], chain = sets[dg];
+        if (!chain) continue;
+        var segs = FS.seg[dg];
+        for (var k = 0; k < chain.length && k < 3; k++) {
+          var q = chain[k].quaternion.copy(restQ(chain[k]));
+          if (k === 0) q.multiply(_q2.setFromAxisAngle(_v1.set(0, 1, 0), sign * SPLAY_SIGN[dg] * FS.close[dg] * A.splay));
+          q.multiply(_q1.setFromAxisAngle(_v1.set(0, 0, 1), sign * ampCurl * segs[k]));
+        }
+      }
+      /* thumb: adduction about Z (mirrored sign), curl about Y (same side sign) */
+      var th = this.thumbSets[side];
+      for (var m = 0; m < th.length && m < 3; m++) {
+        var qt = th[m].quaternion.copy(restQ(th[m]));
+        if (FS.thumbAddF[m]) qt.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), -sign * A.thumbAdd * FS.thumbAddF[m]));
+        if (FS.thumbCurlF[m]) qt.multiply(_q1.setFromAxisAngle(_v1.set(0, 1, 0), sign * A.thumb * FS.thumbCurlF[m]));
+      }
     }
-    for (var j = 0; j < this.fingers.r.length; j++) {
-      var seg2 = (j % 3 === 0 ? 0.85 : j % 3 === 1 ? 1.05 : 0.75);
-      _e1.set(0, 0, -A.curl * seg2, 'XYZ'); this.fingers.r[j].quaternion.setFromEuler(_e1);
-    }
-    for (var k = 0; k < this.thumbL.length; k++) { _e1.set(0, 0, A.thumb * 0.6, 'XYZ'); this.thumbL[k].quaternion.setFromEuler(_e1); }
-    for (var m = 0; m < this.thumbR.length; m++) { _e1.set(0, 0, -A.thumb * 0.6, 'XYZ'); this.thumbR[m].quaternion.setFromEuler(_e1); }
 
     /* legs: upLeg q = Rx(swing) * Ry(twist) * Rz(out) ; knee bend = Rx(−bend) ; foot = Rx(pitch) * Rz(roll) */
     if (b.lUpLeg) { _e1.set(A.lUpLeg.x, A.lUpLeg.y, -A.lUpLeg.z, 'YXZ'); b.lUpLeg.quaternion.setFromEuler(_e1); }
     if (b.rUpLeg) { _e1.set(A.rUpLeg.x, A.rUpLeg.y, A.rUpLeg.z, 'YXZ'); b.rUpLeg.quaternion.setFromEuler(_e1); }
     if (b.lLowLeg) { _e1.set(-A.lLowLeg.bend, 0, 0, 'XYZ'); b.lLowLeg.quaternion.setFromEuler(_e1); }
     if (b.rLowLeg) { _e1.set(-A.rLowLeg.bend, 0, 0, 'XYZ'); b.rLowLeg.quaternion.setFromEuler(_e1); }
-    if (b.lFoot) { _e1.set(A.lFoot.x, 0, A.lFoot.z, 'XYZ'); b.lFoot.quaternion.setFromEuler(_e1); }
-    if (b.rFoot) { _e1.set(A.rFoot.x, 0, -A.rFoot.z, 'XYZ'); b.rFoot.quaternion.setFromEuler(_e1); }
+    if (b.lFoot) { _e1.set(A.lFoot.x, A.lFoot.y || 0, A.lFoot.z, 'XYZ'); b.lFoot.quaternion.setFromEuler(_e1); }
+    if (b.rFoot) { _e1.set(A.rFoot.x, -(A.rFoot.y || 0), -A.rFoot.z, 'XYZ'); b.rFoot.quaternion.setFromEuler(_e1); }
     if (b.lToes) { _e1.set(A.lToes.x, 0, 0, 'XYZ'); b.lToes.quaternion.setFromEuler(_e1); }
     if (b.rToes) { _e1.set(A.rToes.x, 0, 0, 'XYZ'); b.rToes.quaternion.setFromEuler(_e1); }
   };
@@ -591,14 +729,15 @@
     }
 
     /* --- skirt panels follow the same-side thigh (keeps the leg from clipping the cloth) --- */
+    var CK = TUNE.cloth;
     for (var si = 0; si < this.springs.length; si++) {
       var ch = this.springs[si];
       if (ch.kind !== 'cloth') { ch.driveQ.identity(); continue; }
       var legSw = ch.side < 0 ? A.lUpLeg.x : A.rUpLeg.x;
       var legKn = ch.side < 0 ? A.lLowLeg.bend : A.rLowLeg.bend;
       var f = ch.frontness;                                   // 0..1
-      var k = 0.95 + 0.04 * f;                                // every panel follows its same-side thigh
-      var th = legSw * k + Math.max(0, legSw) * legKn * 0.10 * f;
+      var k = CK.kBase + CK.kFront * f;                       // every panel follows its same-side thigh
+      var th = legSw * k + Math.max(0, legSw) * legKn * CK.knee * f;
       ch.driveQ.setFromAxisAngle(_v1.set(1, 0, 0), th);
     }
 
@@ -715,6 +854,7 @@
 
   /* factory */
   global.VRMHero = {
-    create: function (gltf, opts) { return new VRMHero(gltf, opts); }
+    create: function (gltf, opts) { return new VRMHero(gltf, opts); },
+    TUNE: TUNE
   };
 })(window);
