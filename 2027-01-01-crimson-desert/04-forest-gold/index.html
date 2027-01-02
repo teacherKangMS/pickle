@@ -159,17 +159,20 @@ h2 .thin{color:#C9BFA6}
 .sig{margin-top:34px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;font-family:var(--mono);font-size:10px;letter-spacing:.24em;color:#D9C8A2}
 .sig i{display:block;width:30px;height:1px;background:rgba(233,201,140,.55)}
 
-/* cover: centered poster layout */
-.scene--cover{min-height:100vh;justify-content:center;align-items:flex-end;padding-bottom:clamp(76px,11vh,104px);text-align:center}
-.scene--cover .copy::before{content:"";position:absolute;left:-16%;right:-16%;top:-70px;bottom:-70px;z-index:-1;background:radial-gradient(58% 78% at 50% 55%, rgba(2,11,8,.84), rgba(2,11,8,0) 72%)}
-.scene--cover .copy{width:min(860px,92vw);text-align:center}
+/* cover: left editorial poster — hero is framed on the right side (zero title/hero overlap) */
+.scene--cover{min-height:100vh;justify-content:flex-start;align-items:flex-end;padding-bottom:clamp(76px,11vh,104px);text-align:left}
+.scene--cover::before{content:"";position:absolute;left:0;right:0;top:0;bottom:-16vh;z-index:0;pointer-events:none;
+  background:linear-gradient(90deg, rgba(2,11,8,.94) 0%, rgba(2,11,8,.86) 28%, rgba(2,11,8,.56) 46%, rgba(2,11,8,.18) 58%, rgba(2,11,8,0) 66%);
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 80%,rgba(0,0,0,.5) 91%,transparent 100%);
+  mask-image:linear-gradient(180deg,#000 0%,#000 80%,rgba(0,0,0,.5) 91%,transparent 100%)}
+.scene--cover .copy{position:relative;z-index:1;width:min(600px,52vw);text-align:left}
+.scene--cover .copy::before{display:none}
 .scene--cover .copy::after{display:none}
-.scene--cover .kick{justify-content:center}
-.scene--cover .kick::before{display:none}
-.scene--cover .display{font-size:clamp(46px,6.6vw,98px);font-weight:200}
-.scene--cover .sub{margin:16px auto 0;max-width:44ch}
-.scene--cover .byline{justify-content:center;margin-top:22px}
-.scene--cover .byline::before{display:none}
+.scene--cover .kick{justify-content:flex-start}
+.scene--cover .display{font-size:clamp(46px,5.6vw,88px);font-weight:200}
+.scene--cover .sub{margin:16px 0 0;max-width:40ch}
+.scene--cover .byline{justify-content:flex-start;margin-top:22px}
+.scene--cover .byline::before{display:block}
 .hint3d{margin-top:14px;display:inline-flex;align-items:center;gap:10px;font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:rgba(226,206,160,.62)}
 .scrollcue{display:none;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;
   font-family:var(--mono);font-size:9px;letter-spacing:.34em;color:rgba(233,201,140,.7);pointer-events:none;z-index:9;transition:opacity .4s}
@@ -191,7 +194,7 @@ h2 .thin{color:#C9BFA6}
 .lore{margin:22px 0 0;display:flex;gap:12px;align-items:baseline;max-width:540px;padding:12px 14px;border:1px solid rgba(233,201,140,.26);border-radius:2px;background:linear-gradient(180deg,rgba(14,40,29,.46),rgba(5,18,13,.36));backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .lore b{flex:none;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--gold);font-weight:500;white-space:nowrap}
 .lore span{font-size:13px;line-height:1.64;color:var(--dim);font-weight:300;word-break:keep-all}
-.scene--cover .lore{margin:22px auto 0;text-align:left;max-width:620px}
+.scene--cover .lore{margin:20px 0 0;text-align:left;max-width:520px}
 .d-lore{margin:20px 0 2px;padding:14px 16px;border-left:2px solid var(--gold);background:rgba(233,201,140,.06);border-radius:0 2px 2px 0}
 .d-lore b{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;color:var(--gold);margin-bottom:8px;font-weight:500}
 .d-lore span{display:block;font-size:13.5px;line-height:1.74;color:#E4DAC2;font-weight:300;word-break:keep-all}
@@ -266,8 +269,12 @@ body.drawer-open #scrim{background:radial-gradient(110% 100% at 30% 50%, rgba(2,
   .copy{width:100%;max-width:520px}
   .copy::after{display:none}
   .display{font-size:clamp(42px,12vw,66px)}
-  .scene--cover .display{font-size:clamp(42px,12.4vw,66px)}
-  .scene--cover{min-height:100vh;align-items:flex-end;padding:8vh 20px 8vh}
+  .scene--cover .display{font-size:clamp(38px,11.2vw,60px)}
+  .scene--cover{min-height:100vh;justify-content:flex-start;align-items:flex-end;padding:8vh 20px 8vh}
+  .scene--cover .copy{width:100%;max-width:520px}
+  .scene--cover .lore{max-width:430px}
+  .scene--cover .kick::before{display:block}
+  .scene--cover .byline::before{display:block}
   h2{font-size:clamp(28px,7.8vw,42px)}
   .sub,.lead{font-size:15px}
   .stats>div{padding:14px 10px 2px 0}
@@ -469,12 +476,12 @@ function b64bytes(b64){var bin=atob(b64),n=bin.length,out=new Uint8Array(n);for(
 ===================================================================== */
 var EX={
   vanguard:{
-    no:'EX-00 · RELIC', tags:['HERO','유물 기사','수제 조합'],
+    no:'EX-00 · 기사', tags:['주인공','유물 기사','황혼의 성소'],
     title:'VANGUARD-RELIC · 유물원의 기사',
     sub:'양의 뿔 머리 장갑을 쓴 흑요석 안드로이드',
     desc:'[이 세계의 주인공을 소개하는 문단. 왜 폐쇄된 유물원을 지키는지, 어떤 갑옷과 장갑을 걸쳤는지 한두 문장으로 적는다.]',
     points:[['i','[장갑] 앤티크 황동으로 주조한 양의 뿔 머리 장갑, 두개골에 밀착'],['ii','[갑주] 흑요석 에메랄드 옻칠 갑옷과 황동 장식'],['iii','[동작] 정지 · 질주 · 도약 · 활공 4단 스크롤 안무']],
-    foot:'<b>HERO GLB</b> Soldier (three.js examples, MIT) · <b>MASK</b> Ram with Curled Horns (Mint, CC0 1.0)',
+    foot:'<b>기록</b> EX-00 · 유물원의 기사 · 황혼의 성소',
     lore:'[세계관 기록] 버려진 성소를 지키는 흑요석 기사. 황동 뿔 장갑에 스며든 이끼 향이 오래된 성소의 기도를 증언한다.'
   },
   lantern:{
@@ -483,7 +490,7 @@ var EX={
     sub:'밤의 성소를 데우는 한 점의 불빛',
     desc:'[전시물 설명 — 이 등불이 무엇을 밝히고, 왜 이 장면의 온도를 정하는지 적는다.]',
     points:[['i','[재질] 녹슨 황동과 붉은 유리 — 세월의 흔적이 그대로'],['ii','[역할] 어둠 속에서 길을 밝히는 기준점'],['iii','[연결] 02장면 — 산책의 데이터와 함께']],
-    foot:'<b>GLB</b> Lantern 01 — Poly Haven (CC0 1.0)',
+    foot:'<b>보관</b> 성소 입구 · 조명 유물',
     lore:'[세계관 기록] 성소의 입구마다 놓인 황동 등. 자카란다 꽃잎이 떨어지는 밤길을 은은한 불빛으로 데운다.'
   },
   brassvase:{
@@ -492,7 +499,7 @@ var EX={
     sub:'무언가를 담기 위해 비워 둔 그릇',
     desc:'[전시물 설명 — 비어 있음의 의미, 또는 오래된 그릇이 지켜 온 이야기로 연결한다.]',
     points:[['i','[형태] 손으로 두드려 만든 황동의 둥근 배와 좁은 목'],['ii','[상징] 담지 않아도 존재하는 것의 무게'],['iii','[연결] 04장면 — 사례 A의 전환점']],
-    foot:'<b>GLB</b> Brass Vase 02 — Poly Haven (CC0 1.0)',
+    foot:'<b>보관</b> 성소 제단 · 공예 유물',
     lore:'[세계관 기록] 제단에 남은 빈 황동 화병. 봉헌했던 꽃은 사라지고 그릇만이 성소의 시간을 담고 있다.'
   },
   calathea:{
@@ -501,7 +508,7 @@ var EX={
     sub:'어둠 속에서도 잎맥을 또렷하게 새기는 식물',
     desc:'[전시물 설명 — 이 식물 표본이 상징하는 성장·지속의 이야기를 적는다.]',
     points:[['i','[형태] 둥근 잎과 은빛 잎맥 — 어둠에 가장 잘 어울리는 무늬'],['ii','[상징] 천천히, 그러나 확실하게 자라는 방식'],['iii','[연결] 06장면 — 사례 C의 관통']],
-    foot:'<b>GLB</b> Calathea Orbifolia 01 — Poly Haven (CC0 1.0)',
+    foot:'<b>보관</b> 남쪽 회랑 · 식물 표본',
     lore:'[세계관 기록] 남쪽 회랑의 틈에서 자란 칼라테아. 빛이 드는 자리를 스스로 찾아 잎을 펼쳤다고 전해진다.'
   },
   statue:{
@@ -510,7 +517,7 @@ var EX={
     sub:'왕관과 사슬, 책과 검을 든 채 황혼의 성소를 지키는 석조 수호자',
     desc:'[전시물 설명 — 무너진 성소 한가운데 남아 이끼와 이야기를 품은 성상이 무엇을 증언하는지 한두 문장으로 적는다.]',
     points:[['i','[인물] 베일을 쓰고 왕관과 사슬, 펼친 책과 검을 든 고딕 석상'],['ii','[질감] 이끼 낀 석재와 세월의 풍화 흔적'],['iii','[연결] 06–07장면 — 황혼이 들인 성소의 중심']],
-    foot:'<b>GLB</b> Gothic Statue — Poly Haven (CC0 1.0)',
+    foot:'<b>보관</b> 성소 중심 · 석조 유물',
     lore:'[세계관 기록] 무너진 성소의 중심에 선 이끼 덮인 성상. 화덕의 불빛이 닿을 때마다 잠시 눈을 뜬다는 이야기가 있다.'
   }
 };
@@ -2220,11 +2227,12 @@ function updateWorld(p,dt,t,drive){
   var dirC=_v2.subVectors(_look,_camPos); if(dirC.lengthSq()<1e-5) dirC.set(0,0,-1); dirC.normalize();
   var rightC=_v3.crossVectors(dirC,_up); if(rightC.lengthSq()<1e-5) rightC.set(1,0,0); rightC.normalize();
   var ox=0, oy=0, oz=0, lx=0, ly=0, lz=0, rollT=0, fovAdd=0;
-  /* Cover — grand slow arc reveal */
-  ox+=(Math.sin(t*0.23)*0.95+0.25)*wC;
+  /* Cover — left editorial poster: pan look left so the hero frames on the right side, slow compact arc reveal */
+  ox+=(Math.sin(t*0.23)*0.60+0.18)*wC;
   oy+=(0.05+Math.sin(t*0.31+0.7)*0.05)*wC;
-  oz+=(Math.cos(t*0.23)*0.40)*wC;
-  ly+=0.10*wC; lx+=Math.sin(t*0.19)*0.30*wC;
+  oz+=(Math.cos(t*0.23)*0.26)*wC;
+  var covK=(asp<1.0)?clamp(0.60+0.34*asp,0.76,0.88):1;
+  ly+=0.10*wC; lx+=(-1.55*covK+Math.sin(t*0.19)*0.22)*wC;
   fovAdd+=1.8*wC;
   /* Run — dynamic 3/4 chase with rhythmic sway */
   ox+=(0.75+0.20*Math.sin(t*1.15))*wR;

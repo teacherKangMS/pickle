@@ -355,10 +355,10 @@
       detail: {
         tag: '[EXHIBIT 01 · 시간]',
         title: '[기억의 크로노그래프]',
-        desc: '[이 유물이 이 세계에서 무엇을 증명하는지 한두 문장으로 적습니다. 실제 에셋: ChronographWatch (Khronos glTF Sample Assets, CC BY 4.0)]',
+        desc: '[이 유물이 이 세계에서 무엇을 증명하는지 한두 문장으로 적습니다.]',
         points: ['[포인트 1 — 여기서만 볼 수 있는 디테일]', '[포인트 2 — 숫자나 사건으로 보강]', '[포인트 3 — 다음 장면으로 이어지는 한 줄]'],
         lore: '[세계관 기록] [불타는 지평선이 세 번 져야 성채의 시곗바늘이 한 칸 움직인다고 전해진다.]',
-        meta: 'ChronographWatch · CC BY 4.0 · Khronos glTF Sample Assets'
+        meta: '전시 01 · 시간 · 흑요 성채'
       }
     },
     {
@@ -373,10 +373,10 @@
       detail: {
         tag: '[EXHIBIT 02 · 시선]',
         title: '[흑요의 렌즈]',
-        desc: '[이 유물이 이 세계에서 무엇을 증명하는지 한두 문장으로 적습니다. 실제 에셋: SunglassesKhronos (Khronos glTF Sample Assets, CC BY 4.0)]',
+        desc: '[이 유물이 이 세계에서 무엇을 증명하는지 한두 문장으로 적습니다.]',
         points: ['[포인트 1]', '[포인트 2]', '[포인트 3]'],
         lore: '[세계관 기록] [잿가루가 눈을 덮는 날에만 렌즈 너머로 옛 성채의 첨탑이 보인다.]',
-        meta: 'SunglassesKhronos · CC BY 4.0 · Khronos glTF Sample Assets'
+        meta: '전시 02 · 시선 · 흑요 성채'
       }
     },
     {
@@ -391,10 +391,10 @@
       detail: {
         tag: '[EXHIBIT 03 · 빛]',
         title: '[마지막 등불]',
-        desc: '[차가운 흑요 성채에 남은 유일한 온기. 실제 에셋: Lantern (Khronos glTF Sample Assets, CC0)]',
+        desc: '[차가운 흑요 성채에 남은 유일한 온기.]',
         points: ['[포인트 1]', '[포인트 2]', '[포인트 3]'],
         lore: '[세계관 기록] [화덕의 불이 꺼진 밤, 이 등불만이 회랑의 길을 기억했다.]',
-        meta: 'Lantern · CC0 · Khronos glTF Sample Assets'
+        meta: '전시 03 · 빛 · 흑요 성채'
       }
     },
     {
@@ -409,10 +409,10 @@
       detail: {
         tag: '[EXHIBIT 04 · 신호]',
         title: '[신호의 잔해]',
-        desc: '[하늘을 가로지르는 동안 스쳐 가는 마지막 송신기. 실제 에셋: BoomBox (Khronos glTF Sample Assets, CC0)]',
+        desc: '[하늘을 가로지르는 동안 스쳐 가는 마지막 송신기.]',
         points: ['[포인트 1]', '[포인트 2]', '[포인트 3]'],
         lore: '[세계관 기록] [폭풍이 잦아들 때마다 하늘 너머로 한 줄의 신호가 되돌아온다.]',
-        meta: 'BoomBox · CC0 · Khronos glTF Sample Assets'
+        meta: '전시 04 · 신호 · 흑요 성채'
       }
     }
   ];
