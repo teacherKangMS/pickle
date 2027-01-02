@@ -8,6 +8,16 @@
 <title>INTERACTIVE 3D SHOWCASE — 오픈맵 3종 · 공양식 4종 · 유물 리빌 1종</title>
 <meta name="description" content="3D 인터랙티브 웹 월드. Day 2 오픈맵 탐험 3종 · Day 1 공양식 4종 · Day 3 선행 유물 리빌 1종. 열기 · .zip 다운로드.">
 <style>
+  /* 게임 폰트 — 메이플스토리 Light/Bold + 여기어때 잘난체 고딕 (로컬 번들, 외부 요청 0) */
+  @font-face{font-family:'Maplestory';font-weight:300;font-style:normal;font-display:swap;src:url('assets/fonts/Maplestory-Light.woff2') format('woff2')}
+  @font-face{font-family:'Maplestory';font-weight:400;font-style:normal;font-display:swap;src:url('assets/fonts/Maplestory-Light.woff2') format('woff2')}
+  @font-face{font-family:'Maplestory';font-weight:500;font-style:normal;font-display:swap;src:url('assets/fonts/Maplestory-Bold.woff2') format('woff2')}
+  @font-face{font-family:'Maplestory';font-weight:600;font-style:normal;font-display:swap;src:url('assets/fonts/Maplestory-Bold.woff2') format('woff2')}
+  @font-face{font-family:'Maplestory';font-weight:700;font-style:normal;font-display:swap;src:url('assets/fonts/Maplestory-Bold.woff2') format('woff2')}
+  @font-face{font-family:'Maplestory';font-weight:800;font-style:normal;font-display:swap;src:url('assets/fonts/Maplestory-Bold.woff2') format('woff2')}
+  @font-face{font-family:'JalnanGothic';font-weight:400;font-style:normal;font-display:swap;src:url('assets/fonts/JalnanGothic.woff2') format('woff2')}
+  @font-face{font-family:'JalnanGothic';font-weight:600;font-style:normal;font-display:swap;src:url('assets/fonts/JalnanGothic.woff2') format('woff2')}
+  @font-face{font-family:'JalnanGothic';font-weight:700;font-style:normal;font-display:swap;src:url('assets/fonts/JalnanGothic.woff2') format('woff2')}
   :root{
     --bg:#060607;
     --panel:#0e0e11;
@@ -16,9 +26,10 @@
     --text:#f2f2f0;
     --muted:#9a9aa0;
     --dim:#6b6b72;
-    --mono:"JetBrains Mono","SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
-    --sans:"Pretendard Variable","Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","Helvetica Neue",Arial,sans-serif;
-    --serif:"Instrument Serif","Times New Roman",Georgia,serif;
+    --mono:"Maplestory","JetBrains Mono","SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
+    --sans:"Maplestory","Pretendard Variable","Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","Helvetica Neue",Arial,sans-serif;
+    --display:"JalnanGothic","Maplestory","Pretendard",sans-serif;
+    --serif:"Instrument Serif","JalnanGothic","Times New Roman",Georgia,serif;
     --wrap:1120px;
     --pad:clamp(20px,4vw,56px);
   }
@@ -45,8 +56,8 @@
 
   /* ── Hero ── */
   .hero{padding:clamp(56px,9vw,120px) 0 clamp(36px,5vw,64px);border-bottom:1px solid var(--line)}
-  .hero h1{margin:0;font-weight:200;font-size:clamp(40px,7.2vw,88px);line-height:1.02;letter-spacing:-0.045em}
-  .hero h1 em{font-family:var(--serif);font-style:italic;font-weight:400;letter-spacing:-0.02em}
+  .hero h1{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(40px,7.2vw,88px);line-height:1.06;letter-spacing:0.005em}
+  .hero h1 em{font-family:var(--sans);font-style:normal;font-weight:700;letter-spacing:0}
   .hero p{margin:clamp(18px,2.4vw,28px) 0 0;color:#c3c3c8;font-weight:300;font-size:clamp(14px,1.4vw,17px);letter-spacing:-0.005em}
 
   /* ── Library bar ── */
@@ -73,17 +84,17 @@
     backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
   }
   .body{padding:clamp(18px,2.1vw,26px);display:flex;flex-direction:column;gap:8px;flex:1}
-  .body h2{margin:0;font-weight:300;font-size:clamp(20px,2vw,26px);letter-spacing:-0.03em;line-height:1.2}
+  .body h2{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(20px,2vw,26px);letter-spacing:0;line-height:1.25}
   .feat{margin:0;color:var(--muted);font-weight:300;font-size:13.5px;line-height:1.6;word-break:keep-all}
   .cta{display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:18px}
   .btn{
     display:inline-flex;align-items:center;justify-content:center;gap:7px;
     padding:9px 13px;border:1px solid var(--line-2);border-radius:1px;
-    font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    font-family:var(--sans);font-weight:600;font-size:11.5px;letter-spacing:.05em;
     color:var(--text);background:rgba(255,255,255,.035);white-space:nowrap;
     transition:background .22s ease,border-color .22s ease,color .22s ease;
   }
-  .btn em{font-style:normal;color:var(--muted);letter-spacing:.06em}
+  .btn em{font-style:normal;color:var(--muted);letter-spacing:.02em}
   .btn:hover,.btn:focus-visible{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.44);color:#fff;outline:none}
   .btn:focus-visible{outline:2px solid rgba(255,255,255,.5);outline-offset:2px}
   .btn.open{flex:1 1 auto}
@@ -99,7 +110,7 @@
   /* ── Roadmap ── */
   .roadmap{margin-top:clamp(56px,8vw,104px);border-top:1px solid var(--line);padding-top:clamp(28px,3.6vw,44px)}
   .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
-  .sec-head h2{margin:0;font-weight:200;font-size:clamp(20px,2.2vw,28px);letter-spacing:-0.03em}
+  .sec-head h2{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(20px,2.2vw,28px);letter-spacing:0;line-height:1.25}
   .sec-head .note{margin:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
   .table-scroll{overflow-x:auto}
   table.road{width:100%;min-width:560px;border-collapse:collapse;font-size:13.5px}
@@ -159,7 +170,7 @@
     <section class="day" aria-labelledby="day2-title">
       <div class="sec-head">
         <h2 id="day2-title">DAY 2 · 오픈맵 탐험 3종</h2>
-        <p class="note">Track B · 실사 PBR · GIGA 대확장(01 반경 130m 8구역 · 02 반경 140m 섬 16곳) · 꾸미기 스튜디오 · 마법 포털 · Silver Mage · 2027.01.02</p>
+        <p class="note">Track B · 실사 PBR · GIGA 대확장(01 반경 130m 8구역 · 02 반경 140m 섬 16곳 · 03 반경 130m 8구역) · 꾸미기 스튜디오 · 마법 포털 · Silver Mage · 2027.01.02</p>
       </div>
       <div class="grid cols3" aria-label="Day 2 오픈맵 3종">
 
@@ -173,7 +184,7 @@
             <p class="feat">GIGA 반경 130m · 8구역 · 2,636 인스턴스 · 4K 하늘 · 꾸미기 스튜디오 · 마법 포털 · 사슴 2마리</p>
             <div class="cta">
               <a class="btn open" href="2027-01-02-openmap-adventure/01-wind-meadow-village/index.html">열기 <span aria-hidden="true">→</span></a>
-              <a class="btn dl" href="downloads/d2-01-wind-meadow-village.zip" download aria-label="초원 바람 마을 .zip 다운로드 (31.0 MB)">↓ .zip <em>31.0 MB</em></a>
+              <a class="btn dl" href="downloads/d2-01-wind-meadow-village.zip" download aria-label="초원 바람 마을 .zip 다운로드 (31.8 MB)">↓ .zip <em>31.8 MB</em></a>
             </div>
           </div>
         </article>
@@ -188,7 +199,7 @@
             <p class="feat">GIGA 반경 140m · 섬 16곳 · 금룡 · 솔리드 하부 · 4K 하늘 · 꾸미기 스튜디오 · 마법 포털</p>
             <div class="cta">
               <a class="btn open" href="2027-01-02-openmap-adventure/02-sky-island-sanctuary/index.html">열기 <span aria-hidden="true">→</span></a>
-              <a class="btn dl" href="downloads/d2-02-sky-island-sanctuary.zip" download aria-label="부유 하늘섬 신전 .zip 다운로드 (32.2 MB)">↓ .zip <em>32.2 MB</em></a>
+              <a class="btn dl" href="downloads/d2-02-sky-island-sanctuary.zip" download aria-label="부유 하늘섬 신전 .zip 다운로드 (33.0 MB)">↓ .zip <em>33.0 MB</em></a>
             </div>
           </div>
         </article>
@@ -200,10 +211,10 @@
           </a>
           <div class="body">
             <h2>야간 등불 축제 거리</h2>
-            <p class="feat">꾸미기 스튜디오 · 조감 줌아웃 · 기록 7곳 · 마법 포털 · 보물상자</p>
+            <p class="feat">GIGA 반경 130m · 8구역 · 만등 155등 · 운하/석교 · 4K 밤하늘 · 꾸미기 스튜디오 · 마법 포털</p>
             <div class="cta">
               <a class="btn open" href="2027-01-02-openmap-adventure/03-lantern-night-market/index.html">열기 <span aria-hidden="true">→</span></a>
-              <a class="btn dl" href="downloads/d2-03-lantern-night-market.zip" download aria-label="야간 등불 축제 거리 .zip 다운로드 (26.5 MB)">↓ .zip <em>26.5 MB</em></a>
+              <a class="btn dl" href="downloads/d2-03-lantern-night-market.zip" download aria-label="야간 등불 축제 거리 .zip 다운로드 (31.9 MB)">↓ .zip <em>31.9 MB</em></a>
             </div>
           </div>
         </article>
