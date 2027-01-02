@@ -76,33 +76,12 @@
     }
   };
 
-  /* ---------- hero: obsidian porcelain android + blackened chrome ram skull ---------- */
+  /* ---------- hero: 2027 New Year sheep girl (VRM 0.x · 85 joints · 17 expressions · spring bones) ---------- */
   W.hero = {
-    url: 'vendor/models/hero.glb', maskUrl: 'vendor/models/mask.glb', height: 1.8, runSpeed: 1.32,
+    vrm: 'vendor/models/sheepgirl.vrm',
+    height: 1.5,
     strideRun: 8.2, strideWalk: 1.7,
-    materials: function (ctx, sc) {
-      var body = new T.MeshPhysicalMaterial({ color: 0x101319, roughness: 0.27, metalness: 0.5, clearcoat: 1.0, clearcoatRoughness: 0.09, envMapIntensity: 1.95 });
-      ctx.addFresnel(body, { color: 0xbcd8ff, power: 2.3, intensity: 0.68 });
-      var joints = new T.MeshStandardMaterial({ color: 0x2c313b, roughness: 0.22, metalness: 0.97, envMapIntensity: 1.95 });
-      ctx.addFresnel(joints, { color: 0xa5c2ff, power: 2.6, intensity: 0.48 });
-      return { body: body, joints: joints };
-    },
-    maskMaterials: function (ctx, gltf) {
-      var nm = null;
-      gltf.scene.traverse(function (o) { if (o.isMesh && o.material && o.material.normalMap) nm = o.material.normalMap; });
-      if (nm) nm.colorSpace = T.NoColorSpace;
-      var mat = new T.MeshPhysicalMaterial({
-        color: 0x252a34, metalness: 0.95, roughness: 0.25, clearcoat: 0.7, clearcoatRoughness: 0.2,
-        envMapIntensity: 2.15, normalMap: nm, normalScale: new T.Vector2(0.9, 0.9)
-      });
-      ctx.addFresnel(mat, { color: 0xffb170, power: 2.1, intensity: 0.72 });
-      return { material: mat };
-    },
-    maskPlace: { h: 0.335, x: 0, y: 0.115, z: 0.115, rx: 0.0, ry: 0, rz: 0 },
-    ribbons: [
-      { anchor: [0.07, 0.36, -0.15], side: 0.085, length: 0.95, width0: 0.085, width1: 0.015, droop: 0.16, lift: 0.05, amp: 0.07, freq: 7.0, speed: 5.6, color: 0x6d7588, roughness: 0.55, metalness: 0.25, opacity: 0.78, yawOffset: 0.28 },
-      { anchor: [0.11, 0.33, -0.16], side: 0.13, length: 0.75, width0: 0.06, width1: 0.014, droop: 0.11, lift: 0.03, amp: 0.06, freq: 8.0, speed: 6.2, color: 0x575e70, roughness: 0.5, metalness: 0.3, opacity: 0.72, yawOffset: 0.42 }
-    ]
+    material: { roughness: 0.86, metalness: 0.0, envMapIntensity: 0.55, doubleSide: true, castShadow: true }
   };
 
   /* ---------- 8-stop choreography (v2: grander reveal → chase → low-angle leap → wide glide → finale) ---------- */

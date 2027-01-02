@@ -16,11 +16,11 @@
   1) 문구 수정 : <main id="scenes"> 안의 [대괄호] 부분만 바꾸면 됩니다. (목차·전시물 설명 포함)
   2) 색·분위기 : <style> 의 :root 변수 + vendor/w01.config.js 의 팔레트·조명 값
   3) 장면 구성 : 8화면 (00 표지 → 01 질문 → 02 근거 → 03 전환 → 04 사례 A → 05 사례 B → 06 사례 C → 07 결론)
-  4) 주인공   : vendor/models/hero.glb (리깅 휴머노이드) + vendor/models/mask.glb (라밤 해골 마스크)
+  4) 주인공   : vendor/models/sheepgirl.vrm (2027 New Year sheep girl · VRM 0.x · 85관절 · 표정 17 · 스프링본)
    환경 에셋 : vendor/sky/ · vendor/textures/ · vendor/scene/ (아래 하단 주석에 전체 출처·라이선스)
                 스크롤에 따라 달리기 → 도약 → 활공 → 착지 안무가 CatmullRom Z축 트랙 위에서 재생됩니다.
   5) 전시물   : 화면 속 3D 유물을 클릭하면 상세 패널이 열립니다. (Raycaster)
-  6) 외부 요청 0 : three.js · GLTFLoader · 폰트 · GLB 모두 vendor/ 로컬 파일만 사용
+  6) 외부 요청 0 : three.js · GLTFLoader · 폰트(메이플스토리 · 여기어때 잘난체 고딕 · Pretendard · Instrument Serif · JetBrains Mono) · GLB 모두 vendor/ 로컬 파일만 사용
 -->
 <style>
 @font-face{font-family:'Pretendard';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-Regular.woff') format('woff')}
@@ -31,18 +31,29 @@
 @font-face{font-family:'JetBrains Mono';font-weight:400 700;font-style:normal;font-display:swap;src:url('vendor/fonts/JetBrainsMono.woff') format('woff')}
 @font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Regular.woff') format('woff')}
 @font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Italic.woff') format('woff')}
+/* 게임 폰트 — 메이플스토리 Light/Bold + 여기어때 잘난체 고딕 (로컬 번들, 외부 요청 0) */
+@font-face{font-family:'Maplestory';font-weight:300;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:500;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:800;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
 
 *,*::before,*::after{box-sizing:border-box}
 :root{
   --bg:#04050a; --ink:#F2F5FB; --ink2:#B4BDD0; --ink3:#7E889E;
   --ice:#A9C8FF; --ice-hot:#DCE9FF; --ice-deep:#5E8CFF;
   --glass:rgba(9,12,20,.58); --glass-2:rgba(13,17,28,.74); --hair:rgba(159,190,255,.18); --hair-2:rgba(159,190,255,.34);
-  --sans:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-  --mono:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;
-  --serif:'Instrument Serif',Georgia,serif;
+  --sans:'Maplestory','Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+  --display:'JalnanGothic','Maplestory',sans-serif;
+  --mono:'JetBrains Mono','Maplestory','SFMono-Regular',Menlo,Consolas,monospace;
+  --serif:'Instrument Serif','JalnanGothic',Georgia,serif;
   --pad-l:clamp(22px,7.2vw,112px); --pad-r:clamp(22px,5vw,80px);
 }
-html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-weight:400;-webkit-font-smoothing:antialiased}
 html{scroll-behavior:auto}
 body{overflow-x:hidden}
 ::selection{background:var(--ice);color:#05070d}
@@ -105,7 +116,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
 .kick b{color:var(--ice-hot);font-weight:600}
 .kick i{display:block;width:34px;height:1px;background:var(--hair-2)}
 .kick span{letter-spacing:.16em}
-.lede{margin:0 0 14px;font-size:clamp(1.5rem,2.9vw,2.25rem);font-weight:800;letter-spacing:-.035em;line-height:1.18}
+.lede{margin:0 0 14px;font-family:var(--display);font-size:clamp(1.5rem,2.9vw,2.25rem);font-weight:400;letter-spacing:.01em;line-height:1.24}
 .stat{margin:0 0 14px;font-size:clamp(1.1rem,1.9vw,1.45rem);font-weight:600;letter-spacing:-.02em;color:var(--ink);line-height:1.4}
 .stat .ar{color:var(--ice);font-weight:500;margin:0 .3em}
 .stat.num{font-family:var(--mono);font-weight:600;letter-spacing:-.04em;font-size:clamp(1.35rem,2.6vw,2rem);color:var(--ice-hot)}
@@ -120,7 +131,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
 .scene--cover{align-items:flex-end;padding-bottom:clamp(90px,14vh,150px)}
 .cover-pill{display:inline-flex;align-items:center;gap:10px;margin:0 0 22px;font-family:var(--mono);font-size:.68rem;letter-spacing:.24em;color:var(--ice);text-transform:uppercase}
 .cover-pill i{width:26px;height:1px;background:var(--ice);opacity:.8}
-.cover-title{margin:0;font-size:clamp(3rem,7.4vw,6.2rem);font-weight:800;letter-spacing:-.055em;line-height:.98;
+.cover-title{margin:0;font-family:var(--display);font-size:clamp(3rem,7.4vw,6.2rem);font-weight:400;letter-spacing:.01em;line-height:1.04;
   background:linear-gradient(176deg,#FFFFFF 8%,#DCE6FA 42%,#8FA4C8 78%,#5D6C8A 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .cover-sub{margin:20px 0 0;font-size:clamp(1rem,1.5vw,1.2rem);font-weight:500;color:var(--ink2);letter-spacing:-.01em;line-height:1.6;word-break:keep-all}
 .cover-by{display:flex;align-items:center;gap:12px;margin:26px 0 0;font-family:var(--mono);font-size:.72rem;letter-spacing:.14em;color:var(--ink3);text-transform:uppercase}
@@ -183,7 +194,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
 .d-close{flex:none;width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--hair);border-radius:50%;transition:border-color .25s, background .25s}
 .d-close:hover{border-color:var(--hair-2);background:rgba(159,190,255,.1)}
 .d-close svg{width:12px;height:12px}
-.d-title{margin:0 0 10px;font-size:1.34rem;font-weight:800;letter-spacing:-.03em;line-height:1.25}
+.d-title{margin:0 0 10px;font-family:var(--display);font-size:1.34rem;font-weight:400;letter-spacing:.01em;line-height:1.28}
 .d-desc{margin:0 0 16px;font-size:.9rem;line-height:1.72;color:var(--ink2);word-break:keep-all}
 .d-points{list-style:none;margin:0 0 16px;padding:0;display:flex;flex-direction:column;gap:9px}
 .d-points li{position:relative;padding-left:18px;font-size:.85rem;line-height:1.6;color:var(--ink);word-break:keep-all}
@@ -282,7 +293,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
       <h2 class="lede">[핵심 질문]</h2>
       <p class="stat">[한 문장으로 던지는 질문]</p>
       <p class="sub">[왜 지금 이 질문을 던져야 하는지 — 청중의 머릿속에 남길 한두 문장]</p>
-      <p class="mini-note">라밤이 처음으로 몸을 돌려 성채 깊은 곳으로 달리기 시작합니다.</p>
+      <p class="mini-note">양머리 여주가 처음으로 몸을 돌려 성채 깊은 곳으로 달리기 시작합니다.</p>
       <p class="lore"><b>[세계관 기록]</b> [이 장면 뒤에 흐르는 잿빛 성채의 기록 — 꺼지지 않는 화덕과 불티, 검은 첨탑의 시간을 한 줄로 적습니다.]</p>
     </div>
   </section>
@@ -396,6 +407,7 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/gltf-loader.js"></script>
+<script src="vendor/vrm-hero.js"></script>
 <script src="vendor/w01.config.js"></script>
 <script src="vendor/world.engine.js"></script>
 <script>
@@ -420,10 +432,14 @@ main#scenes{position:relative;z-index:2;pointer-events:none}
            SunglassesKhronos — Khronos glTF Sample Assets · CC BY 4.0
            Lantern — Khronos glTF Sample Assets · CC0 1.0
            BoomBox — Khronos glTF Sample Assets · CC0 1.0
-  [주인공] Xbot (three.js examples) · CC0 / MIT  +  Ram Skull with Horns (Mint) · CC0
+  [주인공] New Year 2027 sheep girl — Almighty (almighty.you) · CC BY 4.0
   [VFX] Kenney Particle Pack — glow / spark / smoke_atlas / flame_atlas
            — Kenney (www.kenney.nl) · CC0 1.0  ·  vendor/vfx/ 로컬 번들
   [엔진] three.js r159 · MIT  ·  GLTFLoader (three.js examples) · MIT
+  [폰트] Maplestory Light/Bold — (주)넥슨코리아 · 무료 사용(수정 금지)
+         JalnanGothic(여기어때 잘난체 고딕) — (주)여기어때컴퍼니 · 무료 사용(수정 금지)
+         Pretendard · SIL OFL 1.1 / Instrument Serif · SIL OFL 1.1 / JetBrains Mono · SIL OFL 1.1
+         — vendor/fonts/LICENSE.txt
   ─────────────────────────────────────────────────────────────
 -->
 </body>
