@@ -32,21 +32,23 @@ python3 -m http.server 8080
 | `assets/modular_fort_01.glb` | 고대 석조 유적 — 성문 아치(랜딩 배경), 원형 탑, 성벽 모듈 8점 배치 | Modular Fort 01 — Poly Haven · CC0 |
 | `assets/dead_tree_trunk_02.glb` | 눈 덮인 협곡의 쓰러진 고목 | Dead Tree Trunk 02 — Poly Haven · CC0 |
 | `assets/gothic_statue.glb` | **EX-04 빙결의 수호성** — 왕관·사슬·책·검을 든 고딕 성상(실물 1.7m 스캔) | Gothic Statue — Poly Haven · CC0 |
-| `assets/xbot.glb` | **HERO** — Xbot (idle/run 클립) | three.js examples — MIT |
+| `assets/sheepgirl.vrm` | **HERO** — 2027 New Year sheep girl (VRM 0.x · 85관절 · 표정 17 · 스프링본 · 55,386 tris) | Almighty (almighty.you) · CC BY 4.0 |
 | `assets/instrument.glb` | **EX-01** 계기 콘솔 | Vintage Spacecraft Instrument — Poly Haven · CC0 |
 | `assets/compass.glb` | **EX-02** 천체 항법 컴퍼스 | Seadog's Compass — Poly Haven · CC0 |
 | `assets/searchlight.glb` | **EX-03** 광학 탐조등 | Portable Searchlight — Poly Haven · CC0 |
-| `vendor/ramhead-data.js` | 양 머리 장갑 지오메트리 — `Head` 본에 밀착 장착 | Ram with Curled Horns — Mint · CC0 1.0 |
+| `vendor/vrm-hero.js` | VRM 리그 런타임 — humanoid 본 매핑 · 표정(블렌드셰이프) · 스프링본(옷고름·소매) · 보행/질주/도약/활공 포즈 | 자체 제작 |
 | `vendor/three.min.js`, `vendor/gltf-loader.js`, `vendor/rgbe-loader.js` | three.js r159 + GLTFLoader + RGBELoader (전역 스크립트 변환) | three.js authors — MIT |
 | `vendor/vfx/{flake,glint,smoke_a,smoke_b}.png` | v3.0 VFX 스프라이트 — 눈발 소프트 도트 · 얼음 반짝임 · 눈보라/안개 연기 퍼프 (로컬 번들, 런타임 외부 요청 0) | Kenney Particle Pack · CC0 1.0 |
-| `vendor/fonts/` | Pretendard · Instrument Serif · JetBrains Mono (로컬 WOFF) | 각 폰트 라이선스(OFL) 유지 |
+| `vendor/fonts/` | Maplestory Light/Bold (게임 본문·라벨) · JalnanGothic (대제목) — 로컬 WOFF2 · Pretendard · Instrument Serif · JetBrains Mono (로컬 WOFF) | Maplestory (주)넥슨코리아 · JalnanGothic (주)여기어때컴퍼니 — 무료 사용·번들 허용(수정 금지) · `vendor/fonts/LICENSE.txt` / OFL |
 | `index.html` | 8장면 스크롤 스토리 · 카메라/주인공 안무 · Raycaster 클릭 · 상세 드로어 · 2D 폴백 | — |
 
 - GLB는 Poly Haven gltf 패키지를 **gltfpack**으로 경량화(간소화·양자화·WebP 텍스처)했고, 모듈 유적(`modular_fort_01.glb`)은 노드 이름을 유지하도록 원본 노드를 보존해 패킹했습니다.
 
-## 양 머리 장갑 비율 보정 (03·04 공통)
-- 기존: 지오메트리 원척도(높이 1.24m)로 장착 → 성인 키의 70%에 달하는 과대 비율.
-- 수정: `Head` → `HeadTop_End` 본 사이 거리(머리 높이, Xbot ≈ 0.18m)를 재서 **장갑 높이 = 머리 높이 × 1.6 ≈ 0.29m**로 축소(`MS = headLen*1.6/1.24`), 얼굴(+Z)이 진행 방향(−Z)을 보도록 180° 회전해 부착, 안면판·뿔 컬·발광 안구가 두개골에 밀착되도록 위치를 다시 계산했습니다. 01·02와 같은 "날렵한 헬멧" 비율입니다.
+## 주인공 교체 — 2027 양머리 여주 (v3.1)
+- 기존 Xbot + 양 머리 장갑 조합을 **2027 New Year sheep girl (VRM 0.x)** 로 교체했습니다.
+- `vendor/vrm-hero.js`가 `extensions.VRM`의 humanoid 본(52개 매핑)·블렌드셰이프(눈 깜빡임·미소)·스프링본(옷고름 8체인·소매 2체인)을 읽어 구동합니다. 이종 스켈레톤 리타게팅 없이 이 리그 전용 포즈(정지·보행·질주·도약·활공·착지)를 블렌딩하고, 발바닥 최저점을 지면에 고정합니다.
+- 모델 정면은 로컬 −Z(`CFG.hero.front = -1`), 키 1.5 m, 발 접지 오차 0, 미끄러짐 없는 제자리 회전.
+
 
 ## 문구·색 바꾸기
 - 문구: `index.html` 안 `[대괄호]` 부분(장면 8개 · EX 데이터 · 목차).

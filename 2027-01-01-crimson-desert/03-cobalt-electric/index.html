@@ -13,9 +13,9 @@
   1) 문구 수정 : <main id="scenes"> 안의 [대괄호] 문구만 바꾸면 됩니다. (목차·전시 카드·드로어 포함)
   2) 색·분위기 : :root 색 변수 + 스크립트 상단 CFG 팔레트
   3) 장면 구성 : 8화면 (00 표지 → 07 착지) · 각 .scene = 한 화면 · 스크롤이 카메라·주인공 동작을 이끕니다
-  4) 3D 배경  : 하늘=Poly Haven HDRI(IBL) · 지형=PBR 텍스처+변위 · 바위/유적/성상/나무=실제 CC0 GLB + 양 머리 장갑(ramhead-data.js)
+  4) 3D 배경  : 하늘=Poly Haven HDRI(IBL) · 지형=PBR 텍스처+변위 · 바위/유적/성상/나무=실제 CC0 GLB + 2027 양머리 여주 VRM(vendor/vrm-hero.js)
                 WebGL 이 안 되는 환경에서는 즉시 2D 캔버스 + 카드 모드로 자동 전환됩니다.
-  5) 외부 요청 0 : three.js · GLTFLoader · 폰트 · 3D 모델 전부 로컬 파일
+  5) 외부 요청 0 : three.js · GLTFLoader · 폰트(메이플스토리 · 여기어때 잘난체 고딕 · Pretendard · Instrument Serif · JetBrains Mono) · 3D 모델 전부 로컬 파일
 -->
 <style>
 @font-face{font-family:'Pretendard';font-weight:200;font-style:normal;font-display:swap;src:url('vendor/fonts/Pretendard-ExtraLight.woff') format('woff')}
@@ -28,12 +28,23 @@
 @font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Regular.woff') format('woff')}
 @font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Italic.woff') format('woff')}
 @font-face{font-family:'JetBrains Mono';font-weight:400 700;font-style:normal;font-display:swap;src:url('vendor/fonts/JetBrainsMono.woff') format('woff')}
+/* 게임 폰트 — 메이플스토리 Light/Bold + 여기어때 잘난체 고딕 (로컬 번들, 외부 요청 0) */
+@font-face{font-family:'Maplestory';font-weight:300;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:500;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'Maplestory';font-weight:800;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
+@font-face{font-family:'JalnanGothic';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2')}
 
 *,*::before,*::after{box-sizing:border-box}
 :root{
-  --sans:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Noto Sans CJK KR',system-ui,sans-serif;
-  --serif:'Instrument Serif',Georgia,'Noto Serif KR',serif;
-  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:'Maplestory','Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Noto Sans CJK KR',system-ui,sans-serif;
+  --display:'JalnanGothic','Maplestory',sans-serif;
+  --serif:'Instrument Serif','JalnanGothic',Georgia,'Noto Serif KR',serif;
+  --mono:'JetBrains Mono','Maplestory',ui-monospace,SFMono-Regular,Menlo,monospace;
   --bg:#030814;
   --ink:#ECF6FF;
   --dim:rgba(186,214,244,.72);
@@ -121,7 +132,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .kick{display:inline-flex;align-items:center;gap:9px;font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:#9FE6FF;text-transform:uppercase;margin-bottom:22px}
 .kick .d{width:5px;height:5px;border-radius:50%;background:var(--cyan);box-shadow:0 0 12px var(--cyan)}
 .kick .bar{width:26px;height:1px;background:rgba(95,233,255,.5)}
-.display{margin:0;font-weight:800;font-size:clamp(50px,6.9vw,104px);line-height:.96;letter-spacing:-.038em;
+.display{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(44px,6vw,92px);line-height:1.04;letter-spacing:.01em;
   background:linear-gradient(180deg,#FFFFFF 4%,#D7F1FF 46%,#6FD0FF 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 6px 34px rgba(20,110,200,.32))}
 .sub{margin:26px 0 0;font-size:clamp(16px,1.35vw,20px);font-weight:300;line-height:1.62;color:var(--dim);max-width:34ch;letter-spacing:-.005em}
@@ -132,8 +143,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .idx b{font-weight:600;font-size:12px;color:#fff}
 .idx i{display:block;width:34px;height:1px;background:linear-gradient(90deg,var(--cyan),transparent)}
 .idx em{font-style:normal;color:var(--faint)}
-h2{margin:0;font-weight:800;font-size:clamp(34px,3.9vw,58px);line-height:1.04;letter-spacing:-.032em;color:#F2F9FF;text-shadow:0 4px 30px rgba(2,8,20,.7)}
-h2 .thin{font-weight:300;color:#9CC8E8}
+h2{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(30px,3.5vw,50px);line-height:1.14;letter-spacing:.01em;color:#F2F9FF;text-shadow:0 4px 30px rgba(2,8,20,.7)}
+h2 .thin{font-family:'Maplestory';font-weight:300;color:#9CC8E8}
 .lead{margin:22px 0 0;font-size:clamp(15.5px,1.18vw,18.5px);font-weight:300;line-height:1.72;color:var(--dim);max-width:40ch;word-break:keep-all}
 .points{margin:26px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:0;max-width:420px}
 .points li{display:flex;gap:14px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line2)}
@@ -148,7 +159,7 @@ h2 .thin{font-weight:300;color:#9CC8E8}
 .stats .l{margin-top:9px;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--cyan)}
 .stats .d{margin-top:6px;font-size:12.5px;line-height:1.5;color:var(--faint)}
 .quote{margin:26px 0 0;padding:4px 0 4px 24px;border-left:2px solid rgba(95,233,255,.65);max-width:540px}
-.quote p{margin:0;font-family:var(--serif);font-style:italic;font-size:clamp(22px,2.25vw,34px);line-height:1.28;letter-spacing:-.01em;color:#EAF7FF;text-wrap:balance}
+.quote p{margin:0;font-family:var(--display);font-style:normal;font-weight:400;font-size:clamp(19px,1.85vw,27px);line-height:1.4;letter-spacing:.01em;color:#EAF7FF;text-wrap:balance}
 .quote cite{display:block;margin-top:14px;font-style:normal;font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--cyan)}
 .rows{margin:26px 0 0;max-width:480px}
 .rows .r{display:grid;grid-template-columns:44px 1fr;gap:14px;padding:14px 0;border-top:1px solid var(--line2)}
@@ -218,8 +229,8 @@ body.drawer-open #scenes{opacity:.34}
 .d-close:hover{border-color:var(--cyan);background:rgba(95,233,255,.1)}
 .d-tags{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px}
 .d-tags span{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;padding:5px 9px;border-radius:5px;border:1px solid rgba(120,200,255,.32);color:#A9E4FF;background:rgba(95,233,255,.06)}
-#dTitle{margin:0;font-weight:800;font-size:clamp(26px,2.5vw,34px);line-height:1.12;letter-spacing:-.03em;color:#fff}
-#dSub{margin:12px 0 0;font-family:var(--serif);font-style:italic;font-size:19px;line-height:1.35;color:#9FE0FF}
+#dTitle{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(23px,2.2vw,30px);line-height:1.22;letter-spacing:.01em;color:#fff}
+#dSub{margin:12px 0 0;font-family:'Maplestory';font-style:normal;font-weight:400;font-size:16px;line-height:1.45;color:#9FE0FF}
 #dDesc{margin:20px 0 0;font-size:14.5px;line-height:1.75;color:var(--dim);font-weight:300;word-break:keep-all}
 .d-sep{height:1px;margin:24px 0 4px;background:linear-gradient(90deg,rgba(95,233,255,.5),rgba(95,233,255,0))}
 #dPoints{margin:0;padding:0;list-style:none}
@@ -254,14 +265,14 @@ body.drawer-open #scenes{opacity:.34}
   .scene{align-items:flex-end;padding:14vh 20px 12vh;min-height:118vh}
   .copy{width:100%;max-width:520px}
   .copy::before{display:none}
-  .display{font-size:clamp(46px,13.4vw,72px)}
-  h2{font-size:clamp(30px,8.4vw,44px)}
+  .display{font-size:clamp(40px,12.4vw,66px)}
+  h2{font-size:clamp(27px,7.8vw,42px)}
   .sub,.lead{font-size:15.5px}
   .stats{gap:0}
   .stats>div{padding:14px 10px 4px 0}
   .stats>div+div{padding-left:12px}
   .stats .v{font-size:22px}
-  .quote p{font-size:22px}
+  .quote p{font-size:20px}
   #drawer{top:auto;left:0;right:0;bottom:0;width:100%;max-height:82vh;border-left:0;border-top:1px solid rgba(95,233,255,.32);border-radius:22px 22px 0 0;transform:translateY(104%);padding:22px 22px calc(26px + env(safe-area-inset-bottom))}
   #drawer.on{transform:none}
   #drawer::before{display:none}
@@ -303,7 +314,7 @@ body.drawer-open #scenes{opacity:.34}
       <h1 class="display">[핵심 제목]</h1>
       <p class="sub">[한 줄 부제 — 이 발표가 남길 한 문장]</p>
       <div class="byline">[강사명 · 소속]</div>
-      <p class="lore"><b>[세계관 기록]</b><span>폭풍의 고원, 얼어붙은 성벽 너머 코발트 빛이 흐르는 유적을 지나 선봉 07호가 깨어난다.</span></p>
+      <p class="lore"><b>[세계관 기록]</b><span>폭풍의 고원, 얼어붙은 성벽 너머 코발트 빛이 흐르는 유적을 지나 정미년의 양머리 여주가 첫발을 내딛는다.</span></p>
       <div class="hint3d"><span class="mx"></span>스크롤로 활공 · 3D 개체를 클릭하면 상세 카드가 열립니다</div>
     </div>
     <div class="scrollcue">SCROLL<i></i></div>
@@ -429,7 +440,7 @@ body.drawer-open #scenes{opacity:.34}
 <script src="vendor/three.min.js"></script>
 <script src="vendor/gltf-loader.js"></script>
 <script src="vendor/rgbe-loader.js"></script>
-<script src="vendor/ramhead-data.js"></script>
+<script src="vendor/vrm-hero.js"></script>
 <script>
 (function(){
 'use strict';
@@ -462,13 +473,13 @@ function b64bytes(b64){
 ===================================================================== */
 var EX={
   vanguard:{
-    no:'EX-00 · 주인공', tags:['주인공','선봉 기체','고원 성채'],
-    title:'VANGUARD-07 · 궤도 선봉',
-    sub:'양의 뿔 머리 장갑을 쓴 선봉 안드로이드',
-    desc:'[이 세계의 주인공을 소개하는 문단. 어떤 임무를 위해 개조된 기체인지, 왜 양의 뿔 장갑을 쓰는지 한두 문장으로 적는다.]',
-    points:[['01','[장갑] 양의 뿔 형상 머리 장갑 — 코발트 티타늄 단조, 두개골에 밀착'],['02','[잔상] 목덜미의 에너지 스카프가 속도에 따라 길게 흐른다'],['03','[동작] 정지 · 질주 · 도약 · 활공 4단 스크롤 안무']],
-    foot:'<b>기록</b> EX-00 · 궤도 선봉 07호 · 고원 성채 최후의 신호',
-    lore:'[세계관 기록] 폭풍이 능선을 삼킨 밤, 궤도 선봉 07호는 얼어붙은 성문 너머로 마지막 신호를 보냈다. 양의 뿔 장갑은 고원의 바람을 가르기 위해 단조된 것이다.'
+    no:'EX-00 · 주인공', tags:['주인공','2027 정미년','고원 성채'],
+    title:'SHEEP GIRL 2027 · 정미년의 여주',
+    sub:'양뿔과 크림빛 곱슬머리, 홍백 기모노 차림의 새해 주인공',
+    desc:'[이 세계의 주인공을 소개하는 문단. 2027 정미년의 양머리 여주가 어떤 임무로 이 고원에 왔는지 한두 문장으로 적는다.]',
+    points:[['01','[외형] 크림빛 곱슬머리와 양뿔, 홍백 기모노 상의와 진홍 하카마'],['02','[동작] 정지 · 보행 · 질주 · 도약 · 활공을 스크롤에 맞춰 잇는 안무'],['03','[생동] 눈 깜빡임과 미소, 옷고름과 소매의 스프링 리깅']],
+    foot:'<b>기록</b> EX-00 · 정미년의 여주 · 고원 성채의 새 아침',
+    lore:'[세계관 기록] 폭풍이 걷힌 고원, 얼어붙은 성문 너머 코발트 빛이 흐르는 유적에 새해를 맞는 양머리 여주가 당도했다.'
   },
   instrument:{
     no:'EX-01 · 계기', tags:['EXHIBIT 01','계측','아날로그 · 디지털'],
@@ -720,7 +731,7 @@ function webglProbe(){
 /* =====================================================================
    6. WEBGL WORLD — REAL CC0 ENVIRONMENT (Poly Haven GLB · HDRI · PBR)
 ===================================================================== */
-var CFG={"hdri":"vendor/hdri/snowy_hillside_2k.hdr","sky":{"rot":2.35,"tint":12113663,"bright":0.8,"contrast":1.42,"cobaltTint":[0.55,0.82,1.48],"cobaltAmt":0.68,"horizonCol":[0.16,0.38,0.95],"horizonAmt":0.45,"sunCol":[0.78,0.9,1.3],"sunGlow":0.55,"storm":0.8},"exposure":1.14,"post":{"exposure":1.04,"sat":1.16,"contrast":1.13,"lift":[-0.012,-0.004,0.014],"gain":[0.985,1.0,1.045],"dither":1.0},"fog":{"color":793656,"density":0.0027},"ribbonOp":0.42,"envProps":1.05,"propHue":12111103,"propTint":0.95,"exEnv":1.15,"exCol":1.0,"halo":[0.4,1.35,2.0],"rimColor":[0.42,0.74,1.18],"rimHero":0.95,"rimHeroCol":[0.35,0.8,1.35],"rimMetal":0.34,"rimProp":0.2,"rimPlant":0.06,"rimTerrain":0.13,"stoneNS":1.35,"stoneClear":0.3,"stoneClearRough":0.44,"stoneRoughMul":0.9,"stoneMetal":0.02,"metalness":0.9,"metalRough":0.26,"metalClear":0.66,"metalClearRough":0.14,"exKind":"metal","airRun":[0.3,0.115],"modelKind":{"xbot":"metal","instrument":"metal","compass":"metal","searchlight":"metal","gothic_statue":"stone","mountainside":"stone","rock_face_01":"stone","rock_face_02":"stone","boulder_01":"stone","rock_07":"stone","rock_09":"stone","dead_tree_trunk_02":"wood","modular_fort_01":"stone"},"models":["xbot","instrument","compass","searchlight","gothic_statue","mountainside","rock_face_01","rock_face_02","boulder_01","rock_07","rock_09","dead_tree_trunk_02","modular_fort_01"],"terrain":{"base":"assets/terrain/snowfield","size":900,"seg":240,"ox":0,"oz":-60,"tile":22,"tileD":88,"dispAmp":3.1,"corridor":7.2,"wallH":17,"wallStart":11,"wallFull":40,"wall2H":58,"wall2Start":54,"wall2Full":235,"color":14280447,"ns":1.38,"env":0.9,"detailScale":0.27,"detailAmt":0.24},"lights":{"hemi":[10469631,1188668,0.26],"key":[14478591,3.9],"rim":[5824767,3.7],"fill":[13625599,1.25],"bounce":[5232895,1.05],"warm":[16756820,1.2]},"warmPos":[-3.3,1.9,-79.5],"hero":{"file":"xbot","body":{"color":1188672,"metalness":0.92,"roughness":0.27,"clearcoat":0.68,"clearcoatRoughness":0.18,"envMapIntensity":1.5},"joint":{"color":329744,"metalness":0.55,"roughness":0.52,"envMapIntensity":0.7},"mask":{"color":2834275,"metalness":0.95,"roughness":0.18,"clearcoat":0.6,"clearcoatRoughness":0.12,"envMapIntensity":2.2,"k":1.6,"up":0.64,"fwd":-0.29,"eye":[0.45,1.5,1.9],"eyePos":[0.15,0.135,0.235]},"front":1,"startGate":[0.06,0.09],"glideTilt":0.92,"airT":[0.3,0.115]},"artifacts":{"kind":"snow"},"mist":{"count":6,"color":[0.55,0.72,1.0],"opacity":0.075,"z0":10,"z1":-190,"additive":false,"yBase":0.35,"ySpan":2.6},"godrays":{"color":[0.55,0.78,1.2],"opacity":0.085,"len":32,"rTop":0.4,"rBot":2.2,"spots":[[-6.5,2.5,-14,0.85,0.0468],[6.2,2.2,-28,0.95,0.0495],[-5.6,2.8,-44,0.9,0.0468],[5.4,3.0,-60,1.0,0.0495],[-6.0,3.2,-82,0.95,0.0468],[4.8,3.4,-104,1.1,0.0468],[6.5,3.6,-138,1.2,0.044],[-7.0,3.4,-166,1.25,0.044]]},"flames":[],"aoSpots":[[0,-96.6,null,4.0,0.55],[0,-152,null,5.0,0.5],[0,-190,null,5.6,0.5],[-13.5,-134,null,2.2,0.45],[14,-136,null,2.2,0.45],[-3.3,-79.5,null,1.3,0.5]],"props":[["mountainside",-24,28,3.2,20,-2.2,0,0,1],["mountainside",27,22,3.6,-30,-2.4,0,0,1],["rock_face_01",-15,13,2.6,40,-1.6,0,6,1],["rock_face_02",14,9,2.4,-70,-1.2,0,0,1],["boulder_01",-6.2,7.5,1.7,0,-0.3,0,0,1],["rock_07",5.6,5.2,1.5,30,-0.15,0,0,1],["rock_09",-3.4,4.2,1.2,100,-0.05,0,0,1],["rock_07",4.4,12,1.8,70,-0.2,0,0,1],["mountainside",-58,72,5.6,10,-6,0,0,0,1],["mountainside",62,84,6.2,-40,-6,0,0,0,1],["mountainside",2,96,6.8,60,-8,0,0,0,1],["rock_face_01",-15.5,-6,2.8,25,-1.8,0,8,1],["mountainside",-25,-15,3.1,-15,-2.6,0,5,1],["rock_face_02",-13.5,-22,2.4,60,-1.2,0,0,1],["rock_face_01",-17.5,-34,3.1,-40,-2.2,0,-6,1],["mountainside",-28,-45,3.4,70,-3,0,0,1],["rock_face_02",-13,-52,2.1,10,-1.0,0,0,1],["mountainside",-23,-66,3.8,30,-3,0,0,1],["rock_face_01",-16.5,-77,3.3,-20,-2.4,0,6,1],["rock_face_02",-12.5,-88,2.5,75,-1.2,0,0,1],["mountainside",-26,-101,3.6,-60,-3,0,0,1],["rock_face_01",-15,-115,3.1,15,-2.2,0,0,1],["rock_face_02",-14,-130,3.0,30,-1.6,0,0,1],["mountainside",24,-8,3.2,40,-2.5,0,-4,1],["rock_face_01",15.5,-18,2.9,-50,-1.8,0,0,1],["rock_face_02",13.5,-29,2.5,80,-1.2,0,0,1],["mountainside",27,-41,3.2,-25,-3,0,0,1],["rock_face_01",16.5,-57,3.5,30,-2.4,0,5,1],["mountainside",25,-71,3.8,10,-3,0,0,1],["rock_face_02",13.5,-83,2.6,-70,-1.4,0,0,1],["mountainside",28,-96,3.4,55,-3,0,0,1],["rock_face_01",15.5,-109,3.1,-35,-2.2,0,0,1],["rock_face_02",13.5,-123,2.9,20,-1.5,0,0,1],["boulder_01",-4.9,-8,1.5,20,-0.25,0,0,1],["rock_09",3.9,-15,1.15,0,-0.05,0,0,1],["rock_07",-4.2,-24,1.35,60,-0.1,0,0,1],["boulder_01",5.0,-30,1.85,110,-0.3,0,0,1],["rock_07",3.8,-52,1.6,20,-0.15,0,0,1],["boulder_01",-5.4,-63,2.0,70,-0.3,0,0,1],["rock_09",-4.2,-75,1.3,10,-0.05,0,0,1],["rock_07",4.4,-90,1.5,40,-0.15,0,0,1],["boulder_01",-5.2,-97,1.6,0,-0.25,0,0,1],["rock_09",4.0,-108,1.4,30,-0.05,0,0,1],["rock_07",-4.4,-119,1.8,15,-0.2,0,0,1],["rock_09",4.6,-126,1.5,70,-0.05,0,0,1],["dead_tree_trunk_02",-6.8,-40,1.2,30,0.1,0,0,1],["dead_tree_trunk_02",5.8,-72,1.1,-50,0.05,0,0,1],["mountainside",-58,-30,5.6,15,-6,0,0,0,1],["mountainside",62,-55,6.0,-20,-6,0,0,0,1],["mountainside",-56,-120,6.6,60,-8,0,0,0,1],["mountainside",64,-140,6.6,-30,-8,0,0,0,1],["mountainside",-46,46,5.0,30,-5,0,0,0,1],["mountainside",52,42,5.2,-15,-5,0,0,0,1],["mountainside",-8,-168,7.2,10,-9,0,0,0,1],["mountainside",22,-176,7.4,-20,-9,0,0,0,1],["mountainside",-88,-72,9.2,40,-10,0,0,0,1],["mountainside",92,-90,9.6,-30,-10,0,0,0,1],["mountainside",-80,-152,10.2,70,-12,0,0,0,1],["mountainside",86,-174,10.6,-60,-12,0,0,0,1],["mountainside",0,-236,12.6,20,-14,0,0,0,1],["mountainside",-54,-216,11.2,-40,-13,0,0,0,1],["mountainside",58,-240,11.6,55,-13,0,0,0,1],["mountainside",-116,-192,13.2,15,-15,0,0,0,1],["mountainside",120,-212,13.6,-25,-15,0,0,0,1],["mountainside",-102,132,11.2,20,-12,0,0,0,1],["mountainside",106,152,11.6,-35,-12,0,0,0,1],["mountainside",0,188,12.2,50,-13,0,0,0,1],["mountainside",-62,198,11.2,-10,-13,0,0,0,1],["mountainside",72,212,11.6,30,-13,0,0,0,1],["rock_face_01",-22,-58,3.6,-30,-2.2,0,8,1,1],["rock_face_02",22,-62,3.4,50,-1.8,0,0,1,1],["rock_face_01",-24,-92,3.8,20,-2.4,0,-6,1,1],["rock_face_02",23,-102,3.4,-40,-1.8,0,0,1,1],["rock_face_01",-26,-128,4.0,60,-2.6,0,5,1,1],["rock_face_02",25,-142,3.8,10,-2.0,0,0,1,1],["boulder_01",-9.5,-40,2.6,15,-0.5,0,0,1,1],["boulder_01",9.8,-46,2.8,80,-0.5,0,0,1,1],["boulder_01",-10.2,-88,3.0,50,-0.6,0,0,1,1],["boulder_01",10.4,-96,2.7,120,-0.6,0,0,1,1],["rock_09",-8.2,-55,2.2,20,-0.4,0,0,1],["rock_09",8.0,-61,2.4,70,-0.5,0,0,1],["rock_09",-8.6,-68,2.0,110,-0.3,0,0,1],["rock_09",8.4,-75,2.3,40,-0.5,0,0,1],["rock_09",-9.0,-84,2.2,0,-0.4,0,0,1],["rock_09",8.8,-92,2.1,30,-0.3,0,0,1],["rock_09",-9.2,-100,2.5,90,-0.5,0,0,1],["rock_09",9.0,-106,2.2,10,-0.4,0,0,1],["dead_tree_trunk_02",-8.6,-56,1.9,20,0.1,0,0,1],["dead_tree_trunk_02",7.8,-64,2.1,-40,0.08,0,0,1],["dead_tree_trunk_02",-9.2,-72,1.7,70,0.05,0,0,1],["dead_tree_trunk_02",8.6,-84,1.8,110,0.05,0,0,1],["dead_tree_trunk_02",-8.4,-95,1.6,0,0.05,0,0,1],["dead_tree_trunk_02",9.4,-112,2.0,-20,0.1,0,0,1],["dead_tree_trunk_02",-10.5,-122,2.2,45,0.1,0,0,1],["dead_tree_trunk_02",10.0,-132,1.9,80,0.08,0,0,1]],"fort":[["wall_thin_gate_01",4.4,-96.6,1.05,0,-0.35,0,0,1],["tower_round",12.8,-47,0.56,30,-0.9,0,0,1],["wall_thin_straight_02",-10.8,-27,0.7,12,-0.8,0,0,1],["wall_thick_straight_01",14.2,-74,0.6,-15,-1.0,0,3,1],["wall_thin_corner_01",-12.8,-90,0.7,40,-0.6,0,0,1],["tower_round",-14.5,-112,0.6,0,-1.0,0,0,1],["wall_thin_straight_03",12.5,-111,0.85,8,-0.8,0,0,1],["wall_thin_straight_04",-12.5,-66,0.8,-8,-0.8,0,0,1],["wall_thin_straight_04",-11.8,-120.0,0.9,6,-0.9,0,0,1],["wall_thin_corner_01",12.2,-122.0,0.9,-6,-0.9,0,0,1],["tower_round",-13.5,-134.0,0.78,0,-1.2,0,0,1],["tower_round",14.0,-136.0,0.8,0,-1.2,0,0,1],["wall_thin_straight_02",-11.2,-144.0,1.0,4,-1.0,0,0,1],["wall_thin_straight_03",11.4,-146.0,1.0,-4,-1.0,0,0,1],["wall_thin_gate_01",0.0,-152.0,1.32,0,-0.5,0,0,1],["wall_thin_straight_04",-12.2,-162.0,1.1,2,-1.2,0,0,1],["wall_thin_straight_01",12.4,-164.0,1.1,-2,-1.2,0,0,1],["tower_round",-15.0,-176.0,0.92,0,-1.4,0,0,1],["tower_round",15.5,-178.0,0.95,0,-1.4,0,0,1],["wall_thin_gate_01",0.0,-190.0,1.52,0,-0.5,0,0,1],["wall_thin_straight_02",-13.0,-202.0,1.15,4,-1.3,0,0,1],["wall_thin_straight_03",13.2,-204.0,1.15,-4,-1.3,0,0,1],["tower_round",-17.0,-216.0,1.0,0,-1.5,0,0,1],["tower_round",17.0,-218.0,1.0,0,-1.5,0,0,1]],"exhibits":[{"id":"instrument","model":"instrument","size":1.75,"x":3.35,"z":-28.2,"gy":1.7,"spin":0.35,"haloR":1.3},{"id":"compass","model":"compass","size":1.85,"x":3.55,"z":-44.6,"gy":2.2,"y":4.15,"spin":-0.42,"haloR":1.3},{"id":"searchlight","model":"searchlight","size":1.95,"x":4.6,"z":-88.2,"gy":2.6,"y":5.95,"spin":0.3,"haloR":1.4},{"id":"statue","model":"gothic_statue","size":2.35,"x":-3.3,"z":-79.5,"gy":1.18,"spin":0.12,"haloR":1.55,"light":[16756820,1.2,9]}],"vfx":{"files":["flake.png","glint.png","smoke_a.png","smoke_b.png"]}};
+var CFG={"hdri":"vendor/hdri/snowy_hillside_2k.hdr","sky":{"rot":2.35,"tint":12113663,"bright":0.8,"contrast":1.42,"cobaltTint":[0.55,0.82,1.48],"cobaltAmt":0.68,"horizonCol":[0.16,0.38,0.95],"horizonAmt":0.45,"sunCol":[0.78,0.9,1.3],"sunGlow":0.55,"storm":0.8},"exposure":1.14,"post":{"exposure":1.04,"sat":1.16,"contrast":1.13,"lift":[-0.012,-0.004,0.014],"gain":[0.985,1.0,1.045],"dither":1.0},"fog":{"color":793656,"density":0.0027},"ribbonOp":0.42,"envProps":1.05,"propHue":12111103,"propTint":0.95,"exEnv":1.15,"exCol":1.0,"halo":[0.4,1.35,2.0],"rimColor":[0.42,0.74,1.18],"rimHero":0.95,"rimHeroCol":[0.35,0.8,1.35],"rimMetal":0.34,"rimProp":0.2,"rimPlant":0.06,"rimTerrain":0.13,"stoneNS":1.35,"stoneClear":0.3,"stoneClearRough":0.44,"stoneRoughMul":0.9,"stoneMetal":0.02,"metalness":0.9,"metalRough":0.26,"metalClear":0.66,"metalClearRough":0.14,"exKind":"metal","airRun":[0.3,0.115],"modelKind":{"instrument":"metal","compass":"metal","searchlight":"metal","gothic_statue":"stone","mountainside":"stone","rock_face_01":"stone","rock_face_02":"stone","boulder_01":"stone","rock_07":"stone","rock_09":"stone","dead_tree_trunk_02":"wood","modular_fort_01":"stone"},"models":["instrument","compass","searchlight","gothic_statue","mountainside","rock_face_01","rock_face_02","boulder_01","rock_07","rock_09","dead_tree_trunk_02","modular_fort_01"],"terrain":{"base":"assets/terrain/snowfield","size":900,"seg":240,"ox":0,"oz":-60,"tile":22,"tileD":88,"dispAmp":3.1,"corridor":7.2,"wallH":17,"wallStart":11,"wallFull":40,"wall2H":58,"wall2Start":54,"wall2Full":235,"color":14280447,"ns":1.38,"env":0.9,"detailScale":0.27,"detailAmt":0.24},"lights":{"hemi":[10469631,1188668,0.26],"key":[14478591,3.9],"rim":[5824767,3.7],"fill":[13625599,1.25],"bounce":[5232895,1.05],"warm":[16756820,1.2]},"warmPos":[-3.3,1.9,-79.5],"hero":{"vrm":"assets/sheepgirl.vrm","front":-1,"height":1.5,"glideTilt":0.92,"airT":[0.3,0.115],"startGate":[0.06,0.09],"material":{"roughness":0.86,"metalness":0.0,"envMapIntensity":0.55,"doubleSide":true,"castShadow":true}},"artifacts":{"kind":"snow"},"mist":{"count":6,"color":[0.55,0.72,1.0],"opacity":0.075,"z0":10,"z1":-190,"additive":false,"yBase":0.35,"ySpan":2.6},"godrays":{"color":[0.55,0.78,1.2],"opacity":0.085,"len":32,"rTop":0.4,"rBot":2.2,"spots":[[-6.5,2.5,-14,0.85,0.0468],[6.2,2.2,-28,0.95,0.0495],[-5.6,2.8,-44,0.9,0.0468],[5.4,3.0,-60,1.0,0.0495],[-6.0,3.2,-82,0.95,0.0468],[4.8,3.4,-104,1.1,0.0468],[6.5,3.6,-138,1.2,0.044],[-7.0,3.4,-166,1.25,0.044]]},"flames":[],"aoSpots":[[0,-96.6,null,4.0,0.55],[0,-152,null,5.0,0.5],[0,-190,null,5.6,0.5],[-13.5,-134,null,2.2,0.45],[14,-136,null,2.2,0.45],[-3.3,-79.5,null,1.3,0.5]],"props":[["mountainside",-24,28,3.2,20,-2.2,0,0,1],["mountainside",27,22,3.6,-30,-2.4,0,0,1],["rock_face_01",-15,13,2.6,40,-1.6,0,6,1],["rock_face_02",14,9,2.4,-70,-1.2,0,0,1],["boulder_01",-6.2,7.5,1.7,0,-0.3,0,0,1],["rock_07",5.6,5.2,1.5,30,-0.15,0,0,1],["rock_09",-3.4,4.2,1.2,100,-0.05,0,0,1],["rock_07",4.4,12,1.8,70,-0.2,0,0,1],["mountainside",-58,72,5.6,10,-6,0,0,0,1],["mountainside",62,84,6.2,-40,-6,0,0,0,1],["mountainside",2,96,6.8,60,-8,0,0,0,1],["rock_face_01",-15.5,-6,2.8,25,-1.8,0,8,1],["mountainside",-25,-15,3.1,-15,-2.6,0,5,1],["rock_face_02",-13.5,-22,2.4,60,-1.2,0,0,1],["rock_face_01",-17.5,-34,3.1,-40,-2.2,0,-6,1],["mountainside",-28,-45,3.4,70,-3,0,0,1],["rock_face_02",-13,-52,2.1,10,-1.0,0,0,1],["mountainside",-23,-66,3.8,30,-3,0,0,1],["rock_face_01",-16.5,-77,3.3,-20,-2.4,0,6,1],["rock_face_02",-12.5,-88,2.5,75,-1.2,0,0,1],["mountainside",-26,-101,3.6,-60,-3,0,0,1],["rock_face_01",-15,-115,3.1,15,-2.2,0,0,1],["rock_face_02",-14,-130,3.0,30,-1.6,0,0,1],["mountainside",24,-8,3.2,40,-2.5,0,-4,1],["rock_face_01",15.5,-18,2.9,-50,-1.8,0,0,1],["rock_face_02",13.5,-29,2.5,80,-1.2,0,0,1],["mountainside",27,-41,3.2,-25,-3,0,0,1],["rock_face_01",16.5,-57,3.5,30,-2.4,0,5,1],["mountainside",25,-71,3.8,10,-3,0,0,1],["rock_face_02",13.5,-83,2.6,-70,-1.4,0,0,1],["mountainside",28,-96,3.4,55,-3,0,0,1],["rock_face_01",15.5,-109,3.1,-35,-2.2,0,0,1],["rock_face_02",13.5,-123,2.9,20,-1.5,0,0,1],["boulder_01",-4.9,-8,1.5,20,-0.25,0,0,1],["rock_09",3.9,-15,1.15,0,-0.05,0,0,1],["rock_07",-4.2,-24,1.35,60,-0.1,0,0,1],["boulder_01",5.0,-30,1.85,110,-0.3,0,0,1],["rock_07",3.8,-52,1.6,20,-0.15,0,0,1],["boulder_01",-5.4,-63,2.0,70,-0.3,0,0,1],["rock_09",-4.2,-75,1.3,10,-0.05,0,0,1],["rock_07",4.4,-90,1.5,40,-0.15,0,0,1],["boulder_01",-5.2,-97,1.6,0,-0.25,0,0,1],["rock_09",4.0,-108,1.4,30,-0.05,0,0,1],["rock_07",-4.4,-119,1.8,15,-0.2,0,0,1],["rock_09",4.6,-126,1.5,70,-0.05,0,0,1],["dead_tree_trunk_02",-6.8,-40,1.2,30,0.1,0,0,1],["dead_tree_trunk_02",5.8,-72,1.1,-50,0.05,0,0,1],["mountainside",-58,-30,5.6,15,-6,0,0,0,1],["mountainside",62,-55,6.0,-20,-6,0,0,0,1],["mountainside",-56,-120,6.6,60,-8,0,0,0,1],["mountainside",64,-140,6.6,-30,-8,0,0,0,1],["mountainside",-46,46,5.0,30,-5,0,0,0,1],["mountainside",52,42,5.2,-15,-5,0,0,0,1],["mountainside",-8,-168,7.2,10,-9,0,0,0,1],["mountainside",22,-176,7.4,-20,-9,0,0,0,1],["mountainside",-88,-72,9.2,40,-10,0,0,0,1],["mountainside",92,-90,9.6,-30,-10,0,0,0,1],["mountainside",-80,-152,10.2,70,-12,0,0,0,1],["mountainside",86,-174,10.6,-60,-12,0,0,0,1],["mountainside",0,-236,12.6,20,-14,0,0,0,1],["mountainside",-54,-216,11.2,-40,-13,0,0,0,1],["mountainside",58,-240,11.6,55,-13,0,0,0,1],["mountainside",-116,-192,13.2,15,-15,0,0,0,1],["mountainside",120,-212,13.6,-25,-15,0,0,0,1],["mountainside",-102,132,11.2,20,-12,0,0,0,1],["mountainside",106,152,11.6,-35,-12,0,0,0,1],["mountainside",0,188,12.2,50,-13,0,0,0,1],["mountainside",-62,198,11.2,-10,-13,0,0,0,1],["mountainside",72,212,11.6,30,-13,0,0,0,1],["rock_face_01",-22,-58,3.6,-30,-2.2,0,8,1,1],["rock_face_02",22,-62,3.4,50,-1.8,0,0,1,1],["rock_face_01",-24,-92,3.8,20,-2.4,0,-6,1,1],["rock_face_02",23,-102,3.4,-40,-1.8,0,0,1,1],["rock_face_01",-26,-128,4.0,60,-2.6,0,5,1,1],["rock_face_02",25,-142,3.8,10,-2.0,0,0,1,1],["boulder_01",-9.5,-40,2.6,15,-0.5,0,0,1,1],["boulder_01",9.8,-46,2.8,80,-0.5,0,0,1,1],["boulder_01",-10.2,-88,3.0,50,-0.6,0,0,1,1],["boulder_01",10.4,-96,2.7,120,-0.6,0,0,1,1],["rock_09",-8.2,-55,2.2,20,-0.4,0,0,1],["rock_09",8.0,-61,2.4,70,-0.5,0,0,1],["rock_09",-8.6,-68,2.0,110,-0.3,0,0,1],["rock_09",8.4,-75,2.3,40,-0.5,0,0,1],["rock_09",-9.0,-84,2.2,0,-0.4,0,0,1],["rock_09",8.8,-92,2.1,30,-0.3,0,0,1],["rock_09",-9.2,-100,2.5,90,-0.5,0,0,1],["rock_09",9.0,-106,2.2,10,-0.4,0,0,1],["dead_tree_trunk_02",-8.6,-56,1.9,20,0.1,0,0,1],["dead_tree_trunk_02",7.8,-64,2.1,-40,0.08,0,0,1],["dead_tree_trunk_02",-9.2,-72,1.7,70,0.05,0,0,1],["dead_tree_trunk_02",8.6,-84,1.8,110,0.05,0,0,1],["dead_tree_trunk_02",-8.4,-95,1.6,0,0.05,0,0,1],["dead_tree_trunk_02",9.4,-112,2.0,-20,0.1,0,0,1],["dead_tree_trunk_02",-10.5,-122,2.2,45,0.1,0,0,1],["dead_tree_trunk_02",10.0,-132,1.9,80,0.08,0,0,1]],"fort":[["wall_thin_gate_01",4.4,-96.6,1.05,0,-0.35,0,0,1],["tower_round",12.8,-47,0.56,30,-0.9,0,0,1],["wall_thin_straight_02",-10.8,-27,0.7,12,-0.8,0,0,1],["wall_thick_straight_01",14.2,-74,0.6,-15,-1.0,0,3,1],["wall_thin_corner_01",-12.8,-90,0.7,40,-0.6,0,0,1],["tower_round",-14.5,-112,0.6,0,-1.0,0,0,1],["wall_thin_straight_03",12.5,-111,0.85,8,-0.8,0,0,1],["wall_thin_straight_04",-12.5,-66,0.8,-8,-0.8,0,0,1],["wall_thin_straight_04",-11.8,-120.0,0.9,6,-0.9,0,0,1],["wall_thin_corner_01",12.2,-122.0,0.9,-6,-0.9,0,0,1],["tower_round",-13.5,-134.0,0.78,0,-1.2,0,0,1],["tower_round",14.0,-136.0,0.8,0,-1.2,0,0,1],["wall_thin_straight_02",-11.2,-144.0,1.0,4,-1.0,0,0,1],["wall_thin_straight_03",11.4,-146.0,1.0,-4,-1.0,0,0,1],["wall_thin_gate_01",0.0,-152.0,1.32,0,-0.5,0,0,1],["wall_thin_straight_04",-12.2,-162.0,1.1,2,-1.2,0,0,1],["wall_thin_straight_01",12.4,-164.0,1.1,-2,-1.2,0,0,1],["tower_round",-15.0,-176.0,0.92,0,-1.4,0,0,1],["tower_round",15.5,-178.0,0.95,0,-1.4,0,0,1],["wall_thin_gate_01",0.0,-190.0,1.52,0,-0.5,0,0,1],["wall_thin_straight_02",-13.0,-202.0,1.15,4,-1.3,0,0,1],["wall_thin_straight_03",13.2,-204.0,1.15,-4,-1.3,0,0,1],["tower_round",-17.0,-216.0,1.0,0,-1.5,0,0,1],["tower_round",17.0,-218.0,1.0,0,-1.5,0,0,1]],"exhibits":[{"id":"instrument","model":"instrument","size":1.75,"x":3.35,"z":-28.2,"gy":1.7,"spin":0.35,"haloR":1.3},{"id":"compass","model":"compass","size":1.85,"x":3.55,"z":-44.6,"gy":2.2,"y":4.15,"spin":-0.42,"haloR":1.3},{"id":"searchlight","model":"searchlight","size":1.95,"x":4.6,"z":-88.2,"gy":2.6,"y":5.95,"spin":0.3,"haloR":1.4},{"id":"statue","model":"gothic_statue","size":2.35,"x":-3.3,"z":-79.5,"gy":1.18,"spin":0.12,"haloR":1.55,"light":[16756820,1.2,9]}],"vfx":{"files":["flake.png","glint.png","smoke_a.png","smoke_b.png"]}};
 var RAD=Math.PI/180;
 
 function buildCurves(){
@@ -778,7 +789,7 @@ function initGL(){
   var L=new THREE.GLTFLoader();
   var R=new THREE.RGBELoader();
   var TL=new THREE.TextureLoader();
-  var pend=1+CFG.models.length+4;
+  var pend=1+CFG.models.length+4+1;
   /* v3.0 — local CC0 VFX sprite textures (Kenney Particle Pack / Foliage Sprites) */
   G.vfxTex={};
   var VFXFILES=(CFG.vfx&&CFG.vfx.files)||[];
@@ -798,6 +809,9 @@ function initGL(){
   CFG.models.forEach(function(nm){
     loadGLB(nm,L,function(g){ g.__kind=(CFG.modelKind&&CFG.modelKind[nm])||kindOfName(nm)||'stone'; G.models[nm]=g; step(); },step);
   });
+
+  /* hero VRM — 2027 New Year sheep girl (humanoid bones · expressions · spring bones) */
+  L.load('assets/sheepgirl.vrm',function(g){ G.heroVRM=g; step(); },undefined,function(e){ console.warn('hero vrm',e); step(); });
 
   /* real PBR ground texture set (diffuse · normal · arm · displacement) */
   var T=CFG.terrain, texs=[];
@@ -1071,7 +1085,7 @@ function worldReady(){
     buildGodRays();
     buildFlames();
     setupExhibits();
-    if(G.models[CFG.hero.file]) buildHero(G.models[CFG.hero.file]);
+    if(G.heroVRM) buildHero(G.heroVRM);
     buildColliders();
     buildContactAO();
   }catch(e){ console.warn('world build',e); }
@@ -1084,7 +1098,7 @@ function worldReady(){
 }
 
 /* ---------- hero ---------- */
-var hero={root:null,tilt:null,model:null,bones:{},mixer:null,actIdle:null,actWalk:null,actRun:null,ramHead:null,accents:[],ribbons:[],hit:null,ready:false,speed:0};
+var hero={root:null,tilt:null,model:null,rig:null,bones:{},meshes:[],mixer:null,actIdle:null,actWalk:null,actRun:null,ramHead:null,accents:[],ribbons:[],hit:null,ready:false,speed:0};
 function buildRamHead(){
   var meta=window.__RAMHEAD_META;
   var raw=b64bytes(window.__RAMHEAD_B64);
@@ -1102,117 +1116,19 @@ function buildRamHead(){
   return geo;
 }
 function buildHero(gltf){
-  var model=gltf.scene;
+  var HM=CFG.hero||{};
+  var rig=window.VRMHero.create(gltf,{height:HM.height||1.5,yawOffset:0,material:HM.material||{}});
   var root=new THREE.Group(), tilt=new THREE.Group();
-  root.add(tilt);
-  tilt.position.y=1.0; model.position.y=-1.0; tilt.add(model);
-  var HM=CFG.hero;
-  var bodyMat=upgradeMat(new THREE.MeshPhysicalMaterial(HM.body),'metal');
-  var jointMat=upgradeMat(new THREE.MeshStandardMaterial(HM.joint),'metal');
-  var brassMat=HM.visorMat? upgradeMat(new THREE.MeshPhysicalMaterial(HM.visorMat),'metal'):null;
-  /* v2: fresnel rim scatter on hero silhouette / backlight */
-  addRim(bodyMat, CFG.rimHeroCol||[0.35,0.8,1.3], CFG.rimHero||1.1, 2.3);
-  addRim(jointMat, CFG.rimHeroCol||[0.35,0.8,1.3], (CFG.rimHero||1.1)*0.5, 2.7);
-  if(brassMat) addRim(brassMat, CFG.rimHeroCol||[0.35,0.8,1.3], (CFG.rimHero||1.1)*1.35, 2.1);
-  var visorRx=HM.visor? new RegExp(HM.visor,'i'):null;
-  var meshes=[];
-  model.traverse(function(o){
-    if(o.isMesh||o.isSkinnedMesh){
-      o.frustumCulled=false; o.castShadow=true; o.receiveShadow=false;
-      var nm=(o.material&&o.material.name)||'';
-      o.material=(visorRx&&visorRx.test(nm)&&brassMat)?brassMat:(/joint/i.test(nm)?jointMat:bodyMat);
-      meshes.push(o);
-    }
-    if(o.isBone){ hero.bones[o.name.replace('mixamorig','')]=o; }
-  });
-  hero.root=root; hero.tilt=tilt; hero.model=model; hero.meshes=meshes;
+  tilt.position.y=rig.hipY*rig.scale;            // whole-body tilt pivots at the hips
+  rig.group.position.y=-tilt.position.y;         // feet sit on root y = 0 (terrain height)
+  root.add(tilt); tilt.add(rig.group);
   G.scene.add(root);
-  root.rotation.y=Math.PI;   // model faces world -Z (direction of travel)
-  model.updateMatrixWorld(true);
-  root.updateMatrixWorld(true);
-
-  /* --- ram-horn head guard: fitted tightly to the Head bone (helmet proportions) --- */
-  var headBone=hero.bones['Head']||hero.bones['Neck'];
-  if(headBone&&window.__RAMHEAD_B64){
-    var hg=buildRamHead();
-    var MK=HM.mask;
-    var maskMat=new THREE.MeshPhysicalMaterial({color:MK.color,metalness:MK.metalness,roughness:MK.roughness,clearcoat:MK.clearcoat||0.4,clearcoatRoughness:MK.clearcoatRoughness||0.2,envMapIntensity:MK.envMapIntensity||1.6});
-    anisoAll(maskMat);
-    addRim(maskMat, CFG.rimHeroCol||[0.35,0.8,1.3], (CFG.rimHero||1.1)*1.55, 2.0);
-    var mask=new THREE.Mesh(hg,maskMat); mask.frustumCulled=false; mask.castShadow=true;
-    var hp=new THREE.Vector3(); headBone.getWorldPosition(hp);
-    var ht=new THREE.Vector3(); var topB=hero.bones['HeadTop_End'];
-    if(topB) topB.getWorldPosition(ht); else { ht.copy(hp); ht.y+=0.19; }
-    var headLen=clamp(hp.distanceTo(ht),0.10,0.30);          // Neck→crown height of this rig
-    var MS=(headLen*MK.k)/1.24;                              // ram geo is 1.24 units tall
-    var mg=new THREE.Group();
-    mg.position.set(hp.x+(MK.side||0)*headLen, hp.y+headLen*MK.up, hp.z+MK.fwd*headLen);
-    mg.rotation.y=Math.PI;            // ram face (+Z in geometry) → world -Z (hero facing)
-    mg.scale.setScalar(MS);
-    mg.add(mask);
-    if(MK.eye){
-      var eyeMat=new THREE.MeshBasicMaterial({color:new THREE.Color(MK.eye[0],MK.eye[1],MK.eye[2]),toneMapped:false});
-      var ep=MK.eyePos||[0.15,0.135,0.235];
-      [-1,1].forEach(function(s){
-        var e=new THREE.Mesh(new THREE.SphereGeometry(0.05,10,10),eyeMat);
-        e.position.set(s*ep[0],ep[1],ep[2]); e.scale.set(1.5,0.6,0.9); mg.add(e);
-      });
-    }
-    G.scene.add(mg); mg.updateMatrixWorld(true);
-    headBone.attach(mg);
-    hero.ramHead=mg;
-  }
-
-  // --- glowing limb bands + chest core (attached to bones) ---
-  function band(boneName,childName,t,radius,color){
-    var a=hero.bones[boneName], b=hero.bones[childName]; if(!a||!b) return;
-    var pa=new THREE.Vector3(), pb=new THREE.Vector3();
-    a.getWorldPosition(pa); b.getWorldPosition(pb);
-    var dir=new THREE.Vector3().subVectors(pb,pa); var len=dir.length(); if(len<1e-4) return; dir.normalize();
-    var mid=pa.clone().addScaledVector(dir,len*t);
-    var m=new THREE.Mesh(new THREE.TorusGeometry(radius,0.005,8,28),new THREE.MeshBasicMaterial({color:new THREE.Color(color[0],color[1],color[2]),toneMapped:false}));
-    m.position.copy(mid);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);
-    G.scene.add(m); m.updateMatrixWorld(true);
-    a.attach(m); hero.accents.push(m);
-  }
-  band('LeftForeArm','LeftHand',0.55,0.052,[0.22,0.72,1.05]);
-  band('RightForeArm','RightHand',0.55,0.052,[0.22,0.72,1.05]);
-  band('LeftLeg','LeftFoot',0.42,0.062,[0.2,0.62,0.92]);
-  band('RightLeg','RightFoot',0.42,0.062,[0.2,0.62,0.92]);
-  band('LeftUpLeg','LeftLeg',0.72,0.075,[0.16,0.48,0.72]);
-  band('RightUpLeg','RightLeg',0.72,0.075,[0.16,0.48,0.72]);
-  // chest core
-  if(hero.bones['Spine2']){
-    var sp=hero.bones['Spine2']; var pos=new THREE.Vector3(); sp.getWorldPosition(pos);
-    var core=new THREE.Group();
-    var ring=new THREE.Mesh(new THREE.TorusGeometry(0.055,0.011,8,28),new THREE.MeshBasicMaterial({color:new THREE.Color(0.3,0.9,1.2),toneMapped:false}));
-    var dot=new THREE.Mesh(new THREE.SphereGeometry(0.02,12,12),new THREE.MeshBasicMaterial({color:new THREE.Color(0.42,1.05,1.4),toneMapped:false}));
-    core.add(ring); core.add(dot);
-    core.position.set(pos.x,pos.y+0.04,pos.z+0.105);
-    G.scene.add(core); core.updateMatrixWorld(true);
-    sp.attach(core); hero.accents.push(core);
-  }
-
-  // --- hit proxy for raycast (invisible capsule) ---
-  var hit=new THREE.Mesh(new THREE.CapsuleGeometry(0.55,1.15,4,8),new THREE.MeshBasicMaterial({visible:false}));
-  hit.position.y=1.0; hit.userData.exId='vanguard'; root.add(hit); hit.frustumCulled=false;
+  hero.root=root; hero.tilt=tilt; hero.model=rig.group; hero.rig=rig; hero.bones=rig.bones; hero.meshes=rig.meshes;
+  G.heroRig=rig;
+  /* invisible hit proxy for raycast hover / click */
+  var hit=new THREE.Mesh(new THREE.CapsuleGeometry(0.38,0.92,4,8),new THREE.MeshBasicMaterial({visible:false}));
+  hit.position.y=0.84; hit.userData.exId='vanguard'; root.add(hit); hit.frustumCulled=false;
   hero.hit=hit; G.hits.push(hit);
-
-  // --- animations ---
-  var mixer=new THREE.AnimationMixer(model);
-  var clips={}; gltf.animations.forEach(function(c){ clips[c.name.toLowerCase()]=c; });
-  hero.clips=clips;
-  hero.actIdle=mixer.clipAction(clips['idle']||gltf.animations[0]);
-  if(clips['walk']) hero.actWalk=mixer.clipAction(clips['walk']);
-  if(clips['run']) hero.actRun=mixer.clipAction(clips['run']);
-  hero.actIdle.play();
-  if(hero.actWalk){ hero.actWalk.play(); hero.actWalk.setEffectiveWeight(0); }
-  if(hero.actRun){ hero.actRun.play(); hero.actRun.setEffectiveWeight(0); }
-  hero.mixer=mixer;
-
-  // --- ribbons (energy scarf + two wing trails) ---
-  hero.ribbons.push(makeRibbon({bone:'Spine2',off:new THREE.Vector3(0,0.10,-0.07),w0:0.105,N:22,colA:[0.30,0.92,1.38],colB:[0.05,0.30,0.85],op:0.62,wind:2.6,amp:0.022,kind:'scarf'}));
   hero.ready=true;
 }
 
@@ -2181,28 +2097,14 @@ function updateHeroPose(p,dt,t,drive){
   var wsum=wIdle+wWalk+wRun; if(wsum<1e-4){ wIdle=1; wsum=1; }
   wIdle/=wsum; wWalk/=wsum; wRun/=wsum;
   G.w={run:wRun,walk:wWalk,idle:wIdle,jump:wJump,glide:wGlide,air:wAir,land:wLand,speed:spd};
-  if(hero.actWalk){
-    hero.actWalk.setEffectiveWeight(wWalk);
-    hero.actWalk.timeScale=clamp(spd/1.5,0.6,1.9);
+  if(hero.rig){
+    hero.rig.update(dt, t, {idle:wIdle, walk:wWalk, run:wRun, jump:wJump, glide:wGlide, land:wLand, air:airK, speed:spd});
   }
-  if(hero.actRun){
-    hero.actRun.setEffectiveWeight(wRun);
-    if(airK>0.5){
-      var airT=(CFG.hero&&CFG.hero.airT)||[0.30,0.115];
-      var target=wGlide>=wJump?airT[1]:airT[0];
-      hero.actRun.time=lerp(hero.actRun.time,target,1-Math.exp(-7*dt));
-      hero.actRun.timeScale=0.0;
-    }else{
-      hero.actRun.timeScale=clamp(spd/6.0,0.7,2.2);
-    }
-  }
-  hero.actIdle.setEffectiveWeight(wIdle);
-  hero.actIdle.timeScale=lerp(0.95,0.70,wLand);
-  hero.mixer.update(dt);
 
   /* ---- whole-body tilt only (no manual bone overrides — the clips stay anatomically intact) ---- */
   var tiltMax=(CFG.hero&&CFG.hero.glideTilt)||0.92;
-  var pitch = wRun*0.07 + wJump*0.16 + wGlide*tiltMax + Math.sin(t*1.7)*0.010;
+  var tiltDir=((CFG.hero&&CFG.hero.front)||1)<0?-1:1;   /* front<0: model faces root-local -Z */
+  var pitch = (wRun*0.07 + wJump*0.16 + wGlide*tiltMax + Math.sin(t*1.7)*0.010) * tiltDir;
   var roll = wGlide*Math.sin(t*0.8)*0.055;
   hero.tilt.rotation.x = damp(hero.tilt.rotation.x, pitch, 6, dt);
   hero.tilt.rotation.z = damp(hero.tilt.rotation.z, roll, 5, dt);
@@ -2532,7 +2434,7 @@ window.__m={
   screenOf:function(id){
     if(!G.ready) return null;
     var v=new THREE.Vector3();
-    if(id==='vanguard'){ v.copy(hero.root.position); v.y+=1.15; }
+    if(id==='vanguard'){ v.copy(hero.root.position); v.y+=0.95; }
     else if(G.ex[id]){ G.ex[id].pivot.getWorldPosition(v); }
     else return null;
     v.project(G.camera);
@@ -2587,11 +2489,13 @@ window.__m={
     return rep;
   },
   anim:function(){
+    var st=hero.rig?hero.rig.lastState:{};
     return {speed:hero.speed||0, yaw:hero.root?hero.root.rotation.y:null, p:S.p,
-      weights:{idle:hero.actIdle?hero.actIdle.getEffectiveWeight():null, walk:hero.actWalk?hero.actWalk.getEffectiveWeight():null, run:hero.actRun?hero.actRun.getEffectiveWeight():null},
-      times:{idle:hero.actIdle?hero.actIdle.time:null, walk:hero.actWalk?hero.actWalk.time:null, run:hero.actRun?hero.actRun.time:null},
-      timeScales:{walk:hero.actWalk?hero.actWalk.timeScale:null, run:hero.actRun?hero.actRun.timeScale:null}, w:G.w||null, mode:G.ready?'webgl':'2d'};
+      weights:{idle:st.idle, walk:st.walk, run:st.run}, w:G.w||null, mode:G.ready?'webgl':'2d',
+      footOffset:hero.rig?+(hero.rig.sole*hero.rig.scale).toFixed(4):null, rig:hero.rig?hero.rig.metrics():null};
   },
+  heroAudit:function(){ return hero.rig?hero.rig.jointAudit():null; },
+  heroMetrics:function(){ return hero.rig?hero.rig.metrics():null; },
   info:function(){
     return {p:S.p, k:keyK(S.p), ready:G.ready, hover:G.hover,
       hero:hero.root?hero.root.position.toArray():null,
