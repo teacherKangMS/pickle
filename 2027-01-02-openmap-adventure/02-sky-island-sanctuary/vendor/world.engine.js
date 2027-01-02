@@ -160,6 +160,33 @@
      ===================================================================== */
   var skyInfo = { ready: false, sun: null };
   var sunDirV = V3(-0.42, 0.68, 0.60).normalize();
+  var skyDome = null;
+  /* 4K equirect 스카이박스 돔 — 카메라 추적 없이 뷰 행렬만Rotation 으로 항상 같은 하늘 (far plane xyww) */
+  function initSkyDome(tex, intensity, contrast) {
+    tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+    var mat = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: tex }, uIntensity: { value: intensity }, uContrast: { value: contrast } },
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 pos = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = pos.xyww; }',
+      fragmentShader: [
+        'uniform sampler2D uMap; uniform float uIntensity, uContrast; varying vec3 vDir;',
+        'void main(){',
+        '  vec3 d = normalize(vDir);',
+        '  float u = atan(d.z, d.x) * 0.15915494 + 0.5;',
+        '  float v = asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5;',
+        '  vec3 c = texture2D(uMap, vec2(u, v)).rgb;',
+        '  c = max(vec3(0.0), (c - 0.18) * uContrast + 0.18);',
+        '  gl_FragColor = vec4(c * uIntensity, 1.0);',
+        '}'
+      ].join('\n'),
+      side: THREE.BackSide, depthTest: true, depthWrite: false, fog: false, toneMapped: false
+    });
+    skyDome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat);
+    skyDome.frustumCulled = false;
+    skyDome.renderOrder = -1000;
+    skyDome.name = 'sky-dome-4k';
+    scene.add(skyDome);
+    return skyDome;
+  }
 
   function analyzeSun(img) {
     try {
@@ -187,31 +214,47 @@
 
   var skyReady = (function () {
     var S = C.sky;
-    return new Promise(function (res) {
-      new THREE.TextureLoader().load(S.url, function (tex) {
-        var img = tex.image;
-        var sunHint = analyzeSun(img);
-        tex.mapping = THREE.EquirectangularReflectionMapping;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
-        tuneTex(tex);
-        scene.background = tex;
-        scene.backgroundIntensity = S.backgroundIntensity === undefined ? 1 : S.backgroundIntensity;
-        try {
-          var pm = new THREE.PMREMGenerator(renderer);
-          pm.compileEquirectangularShader();
-          var rt = pm.fromEquirectangular(tex);
-          rt.texture.name = 'PMREM_sky-island-sanctuary';
-          scene.environment = rt.texture;
-          pm.dispose();
-        } catch (e) { console.warn('[world] pmrem failed', e); }
-        if (sunHint && sunHint.dir && sunHint.dir.y > 0.05) {
-          sunDirV = V3(sunHint.dir.x, Math.max(0.35, sunHint.dir.y), sunHint.dir.z).normalize();
-          skyInfo.sun = sunHint;
-        }
-        skyInfo.ready = true;
-        res(true);
-      }, undefined, function () { res(false); });
+    function loadSkyTex(url) {
+      return new Promise(function (res) {
+        new THREE.TextureLoader().load(url, function (t) { res(t); }, undefined, function () { res(null); });
+      });
+    }
+    return Promise.all([loadSkyTex(S.url), S.bgUrl ? loadSkyTex(S.bgUrl) : Promise.resolve(null)]).then(function (arr) {
+      var tex = arr[0], bg = arr[1];
+      if (!tex) return false;
+      var img = tex.image;
+      var sunHint = analyzeSun(img);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+      tuneTex(tex);
+      try {
+        var pm = new THREE.PMREMGenerator(renderer);
+        pm.compileEquirectangularShader();
+        var rt = pm.fromEquirectangular(tex);
+        rt.texture.name = 'PMREM_sky-island-sanctuary';
+        scene.environment = rt.texture;
+        pm.dispose();
+      } catch (e) { console.warn('[world] pmrem failed', e); }
+      /* GIGA-02: 4K 선명 스카이박스는 scene.background 전용 — PMREM IBL 은 기존 sky.jpg 그대로 */
+      var bgTex = tex;
+      if (bg) {
+        bg.mapping = THREE.EquirectangularReflectionMapping;
+        bg.colorSpace = THREE.SRGBColorSpace;
+        bg.minFilter = THREE.LinearFilter; bg.magFilter = THREE.LinearFilter;
+        bg.generateMipmaps = false;
+        bgTex = bg;
+      }
+      var bgInt = S.backgroundIntensity === undefined ? 1 : S.backgroundIntensity;
+      try {
+        initSkyDome(bgTex, bgInt, S.backgroundContrast === undefined ? 1.0 : S.backgroundContrast);
+      } catch (e) { console.warn('[world] skydome failed', e); scene.background = bgTex; scene.backgroundIntensity = bgInt; }
+      if (sunHint && sunHint.dir && sunHint.dir.y > 0.05) {
+        sunDirV = V3(sunHint.dir.x, Math.max(0.35, sunHint.dir.y), sunHint.dir.z).normalize();
+        skyInfo.sun = sunHint;
+      }
+      skyInfo.ready = true;
+      return true;
     });
   })();
 
@@ -261,8 +304,8 @@
   var mixers = [];
   var aoTex = null;
 
-  function registerCollider(cx, cz, hx, hz, top, label, baseY) {
-    var c = { minx: cx - hx, maxx: cx + hx, minz: cz - hz, maxz: cz + hz, top: top, label: label || 'solid', baseY: baseY === undefined ? 0 : baseY, walk: (baseY === undefined ? 0 : baseY) < 1.8 };
+  function registerCollider(cx, cz, hx, hz, top, label, baseY, walk) {
+    var c = { minx: cx - hx, maxx: cx + hx, minz: cz - hz, maxz: cz + hz, top: top, label: label || 'solid', baseY: baseY === undefined ? 0 : baseY, walk: walk === undefined ? (baseY === undefined ? 0 : baseY) < 1.8 : !!walk };
     c.cx = cx; c.cz = cz; c.hx = hx; c.hz = hz;
     colliders.push(c);
     if (top - c.baseY > 0.5 && aoTex) {
@@ -345,7 +388,7 @@
     scene.add(obj);
     if (def.collider) {
       var c = def.collider;
-      registerCollider(def.pos[0], def.pos[2], c.hx, c.hz, c.top, c.label, c.baseY === undefined ? def.pos[1] : c.baseY);
+      registerCollider(def.pos[0], def.pos[2], c.hx, c.hz, c.top, c.label, c.baseY === undefined ? def.pos[1] : c.baseY, c.walk);
     }
     return obj;
   }
@@ -705,6 +748,8 @@
       return clamp(h, 0, 0.54);
     }
     if (x >= BRI.deckX0 && x <= BRI.deckX1) return bridgeH(x);
+    var gH = gigaTerrainH(x, z);
+    if (gH !== null) return gH;
     return W.surfaceY;
   }
 
@@ -796,12 +841,12 @@
         case 'skirt': skirtMesh(it.mat, it.r, it.x || 0, it.y0, it.y1, it.z || 0); break;
         case 'box':
           if (it.w !== undefined) {
-            mesh = addBox(scene, it.mat, it.w, it.h, it.d, it.x, it.y, it.z);
+            mesh = addBox(scene, it.mat, it.w, it.h, it.d, it.x, it.y, it.z, it.rotY ? [0, it.rotY, 0] : null);
           } else {
-            mesh = addBox(scene, it.mat, 1, 1, 1, it.x, it.y, it.z);
+            mesh = addBox(scene, it.mat, 1, 1, 1, it.x, it.y, it.z, it.rotY ? [0, it.rotY, 0] : null);
           }
           break;
-        case 'step': grp = makeStep(it.mat, it.x, it.zPodium, it.w, it.run, it.rise, it.n); scene.add(grp); break;
+        case 'step': grp = makeStep(it.mat, it.x, it.zPodium, it.w, it.run, it.rise, it.n); if (it.y) grp.position.y = it.y; scene.add(grp); break;
         case 'column': grp = makeColumn(it.mat, it.h, it.r, it.flutes, it.far); grp.position.set(it.x, it.y, it.z); scene.add(grp); break;
         case 'entablature': grp = makeEntablature(it.mat, it.len, it.depth, it.axis); grp.position.set(it.x, it.y, it.z); scene.add(grp); break;
         case 'pediment': grp = makePediment(it.mat, it.halfW, it.height, it.thick); grp.position.set(it.x, it.y, it.z0); scene.add(grp); break;
@@ -822,12 +867,12 @@
       if (it.collide) {
         if (Array.isArray(it.collide)) {
           it.collide.forEach(function (c) {
-            if (c.x !== undefined) registerCollider(c.x, it.z + (c.dz || 0), c.hx, c.hz, c.top, c.label, c.baseY);
-            else registerCollider(it.x + (c.dx || 0), it.z + (c.dz || 0), c.hx, c.hz, c.top, c.label, c.baseY);
+            if (c.x !== undefined) registerCollider(c.x, it.z + (c.dz || 0), c.hx, c.hz, c.top, c.label, c.baseY, c.walk);
+            else registerCollider(it.x + (c.dx || 0), it.z + (c.dz || 0), c.hx, c.hz, c.top, c.label, c.baseY, c.walk);
           });
         } else {
           var cc = it.collide;
-          registerCollider(it.x, it.z, cc.hx, cc.hz, cc.top, cc.label, cc.baseY);
+          registerCollider(it.x, it.z, cc.hx, cc.hz, cc.top, cc.label, cc.baseY, cc.walk);
         }
       }
     });
@@ -937,11 +982,15 @@
     getGlowTex: function () { return vfxTex.glow; },
     maxAniso: MAX_ANISO,
     addCollider: function (x0, y0, z0, x1, y1, z1, label) {
-      registerCollider((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, y1, label, y0);
+      registerCollider((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, y1, label, y0, true);
     },
     canPrompt: function () { return window.__world.ready && !editorOn() && !root.classList.contains('drawer-open'); },
     canEnter: function () { return window.__world.ready && !editorOn() && !root.classList.contains('drawer-open'); },
-    walkTo: function (x, z) { return setMoveTarget(x, z); }
+    walkTo: function (x, z) { return setMoveTarget(x, z); },
+    navigate: function (href) {
+      if (String(href).charAt(0) === '#') return gigaTeleportHub();
+      window.location.href = href; return 'leave';
+    }
   }) : null;
   var portalReady = null;   /* vfxReady(아래에서 정의) 이후 portalSystem.init() 으로 채운다 */
 
@@ -1132,7 +1181,10 @@
   function inTemple(x, z) { return x >= T.x0 && x <= T.x1 && z >= T.z0 && z <= T.stepZ1; }
   function inBridge(x, z) { return x >= BRI.x0 && x <= BRI.x1 && Math.abs(z) <= BRI.halfW; }
   function inGarden(x, z) { var dx = x - GAR.cx, dz = z - GAR.cz; return dx * dx + dz * dz <= GAR.rWalk * GAR.rWalk; }
-  function inWalkable(x, z) { return inPlaza(x, z) || inTemple(x, z) || inBridge(x, z) || inGarden(x, z); }
+  function inWalkable(x, z) {
+    if (inPlaza(x, z) || inTemple(x, z) || inBridge(x, z) || inGarden(x, z)) return true;
+    return gigaTerrainH(x, z) !== null;
+  }
 
   function clampWalk(x, z) {
     if (inWalkable(x, z)) return [x, z];
@@ -1143,6 +1195,7 @@
     cands.push([clamp(x, BRI.x0, BRI.x1), clamp(z, -BRI.halfW, BRI.halfW)]);
     var dx2 = x - GAR.cx, dz2 = z - GAR.cz, r2 = Math.sqrt(dx2 * dx2 + dz2 * dz2);
     if (r2 > 1e-4) { var k2 = Math.min(1, GAR.rWalk / r2); cands.push([GAR.cx + dx2 * k2, GAR.cz + dz2 * k2]); }
+    if (C.giga) gigaClampCands(x, z, cands);
     var best = null, bd = 1e9;
     for (var i = 0; i < cands.length; i++) {
       var ddx = cands[i][0] - x, ddz = cands[i][1] - z, d = ddx * ddx + ddz * ddz;
@@ -1206,7 +1259,7 @@
   }
   function pickGround(ev) {
     raycaster.setFromCamera(ndcFromEvent(ev), camera);
-    var plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -W.surfaceY);
+    var plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -terrainH(hero.pos.x, hero.pos.z));
     var pt = new THREE.Vector3();
     if (!raycaster.ray.intersectPlane(plane, pt)) return null;
     return pt;
@@ -1511,6 +1564,8 @@
 
   function fmt(str, obj) { return String(str).replace(/\{(\w+)\}/g, function (m, k) { return obj && obj[k] !== undefined ? obj[k] : m; }); }
   function zoneName(x, z) {
+    var gz = gigaZoneName(x, z);
+    if (gz) return gz;
     if (inTemple(x, z)) return TX.zoneTemple;
     if (x <= GAR.cx + GAR.rWalk) return TX.zoneGarden;
     if (x < BRI.x1) return TX.zoneBridge;
@@ -1659,6 +1714,7 @@
     }
     if (ui.zone && ((simTime * 10) | 0) % 3 === 0) updateZone();
     if (portalSystem) portalSystem.update(dt, simTime);
+    if (GIGA) gigaUpdate(dt, simTime);
   }
 
   function frame(now) {
@@ -1679,9 +1735,507 @@
   window.addEventListener('resize', onResize);
 
   /* =====================================================================
+     GIGA-02 — 반경 140 m 8구역 대확장 (구름다리 18 · 솔리드 암반 하부 · 금룡 · 4K 하늘)
+     ===================================================================== */
+  var GIGA = C.giga || null;
+  var gigaAnim = [], gigaWFMat = null, gigaWaterMat = null, gigaBrassMat = null, gigaGlowMat = null, gigaWarmMat = null;
+  var gigaRockMat = null, gigaInstCount = 0, gigaInstMeshes = 0, gigaDragon = null;
+  var gigaInstDefs = {};
+  var gigaIslands = GIGA ? GIGA.islands : [];
+  var gigaBridges = GIGA ? GIGA.bridges.map(function (b) {
+    var x1 = b.p1[0], z1 = b.p1[1], y1 = b.p1[2], x2 = b.p2[0], z2 = b.p2[1], y2 = b.p2[2];
+    var dx = x2 - x1, dz = z2 - z1, len = Math.sqrt(dx * dx + dz * dz) || 1;
+    return { id: b.id, name: b.name, x1: x1, z1: z1, y1: y1, x2: x2, z2: z2, y2: y2, dx: dx / len, dz: dz / len, len: len,
+      hw: Math.max(0.5, b.w / 2 - 0.30), w: b.w, ext: 2.6, slope: Math.abs(y2 - y1) / len };
+  }) : [];
+
+  function gigaIslandAt(x, z) {
+    for (var i = 0; i < gigaIslands.length; i++) {
+      var s = gigaIslands[i], dx = x - s.cx, dz = z - s.cz;
+      if (dx * dx + dz * dz <= s.walkR * s.walkR) return s;
+    }
+    return null;
+  }
+  function gigaBridgeAt(x, z) {
+    for (var i = 0; i < gigaBridges.length; i++) {
+      var b = gigaBridges[i];
+      var px = x - b.x1, pz = z - b.z1;
+      var s = px * b.dx + pz * b.dz;
+      if (s < -b.ext || s > b.len + b.ext) continue;
+      var lat = px * (-b.dz) + pz * b.dx;
+      if (Math.abs(lat) > b.hw) continue;
+      return { b: b, t: clamp(s / b.len, 0, 1) };
+    }
+    return null;
+  }
+  function gigaBridgeY(br) {
+    var t = br.t;
+    return br.b.y1 + (br.b.y2 - br.b.y1) * t - 0.25 * 4 * t * (1 - t);
+  }
+  function gigaTerrainH(x, z) {
+    if (!GIGA) return null;
+    var br = gigaBridgeAt(x, z);
+    if (br) return gigaBridgeY(br);
+    var isl = gigaIslandAt(x, z);
+    if (isl) return isl.y;
+    return null;
+  }
+  function gigaZoneName(x, z) {
+    if (!GIGA) return null;
+    var br = gigaBridgeAt(x, z);
+    if (br) return br.b.name;
+    var isl = gigaIslandAt(x, z);
+    if (isl) return isl.name;
+    return null;
+  }
+  function gigaClampCands(x, z, cands) {
+    var i;
+    for (i = 0; i < gigaIslands.length; i++) {
+      var s = gigaIslands[i], dx = x - s.cx, dz = z - s.cz, r = Math.sqrt(dx * dx + dz * dz);
+      if (r < 1e-4) { cands.push([s.cx, s.cz]); continue; }
+      var k = Math.min(1, s.walkR / r);
+      cands.push([s.cx + dx * k, s.cz + dz * k]);
+    }
+    for (i = 0; i < gigaBridges.length; i++) {
+      var b = gigaBridges[i], px = x - b.x1, pz = z - b.z1;
+      var sAx = clamp(px * b.dx + pz * b.dz, -b.ext, b.len + b.ext);
+      var lat = clamp(px * (-b.dz) + pz * b.dx, -b.hw, b.hw);
+      cands.push([b.x1 + b.dx * sAx - b.dz * lat, b.z1 + b.dz * sAx + b.dx * lat]);
+    }
+  }
+  function gigaTeleportHub() {
+    hero.pos.x = 0; hero.pos.z = 6.4; hero.pos.y = terrainH(0, 6.4);
+    hero.speed = 0; hero.speedSm = 0; hero.target = null; dirSm.x = 0; dirSm.z = 0; hero.stallT = 0;
+    if (hero.root) { hero.root.position.set(hero.pos.x, hero.pos.y, hero.pos.z); }
+    updateCamera(0.016); updateZone();
+    return 'stay';
+  }
+
+  function gigaMulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function gigaInst(url, def) { (gigaInstDefs[url] = gigaInstDefs[url] || []).push(def); gigaInstCount++; }
+
+  function gigaRockTexture() {
+    var s = 256, c = doc.createElement('canvas'); c.width = c.height = s;
+    var g = c.getContext('2d'); var img = g.createImageData(s, s), d = img.data;
+    function h2(x, y) { var n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); }
+    function vn(x, y) { var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi; var u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); var a = h2(xi, yi), b = h2(xi + 1, yi), cc = h2(xi, yi + 1), dd = h2(xi + 1, yi + 1); return a + (b - a) * u + (cc - a) * v + (a - b - cc + dd) * u * v; }
+    for (var y = 0; y < s; y++) for (var x = 0; x < s; x++) {
+      var fx = x / s, fy = y / s;
+      var nn = 0.46 * vn(fx * 4, fy * 4) + 0.27 * vn(fx * 9, fy * 9) + 0.17 * vn(fx * 19, fy * 19) + 0.10 * vn(fx * 41, fy * 41);
+      var strata = 0.5 + 0.5 * Math.sin(fy * 6.28318 * 5 + nn * 3.0);
+      var v = 88 + nn * 128 + strata * 20;
+      var i4 = (y * s + x) * 4;
+      d[i4] = Math.min(255, v * 1.02); d[i4 + 1] = Math.min(255, v * 0.95); d[i4 + 2] = Math.min(255, v * 0.86); d[i4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; tuneTex(t);
+    return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.6, roughness: 0.96, metalness: 0.0, color: 0x7d766c, envMapIntensity: 0.26, side: THREE.DoubleSide });
+  }
+
+  function gigaRockBody(isl, depth) {
+    var r = isl.r * 0.995, N = 14, pts = [];
+    for (var i = 0; i <= N; i++) {
+      var t = i / N;
+      /* 위에서 바로 둥글게 좁아지는 돔형 바위 속심 (판때기·컵 모양 금지) */
+      var rr = r * Math.pow(Math.cos(t * Math.PI * 0.5), 0.95);
+      var yy = -depth * Math.pow(Math.sin(t * Math.PI * 0.5), 0.9);
+      pts.push(new THREE.Vector2(Math.max(0.05, rr), yy));
+    }
+    pts[N].x = 0.02; pts[N].y = -depth;
+    var g = new THREE.LatheGeometry(pts, 36);
+    var pos = g.attributes.position;
+    for (var v = 0; v < pos.count; v++) {
+      var x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v);
+      var rd = Math.sqrt(x * x + z * z);
+      if (rd > 0.08) {
+        var ang = Math.atan2(z, x);
+        /* 상단 테두리(y→0)에서는 변형 0 — 섬 상판 밖으로 '챙'이 튀어나오지 않게 */
+        var f = clamp(-y / (depth * 0.30), 0, 1);
+        var kk = 1 + f * (0.11 * Math.sin(ang * 3 + y * 0.55) + 0.07 * Math.sin(ang * 5 - y * 1.05) + 0.04 * Math.sin(ang * 8 + y * 1.9));
+        pos.setXYZ(v, x * kk, y, z * kk);
+      }
+    }
+    g.computeVertexNormals();
+    var uv = g.attributes.uv;
+    var ru = 2 * Math.PI * r;
+    for (var ui = 0; ui < uv.count; ui++) uv.setXY(ui, uv.getX(ui) * ru, uv.getY(ui) * depth);
+    var m = new THREE.Mesh(g, gigaRockMat);
+    m.position.set(isl.cx, isl.y - 0.07, isl.cz);
+    m.castShadow = false; m.receiveShadow = false;
+    m.name = 'giga-rockbody:' + isl.id;
+    scene.add(m);
+    return m;
+  }
+
+  function gigaAddOneRock(jobs, url, px, py, pz, sH, sy, ry, shadow) {
+    jobs.push(loadGLB(url).then(function (gl) {
+      var obj = gl.scene.clone(true);
+      obj.position.set(px, py, pz); obj.rotation.order = 'YXZ'; obj.rotation.y = ry;
+      obj.scale.set(sH, sy, sH);
+      obj.traverse(function (o) { if (o.isMesh) { o.castShadow = !!shadow; o.receiveShadow = false; if (o.material) { var ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(function (mm) { if (mm.map) tuneTex(mm.map); mm.envMapIntensity = 0.5; mm.side = THREE.DoubleSide; }); } } });
+      scene.add(obj);
+    }).catch(function () {}));
+  }
+
+  /* 섬 하부: 닫힌(closed manifold) 암반 GLB 20여 개를 겹겹이 겹쳐 하나의 솔리드 바위 덩어리로 (경량 클러스터 + 고해상 원본 1) */
+  function gigaAddRocks(isl, jobs) {
+    var r = isl.r, y = isl.y, big = !!isl.big, main = isl.id === 'M', garden = isl.id === 'G';
+    var depth = big ? Math.min(13, r * 0.70) : main ? 8.2 : garden ? 3.3 : Math.max(2.0, r * 0.62);
+    var rnd = gigaMulberry32(Math.round((isl.cx + 300) * 31 + (isl.cz + 300) * 17));
+    var LITE03 = 'vendor/scene/rock_face_03_lite.glb', LITE04 = 'vendor/scene/rock_face_04_lite.glb';
+    var R03 = 1.37, R04 = 1.0, B03 = 1.383, B04 = 1.002;
+    var layers;
+    if (big) layers = [
+      { n: 10, rf: 0.64, hw: 0.37, hh: 0.44, top: 0.03 },
+      { n: 8, rf: 0.36, hw: 0.34, hh: 0.36, top: 0.42 },
+      { n: 4, rf: 0.14, hw: 0.30, hh: 0.28, top: 0.70 },
+      { n: 1, rf: 0.0, hw: 0.26, hh: 0.22, top: 0.80 }
+    ];
+    else if (main) layers = [
+      { n: 9, rf: 0.64, hw: 0.37, hh: 0.46, top: 0.05 },
+      { n: 6, rf: 0.36, hw: 0.32, hh: 0.36, top: 0.46 },
+      { n: 2, rf: 0.12, hw: 0.26, hh: 0.26, top: 0.70 }
+    ];
+    else if (garden) layers = [{ n: 4, rf: 0.46, hw: 0.50, hh: 0.55, top: 0.05 }, { n: 2, rf: 0.12, hw: 0.36, hh: 0.40, top: 0.50 }];
+    else layers = [{ n: 3, rf: 0.34, hw: 0.56, hh: 0.62, top: 0.04 }, { n: 1, rf: 0.0, hw: 0.40, hh: 0.40, top: 0.50 }];
+    layers.forEach(function (ly, li) {
+      for (var i = 0; i < ly.n; i++) {
+        var ang = (isl.rockA0 || 0.5) + li * 0.37 + i * (2 * Math.PI / ly.n) + (rnd() - 0.5) * 0.24;
+        var use03 = (i + li) % 2 === 1;
+        var hw = r * ly.hw * (0.86 + rnd() * 0.28);
+        var hh = depth * ly.hh * (0.86 + rnd() * 0.26);
+        var sh = hw / (use03 ? R03 : R04), sy = hh / (use03 ? B03 : B04);
+        var px = isl.cx + Math.cos(ang) * r * ly.rf, pz = isl.cz + Math.sin(ang) * r * ly.rf;
+        var py = y - ly.top * depth - hh;
+        gigaAddOneRock(jobs, use03 ? LITE03 : LITE04, px, py, pz, sh, sy, rnd() * 6.2832, false);
+      }
+    });
+    /* 고해상 원본 폐쇄형 암반(rock_face_03/04) — 큰 섬(구역·본섬·정원) 바깥 실루엣에 크게 1개 · 디딤섬은 경량 클러스터만 */
+    if (!big && !main && !garden) return;
+    var angH = (isl.rockA0 || 0.5) - 0.7;
+    var use03h = big;
+    var hwH = r * (big ? 0.40 : main ? 0.36 : 0.5), hhH = depth * (big ? 0.42 : 0.42);
+    var shH = hwH / (use03h ? R03 : R04), syH = hhH / (use03h ? B03 : B04);
+    var pxH = isl.cx + Math.cos(angH) * r * (big ? 0.58 : 0.4), pzH = isl.cz + Math.sin(angH) * r * (big ? 0.58 : 0.4);
+    var pyH = y - 0.28 - hhH;
+    gigaAddOneRock(jobs, use03h ? 'vendor/scene/rock_face_03.glb' : 'vendor/scene/rock_face_04.glb', pxH, pyH, pzH, shH, syH, rnd() * 6.2832, false);
+  }
+
+  function gigaBuildIslands(jobs) {
+    var all = gigaIslands.concat([{ id: 'M', cx: 0, cz: 0, r: 12, y: 0, main: true }, { id: 'G', cx: -19.6, cz: 0, r: 4.35, y: 0 }]);
+    all.forEach(function (isl) {
+      if (!isl.main && isl.id !== 'G') {
+        discMesh(isl.top || 'grass', isl.r - 0.02, isl.cx, isl.y, isl.cz);
+        ringMesh(isl.rim || 'block', isl.r - 0.46, isl.r + 0.03, isl.cx, isl.y + 0.016, isl.cz);
+      }
+      var depth = isl.main ? 8.2 : isl.id === 'G' ? 3.3 : Math.max(2.0, Math.min(13, isl.r * 0.70));
+      gigaRockBody(isl, depth);
+      gigaAddRocks(isl, jobs);
+      /* coastal_cliff 외곽 암벽 띠 (LOD1 · 인스턴싱) — 상단이 항상 섬 상판 아래(y-0.55) */
+      if (!isl.main && isl.id !== 'G') {
+        var n = isl.big ? 3 : 1;
+        var rnd = gigaMulberry32(Math.round((isl.cx + 500) * 13 + (isl.cz + 500) * 29));
+        for (var c = 0; c < n; c++) {
+          var a = (isl.rockA0 || 0.4) + 1.05 + c * (2 * Math.PI / n) + (rnd() - 0.5) * 0.3;
+          var sc = isl.big ? 0.19 + rnd() * 0.04 : 0.10 + rnd() * 0.03;
+          var ssy = sc * 1.55;
+          gigaInst('vendor/scene/coastal_cliff_04_lod1.glb', {
+            x: isl.cx + Math.cos(a) * isl.r * 0.84, y: isl.y - 0.55 - 10.24 * ssy, z: isl.cz + Math.sin(a) * isl.r * 0.84,
+            ry: -a - Math.PI / 2, rx: 0, rz: 0, s: sc, sx: sc, sy: ssy, sz: sc
+          });
+        }
+      }
+    });
+  }
+
+  function gigaBuildRecipeDefs() {
+    var keepBase = [];
+    gigaBridges.forEach(function (b) { keepBase.push([b.x1, b.z1, 1.9]); keepBase.push([b.x2, b.z2, 1.9]); });
+    (C.portals || []).forEach(function (p) { keepBase.push([p.x, p.z, 2.7]); });
+    var info = GIGA.assetInfo || {};
+    GIGA.recipes.forEach(function (rc) {
+      var isl = GIGA.islandById(rc.d);
+      if (!isl) return;
+      var url = 'vendor/scene/' + rc.asset + '_lod1.glb';
+      var rnd = gigaMulberry32(rc.seed || 1);
+      var ai = info[rc.asset] || { r: 0.4, h: 1.5 };
+      var keep = keepBase.slice();
+      (rc.keep || []).forEach(function (k) { keep.push([isl.cx + k[0], isl.cz + k[1], k[2]]); });
+      (rc.ckeep || []).forEach(function (k) { keep.push([isl.cx + k[0], isl.cz + k[1], k[2]]); });
+      var collision = rc.collide && ai.r > 0;
+      function ok(x, z) {
+        if (!rc.noKeep) { for (var i = 0; i < keep.length; i++) { var k = keep[i], dx = x - k[0], dz = z - k[1]; if (dx * dx + dz * dz < k[2] * k[2]) return false; } }
+        if (rc.crossSkip) { var lx = x - isl.cx, lz = z - isl.cz; if (Math.abs(lx) < rc.crossSkip || Math.abs(lz) < rc.crossSkip) return false; }
+        var dx2 = x - isl.cx, dz2 = z - isl.cz;
+        if (dx2 * dx2 + dz2 * dz2 > (isl.walkR + 0.4) * (isl.walkR + 0.4)) return false;
+        return true;
+      }
+      function place(x, z) {
+        var s = rc.s0 === rc.s1 ? rc.s0 : rc.s0 + rnd() * (rc.s1 - rc.s0);
+        var d = { x: x, y: isl.y + (rc.y || 0), z: z, ry: rnd() * 6.2832, s: s };
+        gigaInst(url, d);
+        if (collision) registerCollider(x, z, ai.r * s, ai.r * s, d.y + ai.h * s, 'giga:' + rc.asset, d.y, true);
+      }
+      if (rc.type === 'point') {
+        (rc.pts || []).forEach(function (p) { gigaInst(url, { x: p[0], y: p[1], z: p[2], ry: rnd() * 6.2832, s: rc.s0 === rc.s1 ? rc.s0 : rc.s0 + rnd() * (rc.s1 - rc.s0) }); });
+      } else if (rc.type === 'ring') {
+        for (var i = 0; i < rc.n; i++) {
+          var ang = rc.fixedAng ? rc.fixedAng[i % rc.fixedAng.length] * Math.PI / 180 : (i / rc.n) * 6.2832 + (rnd() - 0.5) * (6.2832 / rc.n) * 0.55;
+          var rad = rc.fixedAng ? rc.r0 : rc.r0 + (rc.r1 - rc.r0) * rnd();
+          for (var tr = 0; tr < 7; tr++) {
+            var x = isl.cx + Math.cos(ang) * rad, z = isl.cz + Math.sin(ang) * rad;
+            if (ok(x, z)) { place(x, z); break; }
+            ang += (rnd() - 0.5) * 0.5; rad = rc.r0 + (rc.r1 - rc.r0) * rnd();
+          }
+        }
+      } else if (rc.type === 'hedge') {
+        (rc.rings || []).forEach(function (hs, ri) {
+          var step = rc.step || 0.85, n = Math.max(2, Math.round(2 * hs / step));
+          var gap = ri * 1.7 + 0.4;
+          for (var side = 0; side < 4; side++) for (var k = 0; k < n; k++) {
+            var t = -hs + (k + 0.5) * (2 * hs / n);
+            if (Math.abs(t - gap) < 0.5) continue;
+            var hx, hz;
+            if (side === 0) { hx = rc.cx + t; hz = rc.cz - hs; }
+            else if (side === 1) { hx = rc.cx + hs; hz = rc.cz + t; }
+            else if (side === 2) { hx = rc.cx - t; hz = rc.cz + hs; }
+            else { hx = rc.cx - hs; hz = rc.cz + t; }
+            var s = rc.s0 + rnd() * (rc.s1 - rc.s0);
+            gigaInst(url, { x: hx + (rnd() - 0.5) * 0.12, y: isl.y, z: hz + (rnd() - 0.5) * 0.12, ry: rnd() * 6.2832, s: s });
+          }
+        });
+      }
+    });
+  }
+
+  function gigaBuildInstancedMeshes() {
+    var urls = Object.keys(gigaInstDefs);
+    return Promise.all(urls.map(function (url) {
+      var defs = gigaInstDefs[url];
+      if (!defs.length) return Promise.resolve();
+      return loadGLB(url).then(function (gltf) {
+        gltf.scene.updateMatrixWorld(true);
+        var subs = [];
+        gltf.scene.traverse(function (o) {
+          if (o.isMesh && o.geometry && o.material) {
+            var m = o.material;
+            ['map', 'normalMap', 'roughnessMap', 'metalnessMap'].forEach(function (k) { if (m[k]) tuneTex(m[k]); });
+            if (m.envMapIntensity === undefined || m.envMapIntensity === 1) m.envMapIntensity = 0.85;
+            if (/cliff|rock/i.test(url)) m.side = THREE.DoubleSide;
+            subs.push({ geo: o.geometry, mat: m, local: o.matrixWorld.clone() });
+          }
+        });
+        var cnt = defs.length;
+        var m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), tmp = new THREE.Matrix4();
+        subs.forEach(function (sub) {
+          var im = new THREE.InstancedMesh(sub.geo, sub.mat, cnt);
+          for (var i = 0; i < cnt; i++) {
+            var d = defs[i];
+            e.set(d.rx || 0, d.ry || 0, d.rz || 0); q.setFromEuler(e);
+            v.set(d.x, d.y, d.z);
+            if (d.sy) sc.set(d.sx || d.s, d.sy, d.sz || d.s); else sc.set(d.s, d.s, d.s);
+            m4.compose(v, q, sc);
+            tmp.multiplyMatrices(m4, sub.local);
+            im.setMatrixAt(i, tmp);
+          }
+          im.instanceMatrix.needsUpdate = true;
+          im.castShadow = !IS_MOBILE;
+          im.receiveShadow = true;
+          im.frustumCulled = false;
+          im.name = 'giga-inst:' + url.split('/').pop();
+          scene.add(im);
+          gigaInstMeshes++;
+        });
+      }).catch(function (e) { console.warn('[giga] inst', url, e); });
+    })).then(function () { return true; });
+  }
+
+  function gigaCyl(matKey, rTop, rBot, h, segs, x, y, z, cast) {
+    var g = new THREE.CylinderGeometry(rTop, rBot, h, segs || 24, 1);
+    var uv = g.attributes.uv, t = tileOf(matKey);
+    var ru = Math.max(2, Math.round(2 * Math.PI * ((rTop + rBot) / 2) / t)), rv = Math.max(1, Math.round(h / t));
+    for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * ru, uv.getY(i) * rv);
+    var m = new THREE.Mesh(g, matOf(matKey));
+    m.position.set(x, y + h / 2, z); m.castShadow = cast !== false; m.receiveShadow = true;
+    scene.add(m); return m;
+  }
+
+  function gigaBuildObservatory() {
+    var T = GIGA.tower, x = T.x, z = T.z, y = T.y;
+    gigaCyl('oldwall', 2.55, 3.35, 16.0, 30, x, y, z);
+    gigaCyl('block', 3.75, 3.95, 0.7, 30, x, y, z);
+    gigaCyl('marble', 3.15, 3.15, 0.42, 30, x, y + 16.0, z);
+    gigaCyl('floor', 3.05, 3.05, 0.28, 30, x, y + 16.42, z);
+    for (var k = 0; k < 16; k++) {
+      var a = k * Math.PI / 8;
+      addBox(scene, 'block', 0.12, 0.92, 0.12, x + Math.cos(a) * 2.9, y + 17.16, z + Math.sin(a) * 2.9);
+    }
+    var rail = new THREE.Mesh(new THREE.TorusGeometry(2.9, 0.075, 6, 40), matOf('block'));
+    rail.rotation.x = Math.PI / 2; rail.position.set(x, y + 17.62, z); scene.add(rail);
+    var arm = new THREE.Group(); arm.position.set(x, y + 18.1, z);
+    var r1 = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.075, 8, 40), gigaBrassMat); arm.add(r1);
+    var r2 = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.065, 8, 40), gigaBrassMat); r2.rotation.x = Math.PI / 2; arm.add(r2);
+    var r3 = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.055, 8, 40), gigaBrassMat); r3.rotation.y = Math.PI / 2; arm.add(r3);
+    var core = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 14), gigaGlowMat); arm.add(core);
+    scene.add(arm);
+    gigaAnim.push({ kind: 'armillary', obj: arm, r1: r1, r2: r2, r3: r3 });
+    for (k = 0; k < 8; k++) {
+      var wa = k * Math.PI / 4 + 0.2, wh = k % 2 === 0 ? 11.2 : 7.2;
+      var wr = 3.35 - (wh / 16) * 0.8 + 0.06;
+      var win = addBox(scene, 'marble', 0.52, 1.5, 0.14, x + Math.cos(wa) * wr, y + wh, z + Math.sin(wa) * wr, [0, Math.PI / 2 - wa, 0]);
+      win.material = gigaGlowMat;
+    }
+    registerCollider(x, z, 3.3, 3.3, y + 15.5, 'observatory', y, true);
+  }
+
+  function gigaBuildBellTower() {
+    var B = GIGA.bellTower, x = B.x, z = B.z, y = B.y;
+    addBox(scene, 'oldwall', 5.8, 16.4, 5.8, x, y + 8.2, z);
+    addBox(scene, 'block', 6.5, 0.45, 6.5, x, y + 16.62, z);
+    [[-2.35, -2.35], [2.35, -2.35], [-2.35, 2.35], [2.35, 2.35]].forEach(function (p) {
+      addBox(scene, 'block', 0.75, 3.5, 0.75, x + p[0], y + 16.85 + 1.75, z + p[1]);
+    });
+    addBox(scene, 'block', 5.9, 0.5, 5.9, x, y + 20.6, z);
+    var bell = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 1.05, 18, 1), gigaBrassMat);
+    bell.position.set(x, y + 19.35, z); scene.add(bell);
+    var spire = new THREE.Mesh(new THREE.ConeGeometry(4.1, 4.9, 4, 1), matOf('clayroof'));
+    spire.rotation.y = Math.PI / 4; spire.position.set(x, y + 20.85 + 2.45, z); spire.castShadow = true; scene.add(spire);
+    for (var k = 0; k < 4; k++) {
+      var a = k * Math.PI / 2;
+      var face = new THREE.Mesh(new THREE.CircleGeometry(0.95, 24), gigaWarmMat);
+      face.position.set(x + Math.sin(a) * 2.92, y + 14.6, z + Math.cos(a) * 2.92);
+      face.rotation.y = a; scene.add(face);
+    }
+    for (k = 0; k < 8; k++) {
+      var ang = (k % 4) * Math.PI / 2, hh = k < 4 ? 8.2 : 4.2;
+      var win = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.55, 0.12), gigaGlowMat);
+      win.position.set(x + Math.sin(ang) * 2.9, y + hh, z + Math.cos(ang) * 2.9); win.rotation.y = ang; scene.add(win);
+    }
+    registerCollider(x, z, 3.1, 3.1, y + 20.0, 'belltower', y, true);
+  }
+
+  function gigaBuildPavilion() {
+    var P = GIGA.pavilion, x = P.x, z = P.z, y = P.y;
+    addBox(scene, 'block', 3.8, 0.26, 3.8, x, y + 0.13, z);
+    [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]].forEach(function (p) {
+      addBox(scene, 'planks', 0.24, 2.6, 0.24, x + p[0], y + 0.26 + 1.3, z + p[1]);
+      registerCollider(x + p[0], z + p[1], 0.17, 0.17, y + 2.9, 'pav-post', y, true);
+    });
+    addBox(scene, 'planks', 3.5, 0.16, 3.5, x, y + 2.92, z);
+    var roof = new THREE.Mesh(new THREE.ConeGeometry(3.1, 1.7, 4, 1), matOf('clayroof'));
+    roof.rotation.y = Math.PI / 4; roof.position.set(x, y + 3.0 + 0.85, z); roof.castShadow = true; scene.add(roof);
+    var fin = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), gigaBrassMat); fin.position.set(x, y + 4.78, z); scene.add(fin);
+  }
+
+  function gigaWaterfallMat() {
+    return new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: [
+        'uniform float uTime; varying vec2 vUv;',
+        'float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+        'float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1.0,0.0)), f.x), mix(h(i+vec2(0.0,1.0)), h(i+vec2(1.0,1.0)), f.x), f.y); }',
+        'void main(){',
+        '  vec2 uv = vUv;',
+        '  float flow = uv.y * 2.2 + uTime * 0.85;',
+        '  float n = vn(vec2(uv.x * 14.0, flow * 5.0)) * 0.55 + vn(vec2(uv.x * 30.0 + 3.0, flow * 11.0)) * 0.30 + vn(vec2(uv.x * 6.0, flow * 2.0)) * 0.15;',
+        '  float streak = smoothstep(0.30, 0.78, n);',
+        '  float edge = smoothstep(0.0, 0.12, uv.x) * (1.0 - smoothstep(0.88, 1.0, uv.x));',
+        '  float botFade = smoothstep(0.0, 0.25, uv.y);',
+        '  float a = (0.32 + 0.52 * streak) * edge * botFade;',
+        '  vec3 col = mix(vec3(0.72, 0.86, 1.0), vec3(1.0), streak);',
+        '  gl_FragColor = vec4(col * 1.15, clamp(a, 0.0, 0.95));',
+        '}'
+      ].join('\n'),
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false
+    });
+  }
+
+  function gigaBuildWater() {
+    GIGA.water.forEach(function (w) {
+      var g = new THREE.CircleGeometry(w.r, 64); g.rotateX(-Math.PI / 2);
+      var m = new THREE.Mesh(g, gigaWaterMat); m.position.set(w.x, w.y, w.z); m.receiveShadow = true; scene.add(m);
+    });
+    var Wf = GIGA.waterfall;
+    var dirx = Wf.dir[0], dirz = Wf.dir[1], dl = Math.sqrt(dirx * dirx + dirz * dirz); dirx /= dl; dirz /= dl;
+    var edgeX = Wf.x + dirx * (Wf.r + 0.15), edgeZ = Wf.z + dirz * (Wf.r + 0.15);
+    var pond = Wf.pond;
+    var pdx = edgeX - pond[0], pdz = edgeZ - pond[1], pl = Math.sqrt(pdx * pdx + pdz * pdz);
+    var sLen = Math.max(0.5, pl - 5.0);
+    var sg = new THREE.PlaneGeometry(1.7, sLen); sg.rotateX(-Math.PI / 2);
+    var stream = new THREE.Mesh(sg, gigaWaterMat);
+    stream.position.set(pond[0] + pdx / pl * (5.0 + sLen / 2), Wf.pond[3] || 0, 0);
+    stream.position.set(pond[0] + pdx / pl * (5.0 + sLen / 2), 4.0 + 0.04, pond[1] + pdz / pl * (5.0 + sLen / 2));
+    stream.rotation.y = Math.atan2(pdx, pdz); scene.add(stream);
+    var fg = new THREE.PlaneGeometry(Wf.width, Wf.drop, 1, 1);
+    var fm = new THREE.Mesh(fg, gigaWFMat);
+    fm.position.set(edgeX + dirx * 0.6, 4.0 - Wf.drop / 2 + 0.06, edgeZ + dirz * 0.6);
+    fm.rotation.y = Math.atan2(dirx, dirz);
+    scene.add(fm);
+    if (vfxTex.smoke) createDriftField({ count: 40, box: { x: [edgeX - 4, edgeX + 4], y: [4.0 - Wf.drop, 4.0 - Wf.drop + 3.5], z: [edgeZ - 4, edgeZ + 4] }, tex: 'smoke', atlas: [2, 4], size: 1.6, opacity: 0.35, color: 0xffffff, additive: false, hdr: 0.9, twinkle: false, wind: [dirx * 0.6, -0.5, dirz * 0.6], swirl: 0.7, freq: 0.5, maxPx: 140 });
+    if (vfxTex.glow) {
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: vfxTex.glow, color: 0xcfeeff, transparent: true, opacity: 0.30, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      sp.position.set(edgeX + dirx * 0.7, 4.0 - 1.6, edgeZ + dirz * 0.7); sp.scale.set(7, 9, 1); scene.add(sp);
+    }
+  }
+
+  function gigaBuildDragon(jobs) {
+    var D = GIGA.dragon;
+    jobs.push(loadGLB('vendor/scene/golden_dragon.glb').then(function (gl) {
+      var obj = gl.scene.clone(true);
+      obj.position.set(D.x, D.y, D.z);
+      obj.rotation.order = 'YXZ'; obj.rotation.y = D.rotY; obj.scale.setScalar(D.scale);
+      obj.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) { var ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(function (m) { ['map', 'normalMap', 'roughnessMap', 'metalnessMap'].forEach(function (k) { if (m[k]) tuneTex(m[k]); }); m.envMapIntensity = 1.0; }); } } });
+      scene.add(obj);
+      gigaDragon = obj;
+      gigaAnim.push({ kind: 'dragon', obj: obj, baseY: D.y, baseRot: D.rotY });
+      registerCollider(D.x, D.z, 1.0 * D.scale, 1.0 * D.scale, D.y + 0.9 * D.scale, 'dragon', D.y - 0.726 * D.scale, true);
+    }).catch(function (e) { console.warn('[giga] dragon', e); }));
+  }
+
+  function gigaUpdate(dt, t) {
+    if (!GIGA) return;
+    if (gigaWFMat) gigaWFMat.uniforms.uTime.value = t;
+    for (var i = 0; i < gigaAnim.length; i++) {
+      var a = gigaAnim[i];
+      if (a.kind === 'armillary') {
+        a.r1.rotation.x = t * 0.42; a.r1.rotation.y = t * 0.20;
+        a.r2.rotation.z = t * 0.31;
+        a.r3.rotation.x = -t * 0.5;
+      } else if (a.kind === 'dragon') {
+        a.obj.position.y = a.baseY + Math.sin(t * 0.8) * 0.16;
+        a.obj.rotation.y = a.baseRot + Math.sin(t * 0.33) * 0.22;
+      }
+    }
+  }
+
+  function buildGigaWorld() {
+    gigaRockMat = matOf('gigarock');
+    if (gigaRockMat) { gigaRockMat.side = THREE.DoubleSide; gigaRockMat.envMapIntensity = 0.42; }
+    gigaWaterMat = new THREE.MeshStandardMaterial({ color: 0x5fa8d8, roughness: 0.05, metalness: 0.55, envMapIntensity: 1.7, transparent: true, opacity: 0.94 });
+    gigaWaterMat.name = 'giga:water';
+    gigaBrassMat = new THREE.MeshStandardMaterial({ color: 0xd9a94a, metalness: 1.0, roughness: 0.28, envMapIntensity: 1.3 });
+    gigaGlowMat = new THREE.MeshStandardMaterial({ color: 0x223344, emissive: 0x9fc4ff, emissiveIntensity: 1.35, roughness: 0.35 });
+    gigaWarmMat = new THREE.MeshStandardMaterial({ color: 0x332a12, emissive: 0xffeec2, emissiveIntensity: 1.1, roughness: 0.4, side: THREE.DoubleSide });
+    gigaWFMat = gigaWaterfallMat();
+    var jobs = [];
+    gigaBuildIslands(jobs);
+    gigaBuildObservatory();
+    gigaBuildBellTower();
+    gigaBuildPavilion();
+    gigaBuildWater();
+    gigaBuildDragon(jobs);
+    GIGA.colliders.forEach(function (c) { registerCollider(c.x, c.z, c.hx, c.hz, c.top, c.label, c.baseY, true); });
+    gigaBuildRecipeDefs();
+    jobs.push(gigaBuildInstancedMeshes());
+    return Promise.all(jobs).then(function () { return true; });
+  }
+  var gigaReady = GIGA ? texReady.then(buildGigaWorld).catch(function (e) { console.warn('[giga] build', e); return false; }) : Promise.resolve(true);
+
+  /* =====================================================================
      BOOT
      ===================================================================== */
-  var boot = Promise.all([skyReady, archReady, propsReady, artifactsReady, heroReady, vfxReady, portalReady]).then(function () {
+  var boot = Promise.all([skyReady, archReady, propsReady, artifactsReady, heroReady, vfxReady, portalReady, gigaReady]).then(function () {
     initVfx();
     for (var ak in artifactRefs) { if (artifactRefs[ak].beacon && vfxTex.glow) { artifactRefs[ak].beacon.material.map = vfxTex.glow; artifactRefs[ak].beacon.material.needsUpdate = true; } }
     bindUI();
@@ -1837,6 +2391,15 @@
     },
     openArtifact: openArtifact, closeDrawer: closeDrawer,
     moveTo: setMoveTarget,
+    giga: GIGA ? {
+      islands: gigaIslands.length, bridges: gigaBridges.length,
+      instCount: function () { return gigaInstCount; }, instMeshes: function () { return gigaInstMeshes; },
+      maxSlope: +Math.max.apply(null, gigaBridges.map(function (b) { return b.slope; })).toFixed(3),
+      dragon: function () { return gigaDragon ? gigaDragon.position.toArray().map(function (v) { return +v.toFixed(2); }) : null; },
+      islandAt: function (x, z) { var i = gigaIslandAt(x, z); return i ? i.id : null; },
+      bridgeAt: function (x, z) { var b = gigaBridgeAt(x, z); return b ? b.b.id : null; },
+      zone: function (x, z) { return gigaZoneName(x, z); }
+    } : null,
     markerState: function () { return { target: hero.target ? [+hero.target.x.toFixed(2), +hero.target.z.toFixed(2)] : null, pop: +markerPop.toFixed(2), visible: !!(moveMarker && moveMarker.group.visible), pos: moveMarker ? moveMarker.group.position.toArray().map(function (v) { return +v.toFixed(2); }) : null }; },
     clickArtifactAt: function (id) {
       var ref = artifactRefs[id]; if (!ref || !ref.hit) return null;

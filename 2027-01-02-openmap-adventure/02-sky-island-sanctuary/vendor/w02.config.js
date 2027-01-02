@@ -9,7 +9,7 @@ window.WORLD_CONFIG = {
   dprMax: 1.75,
   mobile: { dprMax: 1.45, shadowMap: 1024, postSamples: 1 },
   fov: 42,
-  far: 640,
+  far: 980,
   exposure: 1.12,
   post: {
     dither: 1.5, contrast: 1.10, saturation: 1.32,
@@ -21,10 +21,12 @@ window.WORLD_CONFIG = {
   /* ---------- 하늘: Poly Haven sunflowers_puresky HDR → 2048×1024 equirect(구름 바다 합성) → PMREM IBL ---------- */
   sky: {
     url: 'vendor/sky/sky.jpg',
-    backgroundIntensity: 0.88
+    bgUrl: 'vendor/sky/sky_4k.jpg',
+    backgroundIntensity: 0.88,
+    backgroundContrast: 1.20
   },
 
-  fog: { color: 0xc6e1ff, density: 0.0038 },
+  fog: { color: 0xc6e1ff, density: 0.0024 },
 
   light: {
     sunIntensity: 3.7, sunColor: 0xfff3e0,
@@ -363,9 +365,9 @@ window.WORLD_CONFIG = {
   /* ---------- 카메라 ---------- */
   camera: {
     fov: 42, yaw: 0.26, pitch: 0.185, dist: 7.4,
-    minDist: 2.4, maxDist: 82, minPitch: 0.055, maxPitch: 1.43,
+    minDist: 2.4, maxDist: 150, minPitch: 0.055, maxPitch: 1.43,
     wheelGain: 0.0017, mobileDist: 8.8,
-    overview: { yaw: -0.52, pitch: 0.97, dist: 54 },
+    overview: { yaw: -0.52, pitch: 0.97, dist: 132 },
     springPull: 0.4, minClearance: 0.85, focusH: 1.42
   },
 

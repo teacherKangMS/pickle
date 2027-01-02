@@ -17,6 +17,18 @@
 | 웹폰트 | `fonts/Cinzel.ttf` | Cinzel (Natanael Gama) · https://github.com/google/fonts/tree/main/ofl/cinzel | SIL OFL 1.1 |
 | 런타임 | `three.min.js` `gltf-loader.js` | three.js r159 (MIT) | MIT |
 
+## GIGA-02 대확장 추가분 (2027-01-02 · 반경 140 m 8구역 · 로컬 번들 · 런타임 외부 요청 0)
+
+| 구분 | 파일 | 출처 | 라이선스 |
+| --- | --- | --- | --- |
+| 4K 스카이박스 (4096×2048 equirect JPG, `scene.background` 돔 전용 · IBL은 `sky/sky.jpg` 유지) | `sky/sky_4k.jpg` | Poly Haven `sunflowers_puresky` 4k (giga-sky-and-arch 팩) · https://polyhaven.com/a/sunflowers_puresky | CC0 1.0 |
+| 폐쇄형 암반 절벽 (closed manifold GLB · 섬 하부 솔리드) | `scene/rock_face_03.glb` `scene/rock_face_04.glb` (+ 경량 클러스터 `_lite.glb` = 같은 파일의 버텍스 클러스터 데시메이션) | Poly Haven `rock_face_03` · `rock_face_04` · https://polyhaven.com/models | CC0 1.0 |
+| 암석 PBR (rock_face_03 에서 추출) | `tex/rock_diff.jpg` `tex/rock_nor.jpg` `tex/rock_arm.jpg` | Poly Haven `rock_face_03` | CC0 1.0 |
+| 구역 식생·소품 LOD1 (InstancedMesh 1,001개 · gltfpack LOD1) | `scene/shrub_04_lod1.glb` `scene/potted_plant_01_lod1.glb` `scene/ceramic_vase_02_lod1.glb` `scene/brass_vase_01_lod1.glb` `scene/island_tree_01_lod1.glb` `scene/island_tree_02_lod1.glb` `scene/boulder_01_lod1.glb` `scene/rock_moss_set_02_lod1.glb` `scene/root_cluster_01_lod1.glb` `scene/single_root_lod1.glb` `scene/dead_tree_trunk_lod1.glb` `scene/tree_stump_02_lod1.glb` `scene/quiver_tree_01_lod1.glb` `scene/street_lamp_02_lod1.glb` `scene/Chandelier_02_lod1.glb` `scene/brass_candleholders_lod1.glb` `scene/coastal_cliff_04_lod1.glb` | Poly Haven (full-volume-pack LOD1) · https://polyhaven.com/models | CC0 1.0 |
+| 구역 건축 PBR 텍스처 (diff/nor 512px · arm 256px) | `tex/old_stone_wall_02_*` `tex/mossy_stone_wall_*` `tex/clay_roof_tiles_02_*` `tex/wood_planks_*` `tex/stony_dirt_path_*` `tex/cobblestone_floor_01_*` `tex/plastered_stone_wall_*` | Poly Haven (full-volume-pack) · https://polyhaven.com/textures | CC0 1.0 |
+| 보스 수호자 금룡 (E7 거상 유적섬 · `y +0.726 × scale` 접지) | `scene/golden_dragon.glb` | curated-world-pack `04_creature_golden_dragon` (1.89×1.51×1.67 m) | CC0 1.0 |
+
+
 ## 적용한 로컬 최적화
 
 - Poly Haven GLB는 1k glTF를 내려받아 텍스처를 diff/nor 512px, ARM(roughness) 256px 로 리사이즈해 단일 GLB(bufferView 내장)로 재포장했습니다.
