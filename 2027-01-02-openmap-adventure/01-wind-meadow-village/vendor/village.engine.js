@@ -7,7 +7,8 @@
    - 주인공: 자체 내장 클립(idle-a / walk / jog) 단일 리깅 GLB, 정면 +Z, mixer.timeScale = 1
    - 카메라: 궤도 + 스프링암 Raycaster(0.4 m 앞 당김, y >= terrainH + 0.85)
    - 이동 방향 = 모델 정면 정렬(dot > 0.85, 뒤로 걷기 0), 속도 기반 Idle↔Walk↔Run 가중치 합 1.0
-   - 기록 5곳 Raycaster 클릭 → 슬라이드 드로어(배경 유지) · 미니맵 · 목표 링
+   - 기록 7곳 Raycaster 클릭 → 슬라이드 드로어(배경 유지) · 미니맵 · 목표 링
+   - Round 3: 북쪽 너머 쉼터·화덕 캠프 + 동쪽 구릉 전망대 구역 확장 (V.plazaExtras · V.campFire · 감시 루프 확장)
    ===================================================================== */
 (function () {
   'use strict';
@@ -319,28 +320,12 @@
         scene.add(pm);
       });
 
-      /* ---- cobble plaza disc ---- */
+      /* ---- cobble plaza disc + Round 3 extension terraces (plazaExtras) ---- */
       plazaAlphaTex = alphaCanvas(function (u, v) {
         var dx = u - 0.5, dy = v - 0.5, d = Math.sqrt(dx * dx + dy * dy) * 2.0; /* 0 center .. 1 edge */
         var n = 0.10 * (vnoise(u * 8.0 + 5.2, v * 8.0 + 1.4) - 0.5) + 0.045 * (vnoise(u * 21.0, v * 21.0) - 0.5);
         return 1.0 - C.smoothstep(0.885 + n, 0.995 + n, d);
       });
-      var PZ = C.plaza, r = PZ.r;
-      var cgeo = new T.CircleGeometry(r, 72, 0, Math.PI * 2);
-      var rings = 12;
-      cgeo = new T.RingGeometry(0.0001, r, 72, rings);
-      cgeo.rotateX(-Math.PI / 2);
-      var cpos = cgeo.attributes.position;
-      var cuv = new Float32Array(cpos.count * 2), cuv1 = new Float32Array(cpos.count * 2);
-      for (var c2 = 0; c2 < cpos.count; c2++) {
-        var px = cpos.getX(c2) + PZ.x, pz = cpos.getZ(c2) + PZ.z, py = C.terrainH(px, pz) + 0.03;
-        cpos.setY(c2, py);
-        cuv[c2 * 2] = px / PZ.tile; cuv[c2 * 2 + 1] = pz / PZ.tile;
-        cuv1[c2 * 2] = (cpos.getX(c2) / r) * 0.5 + 0.5; cuv1[c2 * 2 + 1] = (cpos.getZ(c2) / r) * 0.5 + 0.5;
-      }
-      cgeo.setAttribute('uv', new T.BufferAttribute(cuv, 2));
-      cgeo.setAttribute('uv1', new T.BufferAttribute(cuv1, 2));
-      cgeo.computeVertexNormals();
       var cmat = new T.MeshStandardMaterial({
         map: t[6], normalMap: t[7], roughnessMap: t[8], roughness: 1.0, metalness: 0.0,
         transparent: true, alphaMap: plazaAlphaTex, envMapIntensity: 0.42, depthWrite: false,
@@ -349,8 +334,25 @@
       if (cmat.normalMap) cmat.normalScale = new T.Vector2(1.1, 1.1);
       plazaAlphaTex.channel = 1;
       tuneMat(cmat);
-      var cmesh = new T.Mesh(cgeo, cmat); cmesh.position.set(PZ.x, 0, PZ.z); cmesh.receiveShadow = true; cmesh.renderOrder = 3; cmesh.name = 'plaza';
-      scene.add(cmesh);
+      var discs = [C.plaza].concat(C.plazaExtras || []);
+      discs.forEach(function (PZ, di) {
+        var r = PZ.r, rings = 12;
+        var cgeo = new T.RingGeometry(0.0001, r, 72, rings);
+        cgeo.rotateX(-Math.PI / 2);
+        var cpos = cgeo.attributes.position;
+        var cuv = new Float32Array(cpos.count * 2), cuv1 = new Float32Array(cpos.count * 2);
+        for (var c2 = 0; c2 < cpos.count; c2++) {
+          var px = cpos.getX(c2) + PZ.x, pz = cpos.getZ(c2) + PZ.z, py = C.terrainH(px, pz) + (PZ.y || 0.03);
+          cpos.setY(c2, py);
+          cuv[c2 * 2] = px / PZ.tile; cuv[c2 * 2 + 1] = pz / PZ.tile;
+          cuv1[c2 * 2] = (cpos.getX(c2) / r) * 0.5 + 0.5; cuv1[c2 * 2 + 1] = (cpos.getZ(c2) / r) * 0.5 + 0.5;
+        }
+        cgeo.setAttribute('uv', new T.BufferAttribute(cuv, 2));
+        cgeo.setAttribute('uv1', new T.BufferAttribute(cuv1, 2));
+        cgeo.computeVertexNormals();
+        var cmesh = new T.Mesh(cgeo, cmat); cmesh.position.set(PZ.x, 0, PZ.z); cmesh.receiveShadow = true; cmesh.renderOrder = 3; cmesh.name = di === 0 ? 'plaza' : ('plaza-extra-' + di);
+        scene.add(cmesh);
+      });
       return true;
     });
   })();
@@ -727,22 +729,26 @@
     scene.add(pts); leafFields.push({ pts: pts, mat: mat });
   }
 
-  function buildVfx() {
-    var fx = C.fire.x, fy = C.fire.y, fz = C.fire.z;
-    var fh = C.fire.flameH || 0.95;
-    /* hearth flames — 2-frame flame atlas rising out of the stone fire pit */
+  function addHearthFire(F, k) {
+    var fx = F.x, fy = F.y, fz = F.z;
+    var fh = F.flameH || 0.95;
+    /* hearth flames — flame atlas rising out of the stone fire pit */
     if (vfxTex.flame) {
       createDriftField({
-        mode: 'vortex', count: 22, sources: [[fx, fz]],
+        mode: 'vortex', count: k.count, sources: [[fx, fz]],
         box: { x: [fx, fx], y: [fy + 0.04, fy + fh], z: [fz, fz] },
         tex: 'flame', atlas: [2, 4.6], size: 0.66, opacity: 0.94, color: 0xff983e,
         additive: true, hdr: 1.8, swirl: 0.34, spin: 0.8, rise: 1.65, maxPx: 170, renderOrder: 9
       });
     }
     /* rising smoke wisp from the hearth (restrained, starts above the flame tip) */
-    createDriftField({ box: { x: [fx - 0.10, fx + 0.10], y: [fy + fh - 0.10, fy + 3.2], z: [fz - 0.10, fz + 0.10] }, count: 6, size: 0.62, swirl: 0.08, freq: 0.5, wind: [0.32, 0.55, 0.07], tex: 'smoke', color: 0xe9e6e0, opacity: 0.09, hdr: 0.95, additive: false, maxPx: 150, renderOrder: 5 });
+    createDriftField({ box: { x: [fx - 0.10, fx + 0.10], y: [fy + fh - 0.10, fy + 3.2], z: [fz - 0.10, fz + 0.10] }, count: k.smoke, size: 0.62, swirl: 0.08, freq: 0.5, wind: [0.32, 0.55, 0.07], tex: 'smoke', color: 0xe9e6e0, opacity: 0.09, hdr: 0.95, additive: false, maxPx: 150, renderOrder: 5 });
     /* embers */
-    createDriftField({ box: { x: [fx - 0.12, fx + 0.12], y: [fy + 0.20, fy + 2.05], z: [fz - 0.12, fz + 0.12] }, count: 18, size: 0.05, swirl: 0.17, freq: 1.5, wind: [0.16, 0.52, 0.04], tex: 'spark', color: 0xffb066, opacity: 0.9, hdr: 2.6, additive: true, twinkle: true, maxPx: 28, renderOrder: 9 });
+    createDriftField({ box: { x: [fx - 0.12, fx + 0.12], y: [fy + 0.20, fy + 2.05], z: [fz - 0.12, fz + 0.12] }, count: k.embers, size: 0.05, swirl: 0.17, freq: 1.5, wind: [0.16, 0.52, 0.04], tex: 'spark', color: 0xffb066, opacity: 0.9, hdr: 2.6, additive: true, twinkle: true, maxPx: 28, renderOrder: 9 });
+  }
+  function buildVfx() {
+    addHearthFire(C.fire, { count: 22, smoke: 6, embers: 18 });
+    if (C.campFire) addHearthFire(C.campFire, { count: 18, smoke: 5, embers: 14 });
     /* pollen / seed motes drifting over the plaza & meadow */
     createDriftField({ box: { x: [-22, 22], y: [0.35, 2.6], z: [-22, 22] }, count: 36, size: 0.055, swirl: 0.30, freq: 0.55, wind: [0.32, 0.04, 0.1], tex: 'glow', color: 0xfff2c4, opacity: 0.5, hdr: 1.5, additive: true, twinkle: true, maxPx: 22, renderOrder: 9 });
     /* wind-blown leaves from the west */
@@ -978,7 +984,7 @@
     else if (k === 'd' || k === 'arrowright') { keys.d = 1; e.preventDefault(); }
     else if (k === 'shift') keys.run = 1;
     else if (k === 'escape') closeDrawer();
-    else if (k >= '1' && k <= '5' && !e.metaKey && !e.ctrlKey && !e.altKey) { var i = parseInt(k, 10) - 1; if (C.records[i]) openDrawer(i); }
+    else if (k >= '1' && k <= '9' && !e.metaKey && !e.ctrlKey && !e.altKey) { var i = parseInt(k, 10) - 1; if (C.records[i]) openDrawer(i); }
   });
   window.addEventListener('keyup', function (e) {
     var k = e.key.toLowerCase();
@@ -1122,7 +1128,7 @@
       }
       if (realSpeed > metrics.maxSpeed) metrics.maxSpeed = realSpeed;
       var pen = penetrationOf(heroPos.x, heroPos.z);
-      if (pen > 0.01) { metrics.penCount++; if (pen > metrics.penMax) metrics.penMax = pen; if (metrics.penPlaces.length < 8) metrics.penPlaces.push([+heroPos.x.toFixed(2), +heroPos.z.toFixed(2), +pen.toFixed(2), metrics.phase || '']); }
+      if (pen > 0.01) { metrics.penCount++; if (pen > metrics.penMax) metrics.penMax = pen; if (metrics.penPlaces.length < 12) metrics.penPlaces.push([+heroPos.x.toFixed(2), +heroPos.z.toFixed(2), +pen.toFixed(2), metrics.phase || '']); }
       var ws = (actIdle ? actIdle.getEffectiveWeight() : 0) + (actWalk ? actWalk.getEffectiveWeight() : 0) + (actRun ? actRun.getEffectiveWeight() : 0);
       var dev = Math.abs(ws - 1);
       if (dev > metrics.weightDevMax) metrics.weightDevMax = dev;
@@ -1225,7 +1231,7 @@
   /* =====================================================================
      UI — pins, minimap, intro/loader
      ===================================================================== */
-  var mm = { base: null, size: 320, span: 54 };
+  var mm = { base: null, size: 320, span: 56 };
   var _pv = new T.Vector3(), _camDir = new T.Vector3();
 
   function buildMinimapBase() {
@@ -1261,9 +1267,11 @@
       curve.getSpacedPoints(40).forEach(function (pt, i) { var x = toPx(pt.x), y = toPx(pt.z); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); });
       g.stroke();
     });
-    /* plaza */
+    /* plaza + Round 3 terraces */
     g.fillStyle = 'rgba(210,196,172,0.94)';
-    g.beginPath(); g.arc(toPx(C.plaza.x), toPx(C.plaza.z), C.plaza.r / (2 * span) * S, 0, Math.PI * 2); g.fill();
+    [C.plaza].concat(C.plazaExtras || []).forEach(function (PZ) {
+      g.beginPath(); g.arc(toPx(PZ.x), toPx(PZ.z), PZ.r / (2 * span) * S, 0, Math.PI * 2); g.fill();
+    });
     /* colliders (walls / tower / props) */
     g.fillStyle = 'rgba(140,96,66,0.95)'; g.strokeStyle = 'rgba(255,250,238,0.85)'; g.lineWidth = 1;
     for (var k = 0; k < colliders.length; k++) {
@@ -1402,6 +1410,7 @@
       var fl = 1 + u.flicker * (0.16 * Math.sin(time * 5.3 + u.seed) + 0.09 * Math.sin(time * 11.7 + u.seed * 2.1) + 0.05 * Math.sin(time * 19.1 + u.seed * 3.3));
       l.intensity = u.base * fl;
       if (u.key === 'fire') { l.position.x = C.fire.x + Math.sin(time * 7.1) * 0.05; l.position.y = C.fire.y + 0.62 + Math.sin(time * 9.3) * 0.05; l.position.z = C.fire.z + Math.cos(time * 6.3) * 0.04; }
+      else if (u.key === 'campfire' && C.campFire) { l.position.x = C.campFire.x + Math.sin(time * 6.7) * 0.04; l.position.y = C.campFire.y + 0.60 + Math.sin(time * 8.9) * 0.05; l.position.z = C.campFire.z + Math.cos(time * 6.1) * 0.04; }
     }
     for (var g = 0; g < glows.length; g++) {
       var sp = glows[g], ud = sp.userData;
@@ -1566,7 +1575,19 @@
     var dt = 1 / 60;
     var waypoints = [
       [0.2, 20.0], [0.0, 16.5], [0.0, 12.0], [0.0, 8.0], [-2.6, 5.2], [-4.6, 2.8], [-4.4, -1.8], [-3.6, -5.2], [-4.4, -8.6], [-1.4, -10.2], [0.0, -12.0],
-      [0.0, -16.0], [0.2, -21.0], [0.0, -24.6], [0.0, -18.0], [0.0, -12.2], [1.8, -7.4], [3.4, -3.6], [3.6, 0.6], [4.2, 4.6], [4.3, 7.8], [0.9, 10.4], [0.0, 12.0], [0.0, 16.0], [0.2, 20.5], [0.2, 23.5]
+      [0.0, -16.0], [0.2, -21.0], [0.0, -24.6],
+      /* Round 3: 북쪽 너머 석조 쉼터·화덕 캠프 (서쪽 사면 우회) */
+      [-3.8, -24.9], [-6.6, -26.6], [-8.6, -29.6], [-9.6, -33.4], [-10.3, -37.0], [-11.0, -40.2],
+      [-10.3, -37.0], [-9.6, -33.4], [-8.6, -29.6], [-6.6, -26.6], [-3.8, -24.9], [0.0, -24.6],
+      [0.0, -18.0], [0.0, -12.2],
+      /* Round 3: 동쪽 관문 → 구릉 전망대 */
+      [6.4, -7.2], [8.9, -4.9], [10.0, -2.6], [12.0, -2.59], [14.4, -2.9], [17.0, -3.4], [21.5, -1.8], [25.5, 1.0], [29.0, 2.0], [30.9, 1.6], [32.6, 0.9],
+      [30.9, 1.6], [29.0, 2.0], [25.5, 1.0], [21.5, -1.8], [17.0, -3.4], [14.4, -2.9], [12.0, -2.59], [10.0, -2.6], [8.9, -4.9],
+      [5.4, 0.4], [3.6, 0.6],
+      /* Round 3: 서쪽 관문 → 꽃언덕 */
+      [-4.6, 2.8], [-6.6, 0.6], [-8.2, -0.4], [-9.6, -2.1], [-11.6, -2.55], [-13.6, -2.5], [-18.5, 0.6], [-23.5, 4.8], [-27.5, 7.6],
+      [-23.5, 4.8], [-18.5, 0.6], [-13.6, -2.5], [-11.6, -2.55], [-9.6, -2.1], [-8.2, -0.4], [-6.6, 0.6], [-4.6, 2.8],
+      [4.2, 4.6], [4.3, 7.8], [0.9, 10.4], [0.0, 12.0], [0.0, 16.0], [0.2, 20.5], [0.2, 23.5]
     ];
     function goto(tx, tz, run, maxSteps) {
       for (var i = 0; i < maxSteps; i++) {
@@ -1593,7 +1614,14 @@
       { from: [-5.6, 2.0], to: [-7.3, 2.0] },
       { from: [5.8, 1.7], to: [7.5, 1.7] },
       { from: [-5.6, -8.5], to: [-7.7, -8.5] },
-      { from: [0.2, -24.4], to: [-0.4, -30.6] }
+      { from: [0.2, -24.4], to: [-0.4, -30.6] },
+      /* Round 3: 새 구역 구조물(쉼터 뒷벽·동쪽 망루) + 동·서 관문 문설주 */
+      { from: [-11.0, -43.3], to: [-11.0, -44.6] },
+      { from: [32.2, -2.9], to: [37.8, -2.9] },
+      { from: [10.4, -4.4], to: [12.0, -4.4] },
+      { from: [10.4, -0.7], to: [12.0, -0.7] },
+      { from: [-10.4, -4.4], to: [-12.0, -4.4] },
+      { from: [-10.4, -0.7], to: [-12.0, -0.7] }
     ];
     var slideMoved = 0, slidePen = 0;
     metrics.phase = 'push';
@@ -1614,7 +1642,9 @@
     for (var s = 0; s < 300; s++) { simulate(dt, 0.8, 0.6, false); updateCamera(dt, false); var pn2 = penetrationOf(heroPos.x, heroPos.z); if (pn2 > 0.01) slidePen++; }
     slideMoved = Math.hypot(heroPos.x - sx0, heroPos.z - sz0);
     /* orbit sweep near walls: camera never clips or drops under terrain + 0.85 */
-    var spots = [[0.0, 11.4, 0, 2.0], [0.0, 8.6, 0, 2.5], [-3.0, 9.0, 0, 2.2], [1.6, 8.6, 0, 2.2], [-9.0, 8.6, 0, 2.4], [9.0, 8.8, 0, 2.4], [-4.8, -8.6, 0, 2.4], [0.0, -10.6, 0, 2.4], [0.0, -24.0, 0, 2.6], [4.6, 0.0, 0, 2.0], [-5.0, -0.5, 0, 2.0]];
+    var spots = [[0.0, 11.4, 0, 2.0], [0.0, 8.6, 0, 2.5], [-3.6, 8.2, 0, 2.2], [1.6, 8.6, 0, 2.2], [-8.2, 8.6, 0, 2.4], [8.4, 8.4, 0, 2.4], [-4.8, -8.6, 0, 2.4], [0.0, -10.6, 0, 2.4], [0.0, -24.0, 0, 2.6], [4.6, 0.0, 0, 2.0], [-5.0, -0.5, 0, 2.0],
+      /* Round 3: 새 구역 카메라 스프링암 점검 */
+      [-11.0, -40.2, 0, 2.6], [-11.0, -40.2, 0, 2.2], [33.0, 0.6, 0, 2.6], [33.0, -2.4, 0, 2.4]];
     spots.forEach(function (sp) {
       W.teleport(sp[0], sp[1], sp[2]);
       for (var a = 0; a < 24; a++) {

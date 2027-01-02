@@ -1,7 +1,21 @@
-# 03 · 야간 등불 축제 거리 (Track B · 게임형 오픈맵 탐험 · v3.2 · Round 2 UX·모달·이동)
+# 03 · 야간 등불 축제 거리 (Track B · 게임형 오픈맵 탐험 · v3.3 · Round 3 확장)
 
-석조 야시장 골목과 화덕 광장을 걸어 다니며 다섯 개의 등불 기록을 찾는 3D 오픈맵 월드입니다.
+석조 야시장 골목과 화덕 광장을 걸어 다니며 일곱 개의 등불 기록을 찾는 3D 오픈맵 월드입니다.
 런타임 외부 요청 0 · 모든 하늘·지형·건축·소품·주인공·VFX·텍스처 로컬 번들.
+
+**Round 3 맵 확장·디테일 심화 (v3.3)**
+- **거리 벽면 노점 보강**: 양옆 벽을 따라 긴 나무 상(`WoodenTable_01`) · 작은 탁자 · 벤치 · 바구니 · 상자 · 물통 ·
+  오크통 · 칠판 안내판(A프레임) · 도자기·놋잔·레몬·양파 등의 실사 PBR 소품 11개 블록(왼편 L1~L4 · 오른편 R1~R4 · 남단)을 추가하고,
+  기존 소품(등롱·램프·상자·바구니·과일)을 섞어 양쪽 벽면을 빈틈없이 채웠습니다.
+- **서쪽 확장 — `[달빛 정원]`**: 서쪽 아치의 뒷벽 중앙을 2.4m 관문(z −16.6‥−14.2)으로 열어, 스테인드글라스 창이 빛나는
+  석조 벽이 감싼 15.3 × 13.0m 정원을 연결했습니다. 중앙에 은빛 말 조각상(`horse_statue_01`), 네 모퉁이에
+  코린트 기둥 4주(기둥 위 등불 2기) · 담쟁이 폐 아치 니치 · 붉은 벤치 3 · 화단 8 · 고사리·다육 화분 · 기름 램프.
+- **동쪽 확장 — `[회랑 쉼터]`**: 동쪽 아치 뒤에 3면 회랑 아치(7판) + 그 뒤 창벽(7판)으로 이뤄진 8.5 × 11.4m 회랑 안뜰.
+  원탁(도자기 화병·놋잔·등롱·주병·와인병·레몬) · 벤치 2 · 대리석 흉상(화단 받침 위) · 오크통·상자·바구니·물통·화분.
+- **기록 5 → 7곳**: `[기록 06 · 정원] [달빛 정원]` · `[기록 07 · 회랑] [회랑 쉼터]` 추가(모두 `[대괄호]` 공양식 + `[세계관 기록]`).
+  아치 기록 03의 클릭 판정을 아치 상부(y 3.3‥5.9)로 올려, 통행구 바닥을 클릭하면 기록 대신 정원으로 걸어 들어갑니다.
+- **미니맵·조작**: 맵 범위 64 → 76m 스케일, 기록 단축키 `1`~`7`, 관문 양쪽에 비켜 선 등불·확대된 포인트라이트 3기·글로우 19개·정원/회랑
+  반딧불 입자 2필드 추가. 관문 통행로 폭 1.3m(확장 포함), 0.4m BFS 도달 맵은 연결 성분 캐시로 클릭 반응 유지.
 
 **Round 2 UX·모달·이동 개선 (v3.2)**
 - **모달 에셋 출처 전면 삭제**: 드로어의 `stone_fire_pit — Poly Haven · CC0 1.0` 식 출처 `meta` 줄(`#dMeta`)과
@@ -48,21 +62,24 @@ python3 -m http.server 8080
 | 바닥 클릭 | 목표 링이 생기는 자리로 걸어가기 (장애물은 옆으로 돌아 통과) |
 | 마우스·터치 드래그 | 궤도 카메라 회전 (10px / 터치 14px 이상 움직임) |
 | 휠 | 카메라 거리 |
-| 기록물 클릭 / 마커·목록 클릭 / `1`~`5` | 기록 드로어 열기 |
+| 기록물 클릭 / 마커·목록 클릭 / `1`~`7` | 기록 드로어 열기 |
 | `ESC` / 배경 클릭 | 드로어 닫기 (배경 클릭은 이동하지 않음) |
 
-## 세계관 기록 5곳
+## 세계관 기록 7곳
 
 1. `[기록 01 · 불]` `[꺼지지 않는 화덕]` — 광장 중앙 화덕
 2. `[기록 02 · 등]` `[등공방 노점]` — 거리 왼편 등불 노점
-3. `[기록 03 · 문]` `[달빛 아치]` — 광장 서쪽 석조 아치 (안뜰 통과 가능)
+3. `[기록 03 · 문]` `[달빛 아치]` — 광장 서쪽 석조 아치 (관문 통과 → 달빛 정원)
 4. `[기록 04 · 상]` `[밤의 만찬 노점]` — 광장 동쪽 긴 상
 5. `[기록 05 · 수호]` `[길을 지키는 석상]` — 광장 남서쪽 석상
+6. `[기록 06 · 정원]` `[달빛 정원]` — 서쪽 아치 너머 달빛 정원 중앙 조각상
+7. `[기록 07 · 회랑]` `[회랑 쉼터]` — 동쪽 아치 너머 석조 회랑 안뜰 원탁
 
 ## 공양식 수정 지점
 
-- 문구: `vendor/w03.config.js` 의 `W.records` (전부 `[대괄호]`) + `index.html` 의 `[대괄호]` 텍스트
-- 배치: `W.scatter` (건축 키트·노점·소품·등불) · `W.pointLights` · `W.glows`
+- 문구: `vendor/w03.config.js` 의 `W.records` (전부 `[대괄호]` 7곳) + `index.html` 의 `[대괄호]` 텍스트
+- 배치: `W.scatter` (건축 키트·노점·소품·등불) — Round 3 확장은 같은 파일 `8a`(서쪽 정원 벽) · `8b`(동쪽 회랑) · `8c`·`8d`(정원/회랑 소품) · `8e`(거리 벽면 노점) 블록
+- 확장 경계: `W.bounds` (±35.2) · 관문 벽 판 위치(`inst(±16.7, ∓11.5 / ∓19.3)`) · 미니맵 스케일은 `vendor/night.engine.js` `drawMinimap()` 의 `S / 76`
 - 분위기: `W.post` · `W.sky` · `W.ground` · `W.camera` · `index.html` `:root`
 - 주인공: `W.hero` (클립 `idle-a` / `walk` / `jog`, 정면 `+Z` 실측, `height 1.62m`)
 - 석조 PBR: `W.KIT`/각 `kit()` 의 `stoneSet`(`ashlar`·`roughstone`·`slate`) · `triScale` · `stoneColor` · `stoneSat` · `vcGain` · `envIntensity`
@@ -71,17 +88,19 @@ python3 -m http.server 8080
 - 달: `vendor/night.engine.js` `buildMoon()` (원형 디스크·헤일로) + `W.sky` (shiftX/shiftY·backgroundIntensity·moonDir)
 - 이동: `W.hero` (`walkSpeed`·`runSpeed`·`turnRate`·`accel`·`decel`·`arriveDist`·`arriveEase`) · 목표 링은 `afterReady()`의 `destRing`, 조향은 `simulate()`의 `destSteer`
 
-## 품질 수치 (내장 `__w03.audit()` 실측 · Round 1 재측정)
+## 품질 수치 (내장 `__w03.audit()` 실측 · Round 3 최종 측정)
 
-- 콜라이더 `141`개(`THREE.Box3`) · 배치 인스턴스 `209`개 · 관통 `0`건 · 최대 관통깊이 `0`
-- `dot(heroForwardWorld, moveDeltaWorld)` 최솟값 `1.0000` (표본 5492, 뒤로 걷기 0)
+- 콜라이더 `226`개(`THREE.Box3`) · 배치 인스턴스 `390`개 · 관통 `0`건 · 최대 관통깊이 `0`
+- `dot(heroForwardWorld, moveDeltaWorld)` 최솟값 `0.9973` (표본 6005, 뒤로 걷기 0)
 - `Idle↔Walk↔Run` 정규화 가중치 합계 `1.00000` (편차 0, `mixer.timeScale = 1`)
-- 카메라 스프링암: 4169프레임 당김 · 최소 암 길이 `0.18m` · 벽 내부 진입 `0` · 지면 여유 최소 `1.29m`(≥0.85) · 최고 속도 `4.70 m/s`
-- Round 1 PBR(유지): 석조 PBR 3세트 · 스테인드글라스 머티리얼 15개(창 18면 UV 베이크) · 포인트라이트 11 · VFX 필드 4 · 글로우 49
-- Round 2 검수: 모달 5개 기록 모두 에셋 출처 문자열 0건 · HUD 항목(타이틀·목록·미니맵) 외 제거 ·
-  클릭-투-무브(링 표시·도착 감속·장애물 우회) · 6px 짚은 클릭=이동 / 44px 드래그=시점 ·
-  헤드리스 Chromium(SwiftShader WebGL2) 1440×900 `cover`·`explore`·`modal` + 390×844 `mobile` — 콘솔 에러 0 · 비로컬 요청 0
-- 검증 API: `__w03.audit()` 외에 `__w03.advance(seconds)`(틱 파이프라인을 결정적으로 진행) 추가
+- 카메라 스프링암: 2992프레임 당김 · 최소 암 길이 `0.18m` · 벽 내부 진입 `0` · 지면 여유 최소 `1.292m`(≥0.85) · 최고 속도 `4.70 m/s`
+- 순찰 경로: 웨이포인트 `50개` 전부 도달(미도달 `0`) · 이동 거리 `224.3m` (Round 2의 122.5m → 정원·회랑 순환 추가) · 벽/기둥/조각상/회랑 밀치기 포함
+- Round 3 PBR 추가: 코린트 기둥 4 · 말 조각상 · 대리석 흉상(신규 실사 PBR GLB 19종, 총 5.7MB) · 포인트라이트 14 · VFX 필드 6 · 글로우 68 · 스테인드글라스 머티리얼 21
+- Round 3 검수: 기록 7곳 전부 에셋 파일명·출처 문자열 0건(드로어·HUD) · HUD 타이틀 `[야간 등불 축제 거리]` 하나 유지 ·
+  헤드리스 Chromium(SwiftShader WebGL2) 1440×900 `cover`·`explore`·`expand`·`modal` + 390×844 `mobile` — 콘솔 에러 0 · 경고 0 · 비로컬 요청 0(265요청 전부 로컬) ·
+  모바일 430px/390px 가로 넘침 0 · 클릭-투-무브로 서·동 관문 통과해 정원/회랑 도달 확인
+- 폴더 용량 `31.0MB` (35MB 이하) · 기존 석조 PBR·스테인드글라스·원형 달·젖은 돌바닥 셰이더/수치 무변경
+- 검증 API: `__w03.audit()`(결과에 `waypointMisses` 포함) · `__w03.advance(seconds)`
 
 ## 에셋 출처 · 라이선스
 
@@ -92,8 +111,10 @@ python3 -m http.server 8080
 | 석조 벽 PBR (rustic_stone_wall_02 · castle_wall_slates · roof_slates_02, diff/nor/ARM/disp 1024/512 최적화) | Poly Haven | CC0 1.0 |
 | 스테인드글라스 텍스처 (glass_lancet · glass_rose map/emissive/roughness) | 자체 제작 절차적 텍스처 | 자체 제작 |
 | 석조 건축 키트 (arcade · lancets · gable · tower · spire · portal · ruin_arch · buttress · rubble) | Wrenholt Gothic Abbey kit (Carve) | CC0 1.0 |
+| 코린트 기둥 (정원 기둥 4주, 512px 텍스처 재패킹) | Wrenholt Gothic Abbey kit (Carve) | CC0 1.0 |
 | 로마 아치 · 수도교 · fire pit | Poly Haven | CC0 1.0 |
 | 등불·노점·음식·소품·석상·철문 (24종, 텍스처 512px 최적화) | Poly Haven | CC0 1.0 |
+| Round 3 확장 소품 (18종, 128~512px 최적화): WoodenTable_01 · wooden_table_02 · small_wooden_table_01 · painted_wooden_bench · standing_chalkboard_01 · wooden_crate_02 · wooden_bucket_01 · brass_goblets · antique_ceramic_vase_01 · lemon · yellow_onion · marble_bust_01 · horse_statue_01 · planter_box_01 · planter_box_03 · planter_pot_clay · potted_plant_04 · fern_02 | Poly Haven | CC0 1.0 |
 | 주인공 리깅 여성 캐릭터 (anime-gamer-girl, 20클립) | mintdotgg/free-animated-3d-characters (carrabre) | CC0 1.0 |
 | VFX 스프라이트 (glow · spark · flame_atlas · smoke_atlas) | Kenney Particle Pack | CC0 1.0 |
 | 엔진 | three.js r159 (GLTFLoader · RGBELoader) | MIT |

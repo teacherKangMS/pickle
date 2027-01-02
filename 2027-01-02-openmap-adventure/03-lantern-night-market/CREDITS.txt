@@ -1,4 +1,4 @@
-에셋 출처·라이선스 (Asset Credits & Licenses) — 03 · 야간 등불 축제 거리
+에셋 출처·라이선스 (Asset Credits & Licenses) — 03 · 야간 등불 축제 거리 (v3.3 · Round 3)
 ─────────────────────────────────────────────────────────────────────────
 이 파일과 README.md 에만 기록합니다. 인게임 HUD/드로어/모달에는 표시하지 않습니다.
 
@@ -9,6 +9,8 @@
 [스테인드글라스] glass_lancet · glass_rose (map / emissive / roughness) — 자체 제작 절차적 납틀 유리 텍스처
 [석조 건축 키트] Wrenholt Gothic Abbey kit — Wrenholt Objects (Carve, getcarve.app) · CC0 1.0
                 (cloister-arcade, wall-lancets, gable, tower, spire, portal, ruin-arch, buttress, rubble)
+[코린트 기둥] corinthian_column — Wrenholt Gothic Abbey kit (Carve, getcarve.app) · CC0 1.0
+              (Round 3 달빛 정원 기둥 4주, 텍스처 1024→512 재패킹)
 [로마 아치 · 수도교] roman_arch · aqueduct — Poly Haven · CC0 1.0
 [시장 소품] Lantern_01, wooden_lantern_01, brass_diya_lantern, lantern_chandelier_01, vintage_oil_lamp,
             wine_barrel_01, wooden_crate_01, wicker_basket_01, round_wooden_table_01, wooden_stool_01,
@@ -16,6 +18,11 @@
             food_pomegranate_01, food_pears_asian_01, croissant, hamburger_buns, street_lamp_01,
             large_iron_gate, gothic_statue, stone_fire_pit — Poly Haven · CC0 1.0
             (텍스처 512px·ARM 256px 로컬 최적화 재패킹)
+[Round 3 확장 소품] WoodenTable_01, wooden_table_02, small_wooden_table_01, painted_wooden_bench,
+            standing_chalkboard_01, wooden_crate_02, wooden_bucket_01, brass_goblets,
+            antique_ceramic_vase_01, lemon, yellow_onion, marble_bust_01, horse_statue_01,
+            planter_box_01, planter_box_03, planter_pot_clay, potted_plant_04, fern_02 — Poly Haven · CC0 1.0
+            (텍스처 128~512px·ARM 256px 로컬 최적화 재패킹 · 거리 벽면 노점 / 달빛 정원 / 회랑 쉼터)
 [주인공] anime-gamer-girl.glb — mintdotgg/free-animated-3d-characters (carrabre) · CC0 1.0
          (리깅 17본 · 20클립 중 idle-a / walk / jog 사용, 정면 +Z)
 [VFX] Kenney Particle Pack — glow / spark / flame_atlas / smoke_atlas

@@ -11,7 +11,7 @@
   1) 문구 수정 : vendor/village.config.js 의 V.copy · V.records [대괄호] 안 내용만 바꾸면 됩니다.
   2) 색·분위기 : 이 파일 <style> 의 :root 변수 · village.config.js 의 V.post / V.sky / V.sun
   3) 조작     : WASD/방향키 · Shift 달리기 · 바닥 클릭 이동 · 드래그 궤도 카메라 · 휠 거리
-                · 관문/망루/화덕/노점/석상 클릭(Raycaster) 또는 1~5 키 → 슬라이드 드로어
+                · 관문/망루/화덕/노점/석상/쉼터/전망대 클릭(Raycaster) 또는 1~7 키 → 슬라이드 드로어
   4) 출처·라이선스 : README.md · vendor/vfx/CREDITS.txt 참고 (화면에는 표기하지 않습니다)
 -->
 <style>
@@ -237,7 +237,7 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
   </header>
 
   <div class="top-right">
-    <span class="chip prog glass"><i></i><span class="lab">[기록]</span><b id="discovered">0 / 5</b></span>
+    <span class="chip prog glass"><i></i><span class="lab">[기록]</span><b id="discovered">0 / 7</b></span>
   </div>
 
   <div class="hints glass" id="hints">
@@ -272,11 +272,11 @@ body[data-mode="intro"] .brand,body[data-mode="intro"] .top-right{opacity:0;tran
     <p class="intro-kick"><i></i>[오픈맵 탐험 · 01]</p>
     <h1 class="intro-title">[초원 바람 마을]</h1>
     <p class="intro-sub">[바람이 부는 초원 언덕, 옛 석조 관문과 망루가 선 마을]</p>
-    <p class="intro-body">[WASD 또는 바닥을 클릭해 걸어 다니며, 관문 · 망루 · 화덕 · 노점 · 석상에 숨은 다섯 곳의 기록을 열어 보세요.]</p>
+    <p class="intro-body">[WASD 또는 바닥을 클릭해 걸어 다니며, 관문 · 망루 · 화덕 · 노점 · 석상 · 쉼터 · 전망대에 숨은 일곱 곳의 기록을 열어 보세요.]</p>
     <div class="intro-actions">
       <button id="introBtn" type="button">[탐험 시작하기]</button>
     </div>
-    <p class="intro-foot">[기록 0 / 5 · 맑은 낮]</p>
+    <p class="intro-foot">[기록 0 / 7 · 맑은 낮]</p>
   </div>
 </div>
 

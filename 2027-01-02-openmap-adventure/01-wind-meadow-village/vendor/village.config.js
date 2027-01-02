@@ -1,6 +1,7 @@
 /* =====================================================================
    World 01 — 🌾 초원 바람 마을  ·  01-wind-meadow-village
    밝은 낮 · 바람 부는 초원 언덕 · 옛 석조 관문과 망루가 선 마을 광장
+   Round 3: 북쪽 너머 '고대 석조 쉼터 · 화덕 캠프' + 동쪽 구릉 '망루 전망대' 확장 · 기록 7곳
    출처·라이선스는 README.md · vendor/vfx/CREDITS.txt 참고 (화면에는 표기하지 않음).
    문구는 모두 [대괄호] 공양식 — COPY / RECORDS 의 [ ] 안 내용만 바꾸면 됩니다.
    ===================================================================== */
@@ -64,6 +65,14 @@
     /* 동쪽 들언덕 (29, 2) */
     var de = Math.sqrt((x - 29) * (x - 29) + (z - 2) * (z - 2));
     h += 1.5 * Math.exp(-(de * de) / (2 * 11 * 11));
+    /* Round 3: 북쪽 너머 '고대 석조 쉼터 · 화덕 캠프' 평탄 대지 (-11, -42) — 국소 창(window)을 씌워 기존 언덕 높이를 건드리지 않음 */
+    var dsh = Math.sqrt((x + 11) * (x + 11) + (z + 42) * (z + 42));
+    h += 1.6 * Math.exp(-(dsh * dsh) / (2 * 9.5 * 9.5)) * (1 - smoothstep(8.5, 14.5, dsh));
+    h = h + (3.35 - h) * (1 - smoothstep(4.4, 10.5, dsh));
+    /* Round 3: 동쪽 구릉 '망루 전망대' 평탄 대지 (36.4, -1.6) */
+    var dov = Math.sqrt((x - 36.4) * (x - 36.4) + (z + 1.6) * (z + 1.6));
+    h += 2.2 * Math.exp(-(dov * dov) / (2 * 9.5 * 9.5)) * (1 - smoothstep(9.5, 16.0, dov));
+    h = h + (3.85 - h) * (1 - smoothstep(4.8, 12.5, dov));
     /* 외곽 구릉 능선 (자연 경계) */
     var a = Math.atan2(z, x);
     h += 9.5 * smoothstep(44, 78, r)
@@ -83,13 +92,20 @@
     cobble: { map: 'vendor/tex/cobble_diff.jpg', normalMap: 'vendor/tex/cobble_nor.jpg', roughnessMap: 'vendor/tex/cobble_arm.jpg' }
   };
   V.plaza = { x: 0, z: 0.2, r: 10.6, tile: 2.7 };
+  /* Round 3: 새 구역 돌바닥 데칼 (쉼터 마당 · 전망대 터) */
+  V.plazaExtras = [
+    { x: -11.0, z: -42.0, r: 3.9, tile: 2.4 },
+    { x: 36.2, z: -1.2, r: 4.5, tile: 2.5 }
+  ];
 
   /* ---------- 길 (고양이 곡선, 지형 위 데칼 리본) ---------- */
   V.paths = [
     { id: 'south', width: 3.4, pts: [[0, 47], [0.9, 39], [-0.7, 31], [0.5, 23.5], [0, 17.0], [0, 12.4], [0, 9.6]] },
     { id: 'north', width: 2.5, pts: [[0, -9.6], [0, -12.4], [0.5, -17.5], [-0.6, -23.0], [0.2, -27.5], [-0.2, -30.2]] },
-    { id: 'west', width: 2.4, pts: [[-9.9, 4.2], [-11.8, 4.2], [-16.5, 4.8], [-21.5, 6.2], [-26.0, 7.7], [-29.2, 8.0]] },
-    { id: 'east', width: 2.4, pts: [[10.0, -3.6], [12.3, -3.6], [17.0, -3.4], [21.5, -1.8], [25.5, 1.0], [29.0, 2.0]] }
+    { id: 'west', width: 2.4, pts: [[-9.6, -2.1], [-11.6, -2.55], [-13.6, -2.5], [-16.4, -0.6], [-19.5, 1.6], [-23.5, 4.8], [-26.5, 7.2], [-29.2, 8.0]] },
+    { id: 'east', width: 2.4, pts: [[10.0, -2.6], [12.0, -2.59], [14.4, -2.9], [17.0, -3.4], [21.5, -1.8], [25.5, 1.0], [29.0, 2.0], [30.9, 1.6], [32.6, 0.9], [34.0, 0.15]] },
+    /* Round 3: 망루 언덕 서쪽 사면을 돌아 북쪽 너머 쉼터로 내려가는 길 */
+    { id: 'camp', width: 2.2, pts: [[-0.6, -24.2], [-3.8, -24.9], [-6.6, -26.6], [-8.6, -29.6], [-9.6, -33.4], [-10.3, -37.0], [-11.0, -40.2]] }
   ];
 
   /* ---------- 주인공 (자체 내장 클립 idle-a / walk / jog, 정면 +Z) ---------- */
@@ -137,8 +153,13 @@
   scatter('modular_fort_01', [I(0, 12.0, PI / 2, WS)], { pick: WALL + '_wall_thin_gate_01', cast: true, carve: GATE });
   scatter('modular_fort_01', [I(-7.78, 12.0, PI / 2, WS), I(7.78, 12.0, PI / 2, WS), I(-7.78, -12.0, PI / 2, WS), I(7.78, -12.0, PI / 2, WS)],
     { pick: WALL + '_wall_thin_straight_01', cast: true });
-  scatter('modular_fort_01', [I(-12.0, 5.185, 0, WS), I(-12.0, -5.185, 0, WS), I(12.0, 5.185, 0, WS), I(12.0, -5.185, 0, WS)],
+  scatter('modular_fort_01', [I(-12.0, 5.185, 0, WS), I(12.0, 5.185, 0, WS)],
     { pick: WALL + '_wall_thin_straight_02', cast: true });
+  /* Round 3: 동·서 성벽에 작은 아치 관문을 내어 초원 들언덕·꽃언덕으로 통행로 개방 */
+  scatter('modular_fort_01', [I(12.0, -2.59, 0, WS), I(-12.0, -2.59, 0, WS)],
+    { pick: WALL + '_wall_thin_gate_01', cast: true, carve: GATE });
+  scatter('modular_fort_01', [I(12.0, -7.78, 0, WS), I(-12.0, -7.78, 0, WS)],
+    { pick: WALL + '_wall_thin_straight_04', cast: true });
   scatter('modular_fort_01', [I(-12.0, 12.0, 0, WS), I(12.0, 12.0, PI / 2, WS), I(12.0, -12.0, PI, WS), I(-12.0, -12.0, -PI / 2, WS)],
     { pick: WALL + '_wall_thin_corner_01', cast: true });
   /* 북쪽 망루 언덕 */
@@ -167,10 +188,10 @@
 
   /* ---- 5. 노점 (동편) · 소품 ---- */
   scatter('wooden_picnic_table', [I(7.5, 1.7, PI / 2, 0.78)], { cast: true });
-  scatter('dining_table', [I(7.7, -3.3, -PI / 2, 0.8)], { cast: true });
-  scatter('wooden_bowl_01', [I(7.45, 1.15, 0.4, 1.0, { y: 0.595 }), I(7.72, -3.1, 0.5, 0.95, { y: 0.7 })], { noCol: true, noCast: true });
-  scatter('food_pomegranate_01', [I(7.55, 1.3, 0.4, 1.6, { y: 0.635 }), I(7.58, 2.15, 0.9, 1.5, { y: 0.635 }), I(7.84, -3.42, 0.3, 1.5, { y: 0.71 }), I(7.66, -3.24, 1.1, 1.45, { y: 0.71 })], { noCol: true, noCast: true });
-  scatter('wine_bottles_01', [I(7.36, 2.3, 0.9, 1.3, { y: 0.595 }), I(7.86, -3.45, 0.2, 1.3, { y: 0.7 })], { noCol: true, noCast: true });
+  scatter('dining_table', [I(7.4, -4.6, -PI / 2, 0.8)], { cast: true });
+  scatter('wooden_bowl_01', [I(7.45, 1.15, 0.4, 1.0, { y: 0.595 }), I(7.42, -4.4, 0.5, 0.95, { y: 0.7 })], { noCol: true, noCast: true });
+  scatter('food_pomegranate_01', [I(7.55, 1.3, 0.4, 1.6, { y: 0.635 }), I(7.58, 2.15, 0.9, 1.5, { y: 0.635 }), I(7.54, -4.72, 0.3, 1.5, { y: 0.71 }), I(7.36, -4.54, 1.1, 1.45, { y: 0.71 })], { noCol: true, noCast: true });
+  scatter('wine_bottles_01', [I(7.36, 2.3, 0.9, 1.3, { y: 0.595 }), I(7.56, -4.75, 0.2, 1.3, { y: 0.7 })], { noCol: true, noCast: true });
   scatter('ceramic_pot', [I(-9.6, 5.3, 0.4, 1.0), I(9.55, 5.9, 1.2, 0.9), I(2.9, 9.6, 0.7, 1.0)], { cast: true });
   scatter('wooden_barrels_01', [I(9.3, -8.3, 0.5, 0.82)], { cast: true });
   scatter('wooden_crate_02', [I(9.0, 6.1, 0.3, 0.9), I(1.9, 16.9, 0.5, 0.85)], { cast: true });
@@ -183,7 +204,9 @@
   /* ---- 6. 자연: 고목 · 바위 · 절벽 ---- */
   scatter('quiver_tree_02', [I(-18.6, -16.2, 0.4, 3.1), I(20.4, -9.6, 1.7, 2.7), I(-22.2, 13.4, 2.6, 2.4), I(17.2, 20.6, 0.9, 2.2), I(-10.2, -21.4, 3.4, 2.9), I(9.8, -22.2, 1.1, 2.5), I(30.4, 11.8, 0.3, 2.3), I(-31.5, -6.2, 1.9, 2.6),
     /* Round 2: 성벽 뒤 북쪽 언덕 능선 · 서/동 들언덕 식생 보강 (길·통행로에서 5 m 이상 이격) */
-    I(5.6, -21.8, 0.8, 2.6), I(-6.2, -23.2, 2.1, 2.4), I(11.8, -25.5, 0.3, 2.5), I(-11.8, -24.5, 1.4, 2.5), I(-15.2, -28.5, 2.8, 2.3), I(15.4, -29.0, 0.5, 2.6), I(-34.0, 10.5, 0.7, 2.4), I(33.5, 3.0, 2.3, 2.4),
+    I(5.6, -21.8, 0.8, 2.6), I(-6.2, -23.2, 2.1, 2.4), I(11.8, -25.5, 0.3, 2.5), I(-11.8, -24.5, 1.4, 2.5), I(-15.2, -28.5, 2.8, 2.3), I(15.4, -29.0, 0.5, 2.6), I(-34.0, 10.5, 0.7, 2.4),
+    /* Round 3: 동쪽 구릉 전망대 터에서 동쪽 능선으로 옮긴 고목 + 쉼터·전망대 주변 고목 */
+    I(42.0, 5.6, 2.3, 2.4), I(-18.9, -45.2, 0.9, 2.7), I(-3.2, -46.0, 2.4, 2.2),
     I(-2.1, -20.6, 1.2, 2.3), I(-45.0, -44.0, 0.6, 3.2), I(-54.0, -31.0, 1.7, 3.0), I(15.0, -55.0, 0.4, 3.0), I(25.0, -44.0, 1.5, 2.9)], { cast: true, trunk: 0.26 });
   scatter('namaqualand_cliff_01', [I(25.5, -21.0, 0.5, 1.15), I(-26.5, -13.5, -0.8, 1.0), I(-13.0, 27.0, 2.3, 0.85), I(13.5, -22.0, 0.9, 0.95), I(-50.0, -47.0, 0.8, 1.2)], { cast: true });
   scatter('rock_face_01', [I(-15.5, 24.5, 2.2, 1.15), I(31.0, -9.0, -1.1, 1.0), I(16.2, -15.6, 2.0, 0.9)], { cast: true });
@@ -193,7 +216,57 @@
   scatter('rock_moss_set_01', [I(-13.6, 6.0, 0, 0.85), I(-3.8, -16.8, 1.9, 0.9)], { pick: 'rock_moss_set_01_rock02', cast: true });
   scatter('rock_moss_set_01', [I(13.9, -5.5, 1.2, 0.8), I(7.6, -25.4, 0.3, 0.85)], { pick: 'rock_moss_set_01_rock05', cast: true });
   scatter('rock_moss_set_01', [I(-4.8, 20.6, 2.4, 0.7), I(3.4, -15.6, 0.9, 0.9)], { pick: 'rock_moss_set_01_rock04', cast: true });
-  scatter('rock_07', [I(11.5, 15.5, 0.4, 2.2), I(-12.4, -16.8, 1.2, 2.0), I(18.5, 3.0, 2.2, 1.8)], { cast: true, noCol: true });
+  scatter('rock_07', [I(11.5, 15.5, 0.4, 2.2), I(-12.4, -16.8, 1.2, 2.0), I(18.5, 3.0, 2.2, 1.8), I(43.8, -2.6, 0.8, 1.5), I(-19.4, -44.6, 1.5, 1.6)], { cast: true, noCol: true });
+
+  /* =====================================================================
+     Round 3 · 새 탐험 구역 1 — 북쪽 너머 '고대 석조 쉼터 · 화덕 캠프' (-11, -42)
+     기존 성벽 키트의 회랑 석벽 3면(양각 아치 장식)으로 ㄷ자 쉼터를 만들고
+     한가운데 돌 화덕과 길손의 살림 소품을 배치.
+     ===================================================================== */
+  var CAMP_S = 0.44;                                    /* 벽 높이 3.39 m · 길이 6.41 m */
+  scatter('modular_fort_01', [I(-11.0, -44.6, -PI / 2, CAMP_S)], { pick: WALL + '_wall_walkway_straight_01', cast: true });
+  scatter('modular_fort_01', [I(-14.1, -42.0, 0, CAMP_S)], { pick: WALL + '_wall_walkway_straight_01', cast: true });
+  scatter('modular_fort_01', [I(-7.9, -42.0, PI, CAMP_S)], { pick: WALL + '_wall_walkway_straight_01', cast: true });
+  scatter('modular_fort_01', [I(-14.1, -37.6, 0, CAMP_S)], { pick: WALL + '_wall_walkway_end_01', cast: true });
+  scatter('stone_fire_pit', [I(-11.0, -41.75, 0.6, 0.92)], { cast: true });
+  scatter('wooden_stool_01', [I(-12.45, -41.15, 0.5, 1.05), I(-9.65, -41.1, 1.4, 1.0)], { cast: true });
+  scatter('wooden_crate_01', [I(-9.3, -43.25, 0.22, 0.95)], { cast: true });
+  scatter('wooden_bowl_01', [I(-9.3, -43.25, 0.4, 0.95, { y: 0.35 })], { noCol: true, noCast: true });
+  scatter('food_apple_01', [I(-9.33, -43.22, 0.4, 1.6, { y: 0.375 }), I(-9.25, -43.28, 1.6, 1.55, { y: 0.375 })], { noCol: true, noCast: true });
+  scatter('wicker_basket_01', [I(-12.85, -43.3, 0.5, 1.35)], { cast: true });
+  scatter('food_pears_asian_01', [I(-12.85, -43.3, 0.8, 1.45, { y: 0.135 }), I(-12.75, -43.36, 1.9, 1.4, { y: 0.135 })], { noCol: true, noCast: true });
+  scatter('wine_barrel_01', [I(-12.85, -39.3, 0.4, 0.86)], { cast: true });
+  scatter('wooden_bucket_02', [I(-9.2, -39.25, 0.3, 0.95)], { cast: true });
+  scatter('ceramic_pot', [I(-12.15, -43.55, 0.7, 0.92)], { cast: true });
+
+  /* =====================================================================
+     Round 3 · 새 탐험 구역 2 — 동쪽 구릉 '망루 전망대' (37.8, -2.9)
+     작은 원형 석탑 + 폐허 석벽 조각 + 마을을 내려다보는 벤치·화분·램프
+     ===================================================================== */
+  scatter('modular_fort_01', [I(37.8, -2.9, 0, 0.44)], { pick: WALL + '_tower_round', cast: true });
+  scatter('modular_fort_01', [I(33.25, -4.85, 1.18, 0.38)], { pick: WALL + '_wall_walkway_end_01', cast: true });
+  scatter('modular_fort_01', [I(40.2, 2.6, PI / 2, 0.36)], { pick: WALL + '_wall_walkway_straight_01', cast: true });
+  scatter('painted_wooden_bench', [I(32.0, -1.4, -PI / 2, 1.0)], { cast: true });
+  scatter('planter_box_01', [I(33.4, 1.9, 0.35, 1.0)], { cast: true });
+  scatter('street_lamp_01', [I(34.6, 1.6, -1.0, 0.8)], { cast: true });
+  scatter('namaqualand_boulder_03', [I(41.6, -7.0, 1.2, 0.72), I(-16.6, -46.0, 0.4, 0.82), I(29.4, 5.6, 2.0, 0.68)], { cast: true });
+  scatter('rock_moss_set_01', [I(-15.9, -40.4, 0.4, 0.82), I(32.6, -5.6, 1.4, 0.72), I(41.4, 1.2, 2.2, 0.78)], { pick: 'rock_moss_set_01_rock01', cast: true });
+  scatter('rock_moss_set_01', [I(-6.6, -44.2, 1.8, 0.78), I(40.8, -5.8, 0.6, 0.7), I(-16.2, -43.8, 2.6, 0.7)], { pick: 'rock_moss_set_01_rock03', cast: true });
+  scatter('shrub_01', [I(34.4, 2.9, 0.4, 1.15), I(32.6, 2.6, 1.7, 0.95), I(-15.4, -38.6, 0.9, 1.05), I(-6.4, -40.2, 2.2, 0.95), I(30.6, 3.4, 2.6, 0.9)], { cast: true, noCol: true, double: true });
+
+  /* =====================================================================
+     Round 3 · 광장 생활 소품 보강 — 벤치 · 배럴 · 바구니 · 화분 · 상자
+     ===================================================================== */
+  scatter('painted_wooden_bench', [I(-5.0, 6.8, 2.51, 1.0), I(4.8, -6.2, -0.67, 1.0), I(6.2, 4.4, -2.26, 1.0)], { cast: true });
+  scatter('wooden_barrels_01', [I(-4.5, -10.8, 0.5, 0.9), I(-5.4, -10.55, 1.4, 0.86)], { pick: 'wooden_barrels_01_barrel01', cast: true });
+  scatter('wooden_barrels_01', [I(-3.72, -11.0, 0.2, 0.88)], { pick: 'wooden_barrels_01_barrel02', cast: true });
+  scatter('wicker_basket_01', [I(1.6, 7.2, 0.6, 1.5)], { cast: true });
+  scatter('food_apple_01', [I(1.58, 7.16, 0.3, 2.0, { y: 0.15 }), I(1.69, 7.26, 1.2, 1.9, { y: 0.15 }), I(1.5, 7.27, 2.2, 1.85, { y: 0.15 })], { noCol: true, noCast: true });
+  scatter('planter_box_01', [I(-3.0, 15.2, 0.1, 1.0), I(9.35, 9.45, -0.6, 1.0)], { cast: true });
+  scatter('wooden_crate_01', [I(-2.5, 16.8, 0.35, 0.95), I(-2.45, 17.42, 0.1, 0.85)], { cast: true });
+  scatter('wooden_bucket_02', [I(-2.65, 15.85, 0.4, 0.95)], { cast: true });
+  scatter('wine_barrel_01', [I(-2.35, 8.35, 0.4, 0.9), I(-2.55, 7.6, 1.2, 0.86)], { cast: true });
+  scatter('wooden_stool_01', [I(-2.0, -1.7, 0.9, 1.0)], { cast: true });
 
   /* =====================================================================
      초목 흩뿌리기 (시드 고정) — 꽃 · 풀 · 관목
@@ -224,6 +297,8 @@
       if (distToPath(x, z) < pad) return false;
       if (insideWalls(x, z, 0.4)) return false;      /* 성벽 안 잔디는 낮게 유지 */
       if (Math.hypot(x, z + 30.6) < 5.8) return false; /* 망루 기단 */
+      if (Math.hypot(x + 11, z + 42) < 8.2) return false;   /* Round 3: 쉼터·화덕 캠프 터 */
+      if (Math.hypot(x - 36.4, z + 1.6) < 7.0) return false; /* Round 3: 전망대 터 */
       return true;
     }
 
@@ -257,6 +332,25 @@
       scatter('grass_bermuda_01', gInst[n], { pick: 'grass_bermuda_01_' + n, noCol: true, noCast: true, double: true, instanced: true, tint: 0xa8d47e });
     });
 
+    /* Round 3: 북쪽 너머 쉼터·전망대 주변 잔디 보강 */
+    var ringSpots = [[-11, -42, 11.5, 130], [36.4, -1.6, 11.5, 130]];
+    ringSpots.forEach(function (rs) {
+      var rgInst = {}, placedN = 0, guardN = 0;
+      gNodes.forEach(function (n) { rgInst[n] = []; });
+      while (placedN < rs[3] && guardN < 6000) {
+        guardN++;
+        var rx = rs[0] + R(-rs[2], rs[2]), rz = rs[1] + R(-rs[2], rs[2]);
+        if (!okMeadow(rx, rz, 0.45)) continue;
+        var rnm = gNodes[Math.floor(rnd() * gNodes.length)];
+        rgInst[rnm].push(I(+rx.toFixed(2), +rz.toFixed(2), R(0, PI * 2), R(4.6, 7.2)));
+        placedN++;
+      }
+      gNodes.forEach(function (n) {
+        if (!rgInst[n].length) return;
+        scatter('grass_bermuda_01', rgInst[n], { pick: 'grass_bermuda_01_' + n, noCol: true, noCast: true, double: true, instanced: true, tint: 0xa8d47e });
+      });
+    });
+
     /* --- 초본 꽃 (flower_gazania 8 · periwinkle 6 · flower_empodium 5 · weed_plant_02 5) --- */
     function patchFlowers(url, prefix, names, patches, per, scale, pad) {
       var lists = {}; names.forEach(function (n) { lists[n] = []; });
@@ -276,7 +370,11 @@
       names.forEach(function (n) { if (lists[n].length) scatter(url, lists[n], { pick: prefix + n, noCol: true, noCast: true, double: true, instanced: true }); });
     }
     patchFlowers('flower_gazania', 'flower_gazania_', ['a_LOD0', 'b_LOD0', 'c_LOD0', 'd_LOD0', 'e_LOD0', 'f_LOD0', 'g_LOD0', 'h_LOD0'],
-      [[-29, 8, 6.5], [-25, 3, 4.5], [-32, 12, 5], [-21, 10, 4], [14, 20, 4.5], [22, 14, 4.5], [-14, 18, 4.5], [18, -15, 4.5], [0, 33, 4.5], [34, -3, 4.5], [-16.5, 9.5, 3.6], [15.5, 12.0, 3.4], [8.5, 19.5, 3.4], [-9.0, 26.0, 3.4], [17.5, -12.5, 3.4], [-15.5, -12.5, 3.4], [7.2, -18.5, 4.0], [-7.8, -19.2, 4.0], [9.5, -24.5, 3.6], [-10.0, -23.5, 3.6]], 5, 1.05, 0.5);
+      [[-29, 8, 6.5], [-25, 3, 4.5], [-32, 12, 5], [-21, 10, 4], [14, 20, 4.5], [22, 14, 4.5], [-14, 18, 4.5], [18, -15, 4.5], [0, 33, 4.5], [34, -3, 4.5], [-16.5, 9.5, 3.6], [15.5, 12.0, 3.4], [8.5, 19.5, 3.4], [-9.0, 26.0, 3.4], [17.5, -12.5, 3.4], [-15.5, -12.5, 3.4], [7.2, -18.5, 4.0], [-7.8, -19.2, 4.0], [9.5, -24.5, 3.6], [-10.0, -23.5, 3.6],
+      /* Round 3: 쉼터·전망대 둘레 꽃 패치 */
+      [-19.5, -43.5, 3.2], [-2.6, -42.8, 3.0], [-11.0, -32.2, 3.4], [29.6, -4.8, 3.2], [30.6, 4.6, 3.2], [42.8, 2.6, 3.0]], 4, 1.05, 0.5);
+    patchFlowers('flower_ursinia', 'flower_ursinia_', ['a_LOD0', 'b_LOD0', 'c_LOD0', 'd_LOD0', 'e_LOD0'],
+      [[-18.4, -44.2, 2.8], [-3.6, -43.4, 2.8], [31.0, -4.2, 2.8], [31.6, 4.0, 2.8], [-11.4, -31.8, 2.8], [42.2, 2.0, 2.6]], 3, 1.7, 0.4);
     patchFlowers('periwinkle_plant', 'periwinkle_plant_', ['01_LOD0', '02_LOD0', '03_LOD0', '04_LOD0', '05_LOD0', '06_LOD0'],
       [[-28, 6, 5], [-24, 11, 4], [-31, 9, 4.5], [16, 18, 3.5], [20, -13, 3.5], [8, 26, 3.5], [-15, 12, 3.2], [14.5, 16.0, 3.2], [5.8, -14.8, 3.0], [-6.2, -15.5, 3.0], [4.8, -20.6, 3.0]], 3, 1.3, 0.4);
     patchFlowers('flower_empodium', 'flower_empodium_', ['a_LOD0', 'b_LOD0', 'c_LOD0', 'd_LOD0', 'e_LOD0'],
@@ -301,6 +399,19 @@
       [4.9, -13.8, 0.95], [-5.4, -13.5, 0.9], [3.6, -18.2, 0.95], [-3.8, -19.4, 0.95], [6.6, -22.4, 1.0], [-6.4, -23.8, 0.95], [9.8, -20.2, 0.95], [-10.2, -27.0, 0.9], [1.9, -16.9, 0.85]];
     shrubSpots.forEach(function (sp, i) { sL[sNames[i % 4].slice(-1)].push(I(sp[0], sp[1], R(0, PI * 2), sp[2])); });
     sNames.forEach(function (n) { var k = n.slice(-1); scatter('shrub_02', sL[k], { pick: n, cast: true, trunk: 0.28 }); });
+
+    /* Round 3: 성벽 안 광장 화단·모서리 꽃 (작은 노란 꽃 군락 22포기) — 잔디 제외 구역이라 직접 배치 */
+    var urNames = ['a_LOD0', 'b_LOD0', 'c_LOD0', 'd_LOD0', 'e_LOD0'], urL = { a: [], b: [], c: [], d: [], e: [] };
+    var urSpots = [[-3.3, 11.3, 4], [3.3, 11.2, 4], [-7.15, 6.85, 3], [10.0, 9.75, 3], [-10.2, 10.1, 3], [-10.3, -10.2, 3], [4.5, -10.0, 3], [-3.0, 15.95, 3]];
+    urSpots.forEach(function (sp) {
+      for (var q = 0; q < sp[2]; q++) {
+        var a2 = R(0, PI * 2), d2 = Math.sqrt(rnd()) * 0.55;
+        var ux = sp[0] + Math.cos(a2) * d2, uz = sp[1] + Math.sin(a2) * d2;
+        var un = urNames[Math.floor(rnd() * urNames.length)].slice(0, 1);
+        urL[un].push(I(+ux.toFixed(2), +uz.toFixed(2), R(0, PI * 2), R(1.6, 2.1)));
+      }
+    });
+    urNames.forEach(function (n) { var k = n.slice(0, 1); if (urL[k].length) scatter('flower_ursinia', urL[k], { pick: 'flower_ursinia_' + n, noCol: true, noCast: true, double: true, instanced: true }); });
 
   })();
   V.scatter = S;
@@ -373,20 +484,50 @@
         '[광장을 한 바퀴 돌면 이 석상을 마지막으로 다섯 기록이 모두 모입니다.]'
       ],
       lore: '[세계관 기록] [석상의 등불이 바람에 꺼지지 않는 날이면 마을에 반가운 손님이 온다고 합니다.]'
+    },
+    {
+      id: 'shelter', num: '06', area: '[북쪽 너머]', short: '[바람을 피하는 석조 쉼터]',
+      tag: '[기록 06 · 쉼터]', title: '[바람을 피하는 석조 쉼터]', en: '[The Wind-Shelter]',
+      anchor: [-11.0, 6.45, -42.0], halo: [-11.0, 4.7, -42.0], haloScale: 3.4, haloColor: 0xffc070,
+      proxy: { x: -11.0, y: 4.9, z: -42.2, w: 5.8, h: 3.0, d: 5.8 },
+      desc: '[북쪽 망루 너머 등성이에 옛 돌벽이 ㄷ자로 둘러선 쉼터. 한가운데 놓인 돌 화덕에는 길손이 피워 놓은 불씨가 아직 꺼지지 않았습니다.]',
+      points: [
+        '[벽면의 아치 무늬 사이로 바람이 스치며, 화덕의 불꽃을 한쪽으로 천천히 기울입니다.]',
+        '[돌벽 모서리는 오랜 세월 손때가 닳아 매끈하고, 안쪽에는 비를 피해 앉았던 자리가 남아 있습니다.]',
+        '[쉼터를 나서면 북쪽 능선 너머로 끝없이 이어지는 풀바다가 펼쳐집니다.]'
+      ],
+      lore: '[세계관 기록] [이 쉼터의 불씨는 길을 떠나는 사람이 다음 사람을 위해 남기고 가는 것이라고 전해집니다.]'
+    },
+    {
+      id: 'overlook', num: '07', area: '[동쪽 구릉]', short: '[구릉 위의 망루 전망대]',
+      tag: '[기록 07 · 전망대]', title: '[구릉 위의 망루 전망대]', en: '[The Ridge Watch]',
+      anchor: [37.8, 11.15, -2.9], halo: [37.8, 7.5, -2.9], haloScale: 3.3, haloColor: 0xffe2a8,
+      proxy: { x: 37.8, y: 6.1, z: -2.9, w: 5.6, h: 4.4, d: 5.6 },
+      desc: '[마을 동쪽 구릉 꼭대기에 선 작은 돌망루. 북쪽의 큰 망루와 마주 보며 초원으로 이어지는 먼 길을 살핍니다.]',
+      points: [
+        '[탑 아래 평평한 돌터에는 먼 길을 오가던 사람들이 잠시 앉아 쉬던 나무 벤치가 놓여 있습니다.]',
+        '[서쪽을 바라보면 성벽과 광장의 화덕, 북쪽 언덕의 망루가 한눈에 들어옵니다.]',
+        '[두 망루 사이로 바람이 길게 부는 날이면, 탑 꼭대기의 깃발이 서로 같은 방향으로 나부낍니다.]'
+      ],
+      lore: '[세계관 기록] [동쪽 망루는 마을로 돌아오는 사람을 가장 먼저 알아보는 자리였다고 합니다.]'
     }
   ];
 
   /* =====================================================================
-     LIGHTS + VFX — 절제 배치 (Round 2: 모닥불 화염·온기·불티 보강)
+     LIGHTS + VFX — 절제 배치 (Round 2: 모닥불 화염·온기·불티 보강 / Round 3: 쉼터 화덕 추가)
      ===================================================================== */
   V.pointLights = [
-    { pos: [0.3, 0.95, -0.5], color: 0xff9440, intensity: 9.5, dist: 11, decay: 2.0, flicker: 0.85, key: 'fire' }
+    { pos: [0.3, 0.95, -0.5], color: 0xff9440, intensity: 9.5, dist: 11, decay: 2.0, flicker: 0.85, key: 'fire' },
+    { pos: [-11.0, 4.27, -41.75], color: 0xff9440, intensity: 8.2, dist: 10.5, decay: 2.0, flicker: 0.85, key: 'campfire' }
   ];
   V.glows = [
     { pos: [0.3, 0.62, -0.5], scale: 2.35, color: 0xff8a3c, opacity: 0.20, key: 'fire' },
-    { pos: [0.3, 0.44, -0.5], scale: 1.05, color: 0xffc878, opacity: 0.34, key: 'fire' }
+    { pos: [0.3, 0.44, -0.5], scale: 1.05, color: 0xffc878, opacity: 0.34, key: 'fire' },
+    { pos: [-11.0, 3.97, -41.75], scale: 2.05, color: 0xff8a3c, opacity: 0.20, key: 'campfire' },
+    { pos: [-11.0, 3.80, -41.75], scale: 0.92, color: 0xffc878, opacity: 0.34, key: 'campfire' }
   ];
   V.fire = { x: 0.3, y: 0.30, z: -0.5, flameH: 0.95 };
+  V.campFire = { x: -11.0, y: 3.65, z: -41.75, flameH: 0.88 };
   V.vfx = {
     base: 'vendor/vfx/',
     files: { glow: 'glow.png', spark: 'spark.png', smoke: 'smoke_a.png', leaf: 'leaf_atlas.png', flame: 'flame_atlas.png' }
@@ -400,7 +541,7 @@
       tips: [
         '[바닥을 클릭하면 주인공이 그곳으로 걸어갑니다.]',
         '[마우스를 드래그하면 시점을 자유롭게 돌릴 수 있습니다.]',
-        '[관문 · 망루 · 화덕 · 노점 · 석상은 직접 클릭해 열어 볼 수 있습니다.]'
+        '[관문 · 망루 · 화덕 · 노점 · 석상 · 쉼터 · 전망대는 직접 클릭해 열어 볼 수 있습니다.]'
       ]
     }
   };

@@ -8,3 +8,20 @@ Source PNGs were downscaled (and leaves packed into a 2x2 atlas) before bundling
   smoke_a.png      <- Particle Pack smoke_04
 Credit: Kenney (www.kenney.nl) — CC0, credit optional.
   flame_atlas.png   <- Particle Pack flame_05 / flame_06 (2x1 frame atlas, 256x128, added Round 2 for the plaza hearth)
+
+3D scene assets — Poly Haven (CC0 1.0, https://polyhaven.com)
+  All vendor/scene/*.glb are Poly Haven CC0 models (1k gltf) repacked locally: images downscaled
+  (diffuse/normal 512 px, ARM/rough 256 px, JPEG), foliage Alpha map composited into baseColor as a
+  256-colour PNG (alphaMode MASK), and large natural meshes decimated with texture-preserving quadric
+  simplification. Full per-asset list is in ../../README.md.
+  Round 3 additions:
+    painted_wooden_bench   (plaza / overlook benches)
+    planter_box_01         (plaza / overlook planter boxes)
+    shrub_01               (low spreading shrub; Alpha map → RGBA palette PNG, 16k tris)
+    flower_ursinia         (small orange ground flowers, 5 variants; Alpha map → RGBA palette PNG)
+    namaqualand_boulder_03 (camp / ridge boulders; decimated to 15k tris)
+  Round 3 reuse of already bundled Poly Haven CC0 assets:
+    modular_fort_01 (wall_walkway_straight_01, wall_walkway_end_01, wall_thin_gate_01, wall_thin_straight_04,
+    tower_round), stone_fire_pit, wooden_barrels_01 (barrel01/barrel02), painted_wooden_bench, planter_box_01,
+    wooden_crate_01, wooden_stool_01, wine_barrel_01, wicker_basket_01, wooden_bucket_02, ceramic_pot,
+    wooden_bowl_01, food_apple_01, food_pears_asian_01, street_lamp_01, rock_moss_set_01, rock_07, quiver_tree_02, shrub_02.

@@ -1,12 +1,14 @@
 /* =====================================================================
    night.engine.js — Track B · 게임형 오픈맵 탐험 엔진 (three.js r159)
-   야간 등불 축제 거리 · 03-lantern-night-market · v3.2 (Round 2 UX/이동)
+   야간 등불 축제 거리 · 03-lantern-night-market · v3.3 (Round 3 확장: 달빛 정원 · 석조 회랑 쉼터)
 
    - WASD / 방향키 이동 + 바닥 클릭 이동 + 마우스 드래그 궤도 카메라(Wheel zoom)
    - Round 2: 클릭 투 무브 목표 링(지면 링 + 퍼짐 펄스), 도착 감속,
      장애물 옆 측면 슬라이딩 조향, 드래그/클릭 판정 slop 통일(마우스 10px·터치 14px),
      기본 이동 속도 +17% / 달리기 +16%
-   - 5개 기록물(Raycaster) → 슬라이드 드로어 (배경 비차단 · 에셋 출처 미표시)
+   - Round 3: 서쪽 달빛 정원(−x) · 동쪽 석조 회랑 쉼터(+x) 구역 확장,
+     기록물 5 → 7곳, 미니맵 범위 확대, 0.4m BFS 도달 가능 맵 캐시
+   - 7개 기록물(Raycaster) → 슬라이드 드로어 (배경 비차단 · 에셋 출처 미표시)
    - 모든 배경/소품은 로컬 번들 GLB · HDRI(PMREM) · PBR 텍스처 · VFX PNG
    - THREE.Box3 콜라이더 + 축 분리 슬라이딩 충돌(관통 0)
    - 카메라 heroFocus→desiredCameraPos 스프링암 Raycaster(0.4m 앞 당김,
@@ -763,6 +765,9 @@
     createDriftField({ mode: 'vortex', sources: [[bx, bz]], box: { x: [0, 0], y: [0.95, 6.8], z: [0, 0] }, count: 20, size: 2.35, swirl: 0.5, spin: 0.32, rise: 0.5, tex: 'smoke', atlas: [4, 1.5], color: 0x7d6a64, opacity: 0.20, hdr: 0.95, additive: false, maxPx: 270, renderOrder: 5 });
     /* fireflies / lantern dust over the whole plaza (wrap-box drift, restrained) */
     createDriftField({ mode: 'wrap', box: { x: [-13.5, 13.5], y: [0.35, 5.2], z: [-29, -3] }, count: 44, size: 0.085, swirl: 0.42, freq: 0.5, wind: [0.02, 0.05, 0.03], tex: 'glow', color: 0xffc074, opacity: 0.5, hdr: 1.7, additive: true, twinkle: true, maxPx: 26, renderOrder: 10 });
+    /* Round 3: 반딧불 같은 등불 티끌 — 달빛 정원(서쪽) · 석조 회랑 쉼터(동쪽) */
+    createDriftField({ mode: 'wrap', box: { x: [-32.4, -17.5], y: [0.35, 4.4], z: [-21.7, -9.1] }, count: 20, size: 0.085, swirl: 0.4, freq: 0.5, wind: [0.02, 0.045, 0.03], tex: 'glow', color: 0xcfd0ff, opacity: 0.46, hdr: 1.6, additive: true, twinkle: true, maxPx: 24, renderOrder: 10 });
+    createDriftField({ mode: 'wrap', box: { x: [17.5, 25.6], y: [0.35, 3.6], z: [-20.9, -9.9] }, count: 12, size: 0.085, swirl: 0.4, freq: 0.5, wind: [0.02, 0.045, 0.03], tex: 'glow', color: 0xffc074, opacity: 0.48, hdr: 1.6, additive: true, twinkle: true, maxPx: 24, renderOrder: 10 });
   }
 
   /* =====================================================================
@@ -874,7 +879,7 @@
     var btn = qs('#drawerClose'); if (btn) btn.addEventListener('click', closeRecord);
     window.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') closeRecord();
-      if (e.key >= '1' && e.key <= '5' && !e.metaKey && !e.ctrlKey && !e.altKey) { var i = parseInt(e.key, 10) - 1; if (C.records[i]) openRecord(i); }
+      if (e.key >= '1' && e.key <= '9' && !e.metaKey && !e.ctrlKey && !e.altKey) { var i = parseInt(e.key, 10) - 1; if (C.records[i]) openRecord(i); }
     });
   })();
 
@@ -906,9 +911,22 @@
   /* --- reachability flood fill (0.4m grid from the heroine) so a click never targets a spot
      across a wall or inside an obstacle — used only when a click needs nudging --- */
   var _reach = null;
+  function reachIndexIn(r, x0, z0, st, nx, nz) {
+    var si = Math.round((heroPos.x - x0) / st), sj = Math.round((heroPos.z - z0) / st);
+    for (var rad = 0; rad <= 2; rad++) for (var dj = -rad; dj <= rad; dj++) for (var di = -rad; di <= rad; di++) {
+      var ci = si + di, cj = sj + dj;
+      if (ci < 0 || cj < 0 || ci >= nx || cj >= nz) continue;
+      var idx = cj * nx + ci;
+      if (r.seen[idx]) return idx;
+    }
+    return -1;
+  }
   function buildReach() {
     var st = 0.4, x0 = C.bounds.xMin, z0 = C.bounds.zMin;
     var nx = Math.floor((C.bounds.xMax - x0) / st) + 1, nz = Math.floor((C.bounds.zMax - z0) / st) + 1;
+    /* colliders are static, so the flood fills the heroine's whole connected component:
+       a cached flood that already holds the current cell is still exact — reuse it */
+    if (_reach && _reach.x0 === x0 && _reach.z0 === z0 && _reach.nx === nx && _reach.nz === nz && reachIndexIn(_reach, x0, z0, st, nx, nz) >= 0) return _reach;
     var free = new Uint8Array(nx * nz), seen = new Uint8Array(nx * nz);
     for (var j = 0; j < nz; j++) for (var i = 0; i < nx; i++) {
       free[j * nx + i] = blockedAt(x0 + i * st, z0 + j * st, H.radius + 0.02) ? 0 : 1;
@@ -1203,7 +1221,7 @@
       if (realSpeed > metrics.maxSpeed) metrics.maxSpeed = realSpeed;
       var pen = penetrationOf(heroPos.x, heroPos.z);
       metrics.penSamples++;
-      if (pen > 0.01) { metrics.penCount++; if (pen > metrics.penMax) { metrics.penMax = pen; } if (metrics.penPlaces.length < 6) metrics.penPlaces.push([+heroPos.x.toFixed(2), +heroPos.z.toFixed(2), +pen.toFixed(2)]); }
+      if (pen > 0.01) { metrics.penCount++; if (pen > metrics.penMax) { metrics.penMax = pen; } if (metrics.penPlaces.length < 24) metrics.penPlaces.push([+heroPos.x.toFixed(2), +heroPos.z.toFixed(2), +pen.toFixed(2)]); }
       var ws = (actIdle ? actIdle.getEffectiveWeight() : 0) + (actWalk ? actWalk.getEffectiveWeight() : 0) + (actRun ? actRun.getEffectiveWeight() : 0);
       var dev = Math.abs(ws - 1);
       if (dev > metrics.weightDevMax) metrics.weightDevMax = dev;
@@ -1296,7 +1314,7 @@
     var grd = mmCtx.createRadialGradient(R, R, 10, R, R, R);
     grd.addColorStop(0, 'rgba(22,32,66,0.92)'); grd.addColorStop(1, 'rgba(7,10,22,0.94)');
     mmCtx.fillStyle = grd; mmCtx.fillRect(0, 0, S, S);
-    var sc = S / 64; // world 64m → map
+    var sc = S / 76; // world 76m → map (Round 3: bounds ±35.2 east/west)
     var wx = function (x) { return R + x * sc; }, wz = function (z) { return R + (z + 3) * sc; };
     /* plaza disc */
     mmCtx.beginPath(); mmCtx.arc(wx(0), wz(-16), 12.2 * sc, 0, Math.PI * 2);
@@ -1628,10 +1646,15 @@
     metrics.active = true;
 
     var dt = 1 / 60;
+    var waypointMisses = [];
     var waypoints = [
-      [0, 5.0], [0, -6.0], [-3.0, -9.5], [-9.0, -13.5], [-16.0, -15.4], // through west arch into alcove
-      [-9.0, -12.0], [-9.8, -9.9], [0, -12.4], [3.0, -13.2], [8.2, -11.8], [14.6, -15.4], // east arch alcove
-      [10.0, -9.5], [4.5, -6.5], [1.0, -4.5], [1.0, 2.0], [4.6, 7.2], [0, 10.0], [-4.2, 12.8], [-4.0, 15.5], [0, 17.0], [0, 12.4]
+      [0, 5.0], [0, -6.0], [-3.0, -9.5], [-9.0, -13.5], [-12.0, -15.4], [-16.0, -15.4], // line up with the west arch → gateway
+      [-18.6, -15.4], [-21.2, -15.4], [-21.2, -20.0], [-25.0, -20.0], [-29.3, -20.0], // west gateway → 달빛 정원 north lane
+      [-29.3, -15.4], [-29.3, -11.0], [-25.0, -11.0], [-21.2, -11.0], [-19.0, -15.4], [-18.6, -15.4], [-16.0, -15.4], [-12.0, -15.4], // west lane → south lane → back out
+      [-9.0, -12.0], [-7.4, -10.8], [0, -12.4], [3.0, -13.2], [8.2, -11.8], [7.4, -14.8], [12.0, -15.4], [14.6, -15.4], // east arch
+      [17.2, -15.4], [19.3, -15.4], [19.6, -19.4], [22.2, -19.5], [24.2, -18.8], // east gateway → 회랑 쉼터 north-east
+      [24.2, -12.8], [22.6, -11.5], [19.6, -11.6], [19.2, -15.4], [17.2, -15.4], [14.6, -15.4], [12.0, -15.4], // south-west loop → back out
+      [7.4, -14.8], [6.6, -10.2], [1.5, -8.5], [1.0, -4.5], [1.0, 2.0], [4.6, 7.2], [0, 10.0], [-2.6, 12.6], [-3.6, 15.6], [0, 17.0], [0, 12.4]
     ];
     function goto(tx, tz, run, maxSteps) {
       for (var i = 0; i < maxSteps; i++) {
@@ -1640,19 +1663,27 @@
         simulate(dt, dx / dl, dz / dl, run);
         updateCamera(dt, false);
       }
+      if (Math.hypot(tx - heroPos.x, tz - heroPos.z) > 0.7) waypointMisses.push([tx, tz, +heroPos.x.toFixed(2), +heroPos.z.toFixed(2)]);
     }
     waypoints.forEach(function (w) { goto(w[0], w[1], Math.hypot(w[0], w[1]) > 8, 520); });
     /* explicit wall pushes (must never penetrate): arcade wall, table, bonfire, stall, gate, arch leg */
     var pushes = [
-      { from: [-5.2, 6.0], to: [-6.65, 6.0] },   // left arcade wall
-      { from: [5.2, 6.0], to: [6.65, 6.0] },    // right arcade wall
+      { from: [-4.9, 6.0], to: [-6.65, 6.0] },   // left arcade wall (barrels in front)
+      { from: [4.8, 6.0], to: [6.65, 6.0] },    // right arcade wall (barrel in front)
       { from: [0, -12.0], to: [0, -16.0] },     // bonfire
       { from: [-2.4, 12.2], to: [-4.55, 12.2] }, // lamp stall table
       { from: [2.4, 8.0], to: [4.65, 8.0] },    // wine stall table
       { from: [7.4, -11.0], to: [10.0, -12.0] }, // feast table
       { from: [0, -24.0], to: [0, -29.6] },     // north gate
       { from: [-13.6, -10.2], to: [-13.6, -15.4] }, // west arch north leg
-      { from: [13.6, -10.2], to: [13.6, -15.4] }   // east arch north leg
+      { from: [13.6, -10.2], to: [13.6, -15.4] },   // east arch north leg
+      { from: [-30.2, -20.5], to: [-33.2, -20.5] }, // 달빛 정원 west wall
+      { from: [-29.0, -15.4], to: [-32.5, -15.4] }, // 달빛 정원 ivy arch niche
+      { from: [-25.0, -18.3], to: [-27.8, -18.3] }, // 달빛 정원 column
+      { from: [-25.0, -12.6], to: [-25.0, -15.4] }, // 달빛 정원 horse statue
+      { from: [23.2, -15.4], to: [26.1, -15.4] },   // 회랑 east arcade
+      { from: [19.4, -19.5], to: [19.4, -21.4] },   // 회랑 north arcade
+      { from: [17.8, -19.3], to: [16.7, -19.3] }    // 동쪽 gateway wall panel
     ];
     pushes.forEach(function (p) {
       W03.teleport(p.from[0], p.from[1], 0);
@@ -1662,7 +1693,8 @@
       }
     });
     /* orbit sweep near walls: camera must never clip or drop under terrain+0.85 */
-    var spots = [[0, 12.4, 0, 1.8], [-2.2, 11.4, 0, 2.2], [0, -13.0, 0, 3.0], [7.4, -11.0, 0.6, 2.2], [-12.4, -15.4, 0, 3.2], [0, -25.6, 0, 3.0], [2.6, 5.4, 0, 1.8], [-7.0, -11.0, 0.4, 2.2]];
+    var spots = [[0, 12.4, 0, 1.8], [-2.2, 11.4, 0, 2.2], [0, -13.0, 0, 3.0], [7.4, -11.0, 0.6, 2.2], [-12.4, -15.4, 0, 3.2], [0, -25.6, 0, 3.0], [2.6, 5.4, 0, 1.8], [-7.0, -11.0, 0.4, 2.2],
+      [-21.5, -15.4, 0, 3.0], [-29.5, -19.6, 0.6, 2.2], [-19.5, -15.4, 0, 2.2], [20.2, -15.4, 0, 3.0], [24.6, -15.4, 0.5, 2.2], [19.6, -19.3, 0.3, 2.4]];
     spots.forEach(function (s) {
       W03.teleport(s[0], s[1], s[2]);
       for (var a = 0; a < 24; a++) {
@@ -1678,7 +1710,7 @@
       weightSumMin: +metrics.weightMin.toFixed(5), weightSumMax: +metrics.weightMax.toFixed(5), weightSumMaxDev: +metrics.weightDevMax.toFixed(6),
       camInsideCollider: metrics.camInside, camMinClearance: +metrics.camMinClear.toFixed(3), camPullFrames: metrics.camPullFrames, camMinArm: +metrics.camMinArm.toFixed(2),
       travel: +metrics.travel.toFixed(1), maxSpeed: +metrics.maxSpeed.toFixed(2), colliders: colliders.length, scatter: scatterPlaced, mixerTimeScale: mixer ? mixer.timeScale : null,
-      penPlaces: metrics.penPlaces, camPlaces: metrics.camPlaces
+      waypointMisses: waypointMisses, penPlaces: metrics.penPlaces, camPlaces: metrics.camPlaces
     };
     /* restore */
     W03.teleport(saved.x, saved.z, saved.yaw); orbit.theta = saved.theta; orbit.phi = saved.phi; orbit.dist = saved.dist; updateCamera(0.016, true); tick(0.016); renderFrame();
