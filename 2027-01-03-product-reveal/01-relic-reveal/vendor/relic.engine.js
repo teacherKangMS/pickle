@@ -53,6 +53,20 @@
   const cam = new THREE.PerspectiveCamera(32, W / H, 0.08, 600);
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
+  /* ---------------------------------------------- AAA 그래픽 코어 v1.0 연결
+   * 기본: graphics.core.js 장착(After) · ?gfx=0 이면 기존 파이프라인 그대로(Before)
+   * ?q=ultra|high|balanced|lite 로 티어 강제 가능(자동: PC high · 모바일 balanced · SwiftShader lite) */
+  const GFX_QUERY = window.location.search || '';
+  const GFX = (window.GraphicsCore && !/[?&]gfx=0(?:&|$)/.test(GFX_QUERY))
+    ? window.GraphicsCore.create({ renderer: renderer, scene: scene, camera: cam, search: GFX_QUERY, pipeline: false })
+    : null;
+  let gfxPipeline = null;          // 후처리(Selective Bloom + AgX + Grade + RCAS + IGN) — 아래에서 생성
+  let tightShadow = null;          // Tight Player-Following Shadow
+  const contactShadows = {};       // Contact Shadow Decal
+  const rimHandles = {};           // Rim Light / Fresnel 훅
+  let puddleHandle = null;         // Puddle Clearcoat
+  const RIM_BASE = { chest: 0.22, sword: 0.26, portal: 0.08, dragon: 0.34 };
+
   /* ------------------------------------------------------- 렌더러 기본 설정 */
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -68,7 +82,9 @@
   function pixelRatio() {
     const d = window.devicePixelRatio || 1;
     const lo = IS_MOBILE ? 1.25 : 1.15;
-    return PR_OVERRIDE || Math.min(2, Math.max(lo, d));
+    let pr = PR_OVERRIDE || Math.min(2, Math.max(lo, d));
+    if (GFX && !PR_OVERRIDE) pr = Math.min(pr, GFX.tier.dprMax); // 티어 상한(ultra/high 2 · balanced 1.5 · lite 1.0)
+    return pr;
   }
   function qInt(name, dflt) {
     const m = new RegExp('[?&]' + name + '=([0-9]+)').exec(window.location.search || '');
@@ -226,6 +242,22 @@
     return { resize: resize, render: render, matBright: matBright, info: function () { return { hdr: HDR_TYPE === THREE.HalfFloatType, samples: samples, w: pw, h: ph }; } };
   })();
 
+  /* -------------------------------------------- graphics.core 후처리 파이프라인 */
+  if (GFX) {
+    gfxPipeline = GFX.createPipeline({
+      tone: 'agx',                 // AgX + 쉐도우 쿨블루 × 하이라이트 웜골드 그레이딩
+      threshold: 1.15,             // Selective HDR Bloom: 발광체만
+      knee: 0.45,
+      sharpness: GFX.tier.sharpness,
+      vignetteStrength: 0.44,      // 기존 비네트와 동일 강도 유지
+      look: { contrast: 1.14, slope: 1.07, saturation: 1.34 },
+      grading: {
+        saturation: 1.10, split: 1.0,
+        shadowCool: [0.88, 0.96, 1.14], highlightWarm: [1.13, 1.02, 0.83]
+      }
+    });
+  }
+
   /* ---------------------------------------------------------------- 텍스처 */
   const texLoader = new THREE.TextureLoader();
   const texGlow = texLoader.load('vendor/vfx/glow.png');
@@ -313,11 +345,22 @@
   }
 
   const floorTex = makeFloorTextures();
-  const floorMat = new THREE.MeshStandardMaterial({
+  const FLOOR_BASE = {
     color: 0xffffff, map: floorTex.mapTex, alphaMap: floorTex.alphaTex,
     transparent: true, opacity: 0.64, depthWrite: true,
     roughness: 0.16, metalness: 0.80, envMapIntensity: 0.16
-  });
+  };
+  // After: 물리 재질 + 젖은 웅덩이 clearcoat 마스크 / Before(?gfx=0): 원래 표준 재질 그대로
+  const floorMat = GFX
+    ? new THREE.MeshPhysicalMaterial(Object.assign({}, FLOOR_BASE, { clearcoat: 0.9, clearcoatRoughness: 0.05 }))
+    : new THREE.MeshStandardMaterial(FLOOR_BASE);
+  if (GFX) {
+    puddleHandle = GFX.applyPuddleClearcoat(floorMat, {
+      scale: 0.17, threshold: 0.50, feather: 0.15, wetness: 0.9,
+      roughnessWet: 0.055, clearcoatRoughnessWet: 0.04, seed: 3.1,
+      clearcoat: 0.9, clearcoatRoughness: 0.05
+    });
+  }
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = 0;
@@ -339,6 +382,15 @@
   keyLight.shadow.radius = 3;
   scene.add(keyLight);
   scene.add(keyLight.target);
+
+  // After: 키 라이트와 같은 방향의 Tight Player-Following Shadow(24~32m 박스 · texel snapping)로 그림자 대체
+  if (GFX) {
+    keyLight.castShadow = false;
+    tightShadow = GFX.createTightShadow({
+      scene: scene, size: GFX.tier.shadowBox, mapSize: GFX.tier.shadowSize,
+      color: 0xfff1dc, intensity: 1.2, softness: GFX.tier.softness
+    });
+  }
 
   const rimLight = new THREE.DirectionalLight(0xffffff, 3.0);
   scene.add(rimLight);
@@ -437,6 +489,27 @@
     }
   })();
   scene.add(portalSparks);
+
+  /* ------------------------------------------ Contact Shadow Decal (After) */
+  const CONTACT_DEFS = {
+    chest:  { size: 2.4, opacity: 0.72, softness: 0.40, y: 0.015 },
+    sword:  { size: 1.5, opacity: 0.36, softness: 0.55, y: 0.015 },
+    portal: { size: 3.4, opacity: 0.50, softness: 0.45, y: 0.015 },
+    dragon: { size: 3.4, height: 2.3, opacity: 0.60, softness: 0.40, y: 0.015 }
+  };
+  if (GFX) {
+    Object.keys(CONTACT_DEFS).forEach(function (key) {
+      const d = CONTACT_DEFS[key];
+      const cfg = CFG.relics[key];
+      const cs = GFX.createContactShadow({
+        size: d.size, height: d.height, opacity: d.opacity, softness: d.softness, y: d.y
+      });
+      cs.position.set(cfg.pos[0], d.y, cfg.pos[2]);
+      cs.visible = false;
+      scene.add(cs);
+      contactShadows[key] = cs;
+    });
+  }
 
   /* ------------------------------------------------------------- 유물 로드 */
   const RELIC_KEYS = ['chest', 'sword', 'portal', 'dragon'];
@@ -543,6 +616,12 @@
 
     // 원본 메시 수집 (raycast용)
     main.traverse(function (o) { if (o.isMesh) { o.userData.relic = key; rec.meshes.push(o); } });
+
+    // After: Rim Light / Fresnel 훅 — 메인 메시에만(거울 반사 복제본 제외)
+    if (GFX) {
+      const rim = GFX.applyRimLight(main, 0xffffff, 0.0, { power: 3.0 });
+      if (rim) rimHandles[key] = rim;
+    }
 
     rec.root = root;
     rec.anim = anim;
@@ -693,7 +772,7 @@
       exposure: lerp(g.exposure[i], g.exposure[i + 1], f),
       bloom: lerp(g.bloom[i], g.bloom[i + 1], f),
       bg: lerp(g.bg[i], g.bg[i + 1], f),
-      threshold: CFG.post.threshold, knee: CFG.post.knee, time: t
+      threshold: gfxPipeline ? 1.15 : CFG.post.threshold, knee: gfxPipeline ? 0.45 : CFG.post.knee, time: t
     };
     scene.backgroundIntensity = env.bg;
 
@@ -875,6 +954,42 @@
     }
     embers.geometry.attributes.position.needsUpdate = true;
     embers.material.opacity = 0.26 + 0.05 * Math.sin(t * 2.3);
+  }
+
+  /* ------------------------------------- After 전용 프레임 훅(그림자·접지·림) */
+  const _focusPos = new THREE.Vector3();
+  const _keyDir = new THREE.Vector3();
+  function updateGfxFrame(sampled) {
+    // 1) Tight Player-Following Shadow: 카메라 시선 중심을 바닥에 투영한 지점을 추적(texel snapping)
+    if (tightShadow) {
+      _focusPos.set(camTgt.x, 0, camTgt.z);
+      _keyDir.copy(keyLight.position).sub(keyLight.target.position);
+      if (_keyDir.lengthSq() < 1e-6) _keyDir.set(0.4, 1, 0.5); else _keyDir.normalize();
+      tightShadow.update(_focusPos, { dir: _keyDir });
+      tightShadow.light.intensity = clamp(keyLight.intensity * 0.0095, 0.4, 2.0);
+    }
+    // 2) Contact Shadow Decal + 3) Rim Light: 유물 등장·집중도에 연동
+    for (let i = 0; i < RELIC_KEYS.length; i++) {
+      const key = RELIC_KEYS[i];
+      const r = relics[key];
+      if (!r) continue;
+      const cfg = r.cfg;
+      const cs = contactShadows[key];
+      if (cs) {
+        const revF = smooth(clamp((r.reveal - 0.12) / 0.6, 0, 1));
+        const show = r.root.visible && r.reveal > 0.05;
+        cs.visible = show;
+        if (show) {
+          cs.setGround(cfg.pos[0], 0.015, cfg.pos[2]);
+          cs.setOpacity(cs.userData.contactShadow.baseOpacity * revF * (0.30 + 0.70 * r.focus));
+        }
+      }
+      const rim = rimHandles[key];
+      if (rim) {
+        rim.setColor(sampled.accent);
+        rim.setStrength((RIM_BASE[key] || 0.5) * r.reveal * r.focus);
+      }
+    }
   }
 
   /* ------------------------------------------------------------ 자유 관찰 조작 */
@@ -1085,7 +1200,8 @@
     cam.aspect = W / H;
     cam.updateProjectionMatrix();
     const dpr = renderer.getPixelRatio();
-    Post.resize(W, H, Math.floor(W * dpr), Math.floor(H * dpr));
+    if (gfxPipeline) gfxPipeline.setSize(W, H, Math.floor(W * dpr), Math.floor(H * dpr));
+    else Post.resize(W, H, Math.floor(W * dpr), Math.floor(H * dpr));
     Hseg = (el.sections[1] ? el.sections[1].offsetTop - el.sections[0].offsetTop : H) || H;
     if (wasMobile !== IS_MOBILE) initOrbit(true);
     else initOrbit(false);
@@ -1121,7 +1237,15 @@
       updateSparks();
       updateParticles(dt, sampled.accent, p);
       applyCamera(p);
-      Post.render(sampled.env);
+      if (gfxPipeline) {
+        updateGfxFrame(sampled);
+        gfxPipeline.render({
+          exposure: sampled.env.exposure, bloom: sampled.env.bloom,
+          threshold: sampled.env.threshold, knee: sampled.env.knee, time: sampled.env.time
+        });
+      } else {
+        Post.render(sampled.env);
+      }
     }
 
     frames++;
@@ -1143,6 +1267,11 @@
 
   window.__relic = {
     ready: false,
+    gfx: GFX,
+    gfxPipeline: gfxPipeline,
+    tightShadow: tightShadow,
+    contactShadows: contactShadows,
+    rimHandles: rimHandles,
     go: function (i) { go(i, true); },
     goSmooth: function (i) { go(i, false); },
     chapter: function () { return p; },
@@ -1173,7 +1302,15 @@
       });
     },
     stats: function () {
-      const out = { p: p, targetP: targetP, t: +t.toFixed(2), frames: frames, frameMs: Math.round(frameMs), ready: ready, intro: +intro.toFixed(3), webgl2: renderer.capabilities.isWebGL2, post: Post.info(), fov: cam.fov, cam: cam.position.toArray(), tgt: camTgt.toArray(), relics: {} };
+      const out = { p: p, targetP: targetP, t: +t.toFixed(2), frames: frames, frameMs: Math.round(frameMs), ready: ready, intro: +intro.toFixed(3), webgl2: renderer.capabilities.isWebGL2, post: gfxPipeline ? gfxPipeline.info() : Post.info(), gfx: GFX ? GFX.info() : null, tightShadow: tightShadow ? tightShadow.info() : null, fov: cam.fov, cam: cam.position.toArray(), tgt: camTgt.toArray(), relics: {} };
+      if (GFX) {
+        out.contactShadows = Object.keys(contactShadows).map(function (k) {
+          const cs = contactShadows[k];
+          return { key: k, visible: cs.visible, opacity: +cs.material.uniforms.uOpacity.value.toFixed(3), pos: cs.position.toArray(), size: [cs.scale.x, cs.scale.y] };
+        });
+        out.rims = Object.keys(rimHandles).map(function (k) { const i = rimHandles[k].info(); return { key: k, color: i.color, strength: +i.strength.toFixed(3), materials: i.materials, compiled: i.compiledShaders }; });
+        out.gfxTier = GFX.tier.tier;
+      }
       RELIC_KEYS.forEach(function (k) {
         const r = relics[k];
         if (r) out.relics[k] = { visible: r.root.visible, reveal: +r.reveal.toFixed(3), focus: +r.focus.toFixed(3), y: +r.anim.position.y.toFixed(3) };
@@ -1187,6 +1324,8 @@
   setLoaderProgress(0.04);
 
   loadModels().then(function () {
+    // After: 모든 텍스처에 Anisotropy Max 일괄 적용
+    if (GFX) GFX.applyMaxAnisotropy(scene, renderer);
     // 텍스처·환경맵이 준비될 시간을 준다
     setLoaderProgress(0.92);
     let ticks = 0;

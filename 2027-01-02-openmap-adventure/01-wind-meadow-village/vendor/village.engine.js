@@ -286,9 +286,24 @@
         var slope = Math.min(1, Math.hypot(hx, hz) / 3.0);
         var n0 = vnoise(x * 0.018 + 3.7, z * 0.016 + 8.2);
         var k = (0.80 + 0.18 * n1 + 0.08 * n2 - 0.12 * slope) * (0.84 + 0.30 * n0);
-        col[i * 3] = k * (0.965 + 0.05 * n1 + 0.07 * n0);
-        col[i * 3 + 1] = k * 1.0;
-        col[i * 3 + 2] = k * (0.88 + 0.03 * n2 - 0.03 * n0);
+        var cr = k * (0.965 + 0.05 * n1 + 0.07 * n0);
+        var cg = k * 1.0;
+        var cb = k * (0.88 + 0.03 * n2 - 0.03 * n0);
+        /* GIGA P2 · 지형 매크로 색 패치: 진초록 풀숲 / 볕에 바랜 연초록 / 흙 패치 / 외곽 능선 숲빛 */
+        var dr1 = vnoise(x * 0.0115 + 21.7, z * 0.0115 + 5.3);
+        var dr2 = vnoise(x * 0.031 + 7.9, z * 0.031 + 17.1);
+        var drift = dr1 * 0.62 + dr2 * 0.38;
+        var wLush = 1 - C.smoothstep(0.30, 0.50, drift);
+        var wDry = C.smoothstep(0.53, 0.77, drift);
+        var sp1 = vnoise(x * 0.052 + 31.3, z * 0.052 + 12.8);
+        var sp2 = vnoise(x * 0.115 + 3.1, z * 0.115 + 7.7);
+        var wSoil = C.smoothstep(0.63, 0.79, sp1 * 0.6 + sp2 * 0.4) * (0.38 + 0.62 * dr2);
+        var rrG = Math.hypot(x, z);
+        var wRidge = C.smoothstep(118, 168, rrG);
+        cr *= 1.05 + 0.11 * wDry - 0.18 * wLush + 0.21 * wSoil - 0.24 * wRidge;
+        cg *= 1.02 + 0.035 * wDry - 0.06 * wLush - 0.22 * wSoil + 0.02 * wRidge;
+        cb *= 1.0 - 0.19 * wDry - 0.12 * wLush - 0.30 * wSoil + 0.10 * wRidge;
+        col[i * 3] = cr; col[i * 3 + 1] = cg; col[i * 3 + 2] = cb;
       }
       geo.setAttribute('color', new T.BufferAttribute(col, 3));
       geo.computeVertexNormals();
@@ -296,8 +311,16 @@
         map: t[0], normalMap: t[1], roughnessMap: t[2], roughness: 1.0, metalness: 0.0,
         vertexColors: true, envMapIntensity: 0.42, color: 0xffffff
       });
-      if (gmat.normalMap) gmat.normalScale = new T.Vector2(1.15, 1.15);
+      if (gmat.normalMap) gmat.normalScale = new T.Vector2(1.35, 1.35);
       tuneMat(gmat);
+      /* GIGA P2 · 월드 좌표 절차 노이즈로 잔디 텍스처 타일 반복감 완화 + 미세 얼룩 */
+      gmat.onBeforeCompile = function (sh) {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGxz;');
+        sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGxz = (modelMatrix * vec4(position, 1.0)).xz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGxz;\nfloat gHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat gNoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f); return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), u.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), u.x), u.y); }');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float gm1 = gNoise(vGxz * 0.055 + vec2(3.1, 7.7));\n float gm2 = gNoise(vGxz * 0.15 + vec2(11.3, 2.9));\n float gm3 = gNoise(vGxz * 0.43 + vec2(5.5, 19.1));\n float gm4 = gNoise(vGxz * 1.15 + vec2(2.0, 9.0));\n float gMott = gm1 * 0.36 + gm2 * 0.24 + gm3 * 0.22 + gm4 * 0.18;\n diffuseColor.rgb *= (0.77 + 0.46 * gMott);\n float gTone = gNoise(vGxz * 0.022 + vec2(41.0, 13.0));\n float gTone2 = gNoise(vGxz * 0.071 + vec2(7.0, 29.0));\n diffuseColor.rgb *= 0.84 + 0.16 * gTone + 0.16 * gTone2;\n diffuseColor.r *= 1.0 + 0.10 * (gTone - 0.5);\n diffuseColor.b *= 1.0 - 0.14 * (gTone - 0.5);');
+      };
+      gmat.customProgramCacheKey = function () { return 'giga-terrain-p2'; };
       var gmesh = new T.Mesh(geo, gmat); gmesh.receiveShadow = true; gmesh.name = 'terrain'; scene.add(gmesh);
 
       /* ---- path ribbons (grass_path_2 decal) ---- */

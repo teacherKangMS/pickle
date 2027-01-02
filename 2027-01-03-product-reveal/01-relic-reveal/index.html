@@ -30,6 +30,16 @@
   @font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Regular.woff') format('woff');}
   @font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;font-display:swap;src:url('vendor/fonts/InstrumentSerif-Italic.woff') format('woff');}
   @font-face{font-family:'JetBrains Mono';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/JetBrainsMono.woff') format('woff');}
+  /* 게임 폰트 — 메이플스토리 Light/Bold + 여기어때 잘난체 고딕 (로컬 번들, 외부 요청 0) */
+  @font-face{font-family:'Maplestory';font-weight:300;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2');}
+  @font-face{font-family:'Maplestory';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Light.woff2') format('woff2');}
+  @font-face{font-family:'Maplestory';font-weight:500;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2');}
+  @font-face{font-family:'Maplestory';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2');}
+  @font-face{font-family:'Maplestory';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2');}
+  @font-face{font-family:'Maplestory';font-weight:800;font-style:normal;font-display:swap;src:url('vendor/fonts/Maplestory-Bold.woff2') format('woff2');}
+  @font-face{font-family:'JalnanGothic';font-weight:400;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2');}
+  @font-face{font-family:'JalnanGothic';font-weight:600;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2');}
+  @font-face{font-family:'JalnanGothic';font-weight:700;font-style:normal;font-display:swap;src:url('vendor/fonts/JalnanGothic.woff2') format('woff2');}
 
   :root{
     --bg:#05060b;
@@ -38,9 +48,10 @@
     --ink-3:rgba(245,240,230,.56);
     --accent:#e9b76c;
     --hair:rgba(245,240,230,.16);
-    --sans:'Pretendard',-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif;
-    --serif:'Instrument Serif',Georgia,serif;
-    --mono:'JetBrains Mono',ui-monospace,monospace;
+    --sans:'Maplestory','Pretendard',-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif;
+    --display:'JalnanGothic','Maplestory','Pretendard',sans-serif;
+    --serif:'Instrument Serif','JalnanGothic',Georgia,serif;
+    --mono:'JetBrains Mono','Maplestory',ui-monospace,monospace;
     --pad:clamp(22px,4.2vw,64px);
   }
 
@@ -76,14 +87,14 @@
   /* ---------- 스크림(가독성) ---------- */
   #scrim{position:fixed;inset:0;z-index:1;pointer-events:none;}
   #scrim::before,#scrim::after{content:'';position:absolute;inset:0;transition:opacity .7s ease;opacity:0;}
-  #scrim::before{background:linear-gradient(90deg,rgba(3,4,9,.95) 0%,rgba(3,4,9,.92) 18%,rgba(3,4,9,.80) 30%,rgba(3,4,9,.58) 40%,rgba(3,4,9,.30) 48%,rgba(3,4,9,0) 58%);}
-  #scrim::after{background:linear-gradient(270deg,rgba(3,4,9,.95) 0%,rgba(3,4,9,.92) 18%,rgba(3,4,9,.80) 30%,rgba(3,4,9,.58) 40%,rgba(3,4,9,.30) 48%,rgba(3,4,9,0) 58%);}
+  #scrim::before{background:linear-gradient(90deg,rgba(3,4,9,.96) 0%,rgba(3,4,9,.93) 18%,rgba(3,4,9,.85) 30%,rgba(3,4,9,.70) 40%,rgba(3,4,9,.44) 47%,rgba(3,4,9,.17) 54%,rgba(3,4,9,0) 60%);}
+  #scrim::after{background:linear-gradient(270deg,rgba(3,4,9,.96) 0%,rgba(3,4,9,.93) 18%,rgba(3,4,9,.85) 30%,rgba(3,4,9,.70) 40%,rgba(3,4,9,.44) 47%,rgba(3,4,9,.17) 54%,rgba(3,4,9,0) 60%);}
   body[data-chapter="0"] #scrim::before,
   body[data-chapter="2"] #scrim::before,
   body[data-chapter="4"] #scrim::before{opacity:1;}
   body[data-chapter="1"] #scrim::after,
   body[data-chapter="3"] #scrim::after{opacity:1;}
-  body[data-chapter="5"] #scrim::before{opacity:1;background:radial-gradient(118% 96% at 0% 100%,rgba(3,4,9,.97) 0%,rgba(3,4,9,.95) 32%,rgba(3,4,9,.87) 45%,rgba(3,4,9,.60) 57%,rgba(3,4,9,.22) 68%,rgba(3,4,9,0) 79%);}
+  body[data-chapter="5"] #scrim::before{opacity:1;background:radial-gradient(124% 102% at 0% 100%,rgba(3,4,9,.97) 0%,rgba(3,4,9,.95) 34%,rgba(3,4,9,.90) 50%,rgba(3,4,9,.80) 60%,rgba(3,4,9,.62) 68%,rgba(3,4,9,.30) 77%,rgba(3,4,9,.08) 85%,rgba(3,4,9,0) 92%);}
 
   #edges{
     position:fixed;inset:0;z-index:1;pointer-events:none;
@@ -178,8 +189,8 @@
   .eyebrow::before{content:'';width:34px;height:1px;background:currentColor;opacity:.85;}
 
   .title{
-    margin:0;font-family:var(--sans);font-weight:800;
-    font-size:clamp(38px,4.7vw,78px);line-height:1.05;letter-spacing:-0.045em;
+    margin:0;font-family:var(--display);font-weight:400;
+    font-size:clamp(38px,4.7vw,78px);line-height:1.1;letter-spacing:0.01em;
     color:var(--ink);word-break:keep-all;text-wrap:balance;
     text-shadow:0 2px 28px rgba(0,0,0,.5);
   }
@@ -407,6 +418,7 @@
 
   <script src="vendor/three.min.js"></script>
   <script src="vendor/gltf-loader.js"></script>
+  <script src="vendor/graphics.core.js"></script>
   <script src="vendor/relic.config.js"></script>
   <script src="vendor/relic.engine.js"></script>
 </body>

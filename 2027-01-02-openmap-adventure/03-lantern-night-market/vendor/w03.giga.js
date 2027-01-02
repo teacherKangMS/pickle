@@ -28,8 +28,11 @@
   C.sky.backgroundIntensity = 1.0;
   C.sky.backgroundContrast = 1.0;
   C.sky.domeShift = 0.348;          /* 4K 원본의 달(u 0.598)을 기존 1K 등급과 같은 북쪽(u 0.25)으로 회전 */
-  C.sky.domeNight = { gain: [0.024, 0.032, 0.062], gamma: 1.0, high: 19.0, haze: 0.94, horizonMul: 0.85 }; /* 심야 인디고 베이스 + 저주파 헤이즈 제거 후 별·달 디테일 부스트(4K ×6.29) */
+  /* 심야 인디고 베이스 + 저주파 헤이즈 제거 후 별 디테일 부스트(4K) — 눈발처럼 뭉치지 않도록 임계값(0.105)·부스트(4.6)를 은은하게 조정 */
+  C.sky.domeNight = { gain: [0.024, 0.032, 0.062], gamma: 1.0, high: 4.6, thr: 0.105, haze: 0.94, horizonMul: 0.85 };
   C.ground.wet = { pow: 1.85, mul: 0.92, puddle: 0.85, scale: 0.085 };
+  /* 원경 지면 방사형 페이드 — 사각 지면 가장자리(r 172 m)가 밤하늘 지평선과 매끈하게 녹아들도록 */
+  C.ground.fade = { cx: 0, cz: 10, inner: 116, outer: 174 };
 
   /* =====================================================================
      2) 8개 구역 (교육 학습·복습 스테이션으로 확장할 수 있는 구역 단위 구조)
@@ -160,7 +163,7 @@
       { x: -5.8, z: 31, ry: PI / 2 }, { x: -5.8, z: 47, ry: PI / 2 }, { x: -5.8, z: 63, ry: PI / 2 },
       { x: 5.8, z: 33.5, ry: -PI / 2 }, { x: 5.8, z: 49.5, ry: -PI / 2 }, { x: 5.8, z: 65.5, ry: -PI / 2 }
     ],
-    strings: [30, 42, 54, 66], stringEdge: 4.55, stringSag: 0.68, stringHalf: 4.9,
+    strings: [30, 42, 54, 66], stringEdge: 5.30, stringSag: 0.62, stringHalf: 7.42, /* 등줄 +0.75 m 상향(시야 중앙 가림 방지) */
     chest: { x: 15.4, z: 53.5, ry: -0.9 },
     portal: { id: 'P-F2', x: 5.6, z: 70.8, rotY: -PI / 2, accent: 0xffd08a }
   };
@@ -721,7 +724,7 @@
   ];
   G.glows = [
     { pos: [15.6, 10.8, 23.0], scale: 2.2, color: 0xffc070, opacity: 0.5, key: 'f2' },
-    { pos: [-62, 4.9, -2.5], scale: 3.2, color: 0xffb060, opacity: 0.4, key: 'f3' },
+    { pos: [-62, 4.25, -2.5], scale: 1.5, color: 0xffb060, opacity: 0.3, key: 'f3' },
     { pos: [-75, 0.8, -12], scale: 3.6, color: 0x9db4ff, opacity: 0.22, key: 'f3pond' },
     { pos: [73.5, 12.4, -16.0], scale: 2.6, color: 0xffc070, opacity: 0.5, key: 'f4' },
     { pos: [0, 7.4, -84.6], scale: 3.0, color: 0x9fc8ff, opacity: 0.34, key: 'f5' },
@@ -732,8 +735,7 @@
     { pos: [-72, 4.3, 54.9], scale: 2.8, color: 0xffb060, opacity: 0.4, key: 'f7' },
     { pos: [0, 19.6, 112], scale: 3.0, color: 0xcfe0ff, opacity: 0.34, key: 'f8' },
     { pos: [0, 5.6, 95.9], scale: 2.8, color: 0xffb060, opacity: 0.44, key: 'f8' },
-    { pos: [5.8, 2.0, 70.8], scale: 1.6, color: 0xffc070, opacity: 0.44, key: 'f2' },
-    { pos: [0, 2.0, 41.7], scale: 1.8, color: 0xffc070, opacity: 0.44, key: 'f2' }
+    { pos: [5.8, 2.0, 70.8], scale: 1.6, color: 0xffc070, opacity: 0.44, key: 'f2' }
   ];
   G.fires = [{ x: 72, z: 62, y: 0.45, s: 1.15 }, { x: -72, z: 60, y: 0.45, s: 1.2 }];
   G.fields = [

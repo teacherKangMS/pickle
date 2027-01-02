@@ -46,6 +46,22 @@ python3 -m http.server 8080
 - **후처리**: three r159 코어 위에 직접 구현한 HDR 파이프라인(HalfFloat 타깃 → 소프트 임계값 추출 → 분리형 가우시안 3회 → ACES 톤매핑 → 비네트 → sRGB → IGN 디더). 미세 Bloom으로 금속·발광 하이라이트를 살립니다.
 - **안티앨리어싱**: 1.25~1.4배 슈퍼샘플링(모바일 DPR 반영).
 
+## AAA 그래픽 코어 (`graphics.core.js v1.0`) 연동 — After / Before
+
+공용 모듈 `downloads/graphics-core/graphics.core.js`를 `vendor/graphics.core.js`로 동일 사본 번들해 기본 장착했습니다(외부 요청 0).
+
+- **기본(After)**: `?q=` 자동 티어(PC high · 모바일 balanced · SwiftShader lite) + 아래 8개 모듈
+  - `applyPipeline`: HDR HalfFloat → **Selective Bloom(threshold 1.15)** → **AgX + AgX look + 쉐도우 쿨블루 × 하이라이트 웜골드 그레이딩** → **AMD FSR1 RCAS(0.35) + IGN Dither** → 화면(파이프라인이 톤매핑·sRGB 담당)
+  - `createTightShadow`: 키 라이트 방향을 따라 카메라 시선 중심을 추적하는 **24~32m Tight Shadow(texel snapping)** — 기존 키 스포트 그림자를 대체(이중 그림자 방지)
+  - `createContactShadow`: 유물 4종 발밑 **곱연산 접지 원반 디칼**
+  - `applyRimLight`: 유물 메시에 **프레넬 림(pow(1−N·V, 3.0))** 주입(금룡 0.34 · 보물상자 0.22 · 장검 0.26 · 포탈 0.08)
+  - `applyPuddleClearcoat`: 바닥을 MeshPhysicalMaterial로 두고 **FBM 노이즈 마스크 젖은 웅덩이**(roughness 0.055 · clearcoat 0.9)
+  - `applyMaxAnisotropy`: 모델 로드 후 모든 텍스처에 **Anisotropy Max**
+- **비교용(Before)**: `?gfx=0` — 원래 파이프라인(ACES + Bloom 0.95 + 원래 스포트 그림자 + Standard 바닥) 그대로.
+- **티어 강제**: `?q=ultra|high|balanced|lite`, 픽셀비 `?pr=1.5` (캡처용). 기본 모드는 티어 상한 DPR(고급 2 · 밸런스 1.5 · 라이트 1.0)을 따릅니다.
+- **스크림 강화**: 림·반사·톤업 후에도 전 챕터 텍스트 대비 10:1 이상을 지키도록 좌/우 스크림과 자유 관찰(05) 방사형 스크림을 살짝 넓혔습니다.
+- 검수 상태: `window.__relic.stats()`에 `gfx`, `gfxTier`, `post`(파이프라인 정보), `tightShadow`, `contactShadows`, `rims`가 포함됩니다. Before/After 검증 이미지는 `preview/gfx-before-after-relic.png`·`preview/gfx-after-dragon.png` 참고.
+
 ## 파일 구조
 
 ```
@@ -55,12 +71,13 @@ python3 -m http.server 8080
 ├─ preview/                   # cover · chest · sword · portal · dragon · free · mobile*
 └─ vendor/
    ├─ relic.config.js         # 장면 설정
-   ├─ relic.engine.js         # 3D 엔진 (three r159, 외부 의존 0)
+   ├─ relic.engine.js         # 3D 엔진 (three r159, 외부 의존 0 · graphics.core.js 장착 / ?gfx=0 해제)
+   ├─ graphics.core.js        # 공용 AAA 그래픽 코어 v1.0 사본 (downloads/graphics-core/graphics.core.js와 동일)
    ├─ three.min.js · gltf-loader.js
    ├─ models/  (GLB 4종 + 라이선스 원문)
    ├─ sky/     (sky_night_2k.jpg 배경 · sky_warm_2k.jpg IBL)
    ├─ vfx/     (glow.png · spark.png + 라이선스)
-   └─ fonts/   (Pretendard · Instrument Serif · JetBrains Mono, OFL)
+   └─ fonts/   (메이플스토리 Light/Bold · 여기어때 잘난체 고딕 · Pretendard · Instrument Serif · JetBrains Mono, LICENSE.txt 포함)
 ```
 
 ## 검증 (헤드리스 Chromium · SwiftShader)

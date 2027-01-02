@@ -182,11 +182,12 @@
         uShift: { value: S.domeShift || 0 }, uGamma: { value: D.gamma === undefined ? 1 : D.gamma },
         uGain: { value: new THREE.Vector3(gain[0], gain[1], gain[2]) }, uHorizon: { value: D.horizonMul === undefined ? 1 : D.horizonMul },
         uHigh: { value: D.high === undefined ? 19.0 : D.high }, uHaze: { value: D.haze === undefined ? 0.92 : D.haze },
+        uThr: { value: D.thr === undefined ? 0.052 : D.thr },
         uMoonDir: { value: new THREE.Vector3(C.sky.moonDir[0], C.sky.moonDir[1], C.sky.moonDir[2]).normalize() }
       },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 pos = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = pos.xyww; }',
       fragmentShader: [
-        'uniform sampler2D uMap; uniform float uIntensity, uShift, uGamma, uHorizon, uHigh, uHaze; uniform vec3 uGain, uMoonDir; varying vec3 vDir;',
+        'uniform sampler2D uMap; uniform float uIntensity, uShift, uGamma, uHorizon, uHigh, uHaze, uThr; uniform vec3 uGain, uMoonDir; varying vec3 vDir;',
         'void main(){',
         '  vec3 d = normalize(vDir);',
         '  float u = atan(d.z, d.x) * 0.15915494 + 0.5 + uShift;',
@@ -196,7 +197,8 @@
         '  vec3 hz = pow(max(texture2D(uMap, uv, 2.2).rgb, vec3(0.0)), vec3(uGamma));',
         '  vec3 det = max(c - hz * uHaze, vec3(0.0));',
         '  float dl = max(det.r, max(det.g, det.b));',
-        '  dl = max(dl - 0.052, 0.0) * smoothstep(0.0, 0.055, dl);',
+        '  float dl0 = dl;',
+        '  dl = max(dl0 - uThr, 0.0) * smoothstep(uThr, uThr + 0.06, dl0);',
         '  float upM = smoothstep(0.02, 0.16, d.y);',
         '  float ang = acos(clamp(dot(d, normalize(uMoonDir)), -1.0, 1.0));',
         '  float moonMask = smoothstep(0.07, 0.30, ang);',
@@ -311,7 +313,8 @@
       geo.translate(G.center[0], 0, G.center[1]);
     }
     var mat = new THREE.MeshStandardMaterial({ color: G.tint || 0xffffff, roughness: G.roughness, metalness: G.metalness || 0, envMapIntensity: G.envIntensity });
-    if (G.wet) enhanceWetFloor(mat, G.wet);
+    if (G.wet) enhanceWetFloor(mat, G.fade ? Object.assign({}, G.wet, { fade: G.fade }) : G.wet);
+    if (G.fade) { mat.transparent = true; mat.depthWrite = false; }
     var mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.name = 'cobble-street'; scene.add(mesh);
     if (GIGA) {
       /* 도심 밖 원경 지면: 젖은 반사 없이 어두운 매트 평면(수평선 반짝임 방지) */
@@ -496,8 +499,10 @@
   /* wet-street contrast: low-frequency puddle field modulates roughness + albedo */
   function enhanceWetFloor(mat, opts) {
     var u = {
-      uWetPow: { value: opts.pow }, uWetMul: { value: opts.mul }, uWetPuddle: { value: opts.puddle }, uWetScale: { value: opts.scale || 0.09 }
+      uWetPow: { value: opts.pow }, uWetMul: { value: opts.mul }, uWetPuddle: { value: opts.puddle }, uWetScale: { value: opts.scale || 0.09 },
+      uFadeC: { value: new THREE.Vector2(0, 0) }, uFadeR: { value: new THREE.Vector2(1e7, 2e7) }
     };
+    if (opts.fade) { u.uFadeC.value.set(opts.fade.cx || 0, opts.fade.cz || 0); u.uFadeR.value.set(opts.fade.inner, opts.fade.outer); }
     mat.onBeforeCompile = function (shader) {
       for (var k in u) shader.uniforms[k] = u[k];
       shader.vertexShader = shader.vertexShader
@@ -508,6 +513,7 @@
           '#include <common>',
           'varying vec3 vWetP;',
           'uniform float uWetPow, uWetMul, uWetPuddle, uWetScale;',
+          'uniform vec2 uFadeC, uFadeR;',
           'float w03h21( vec2 p ){ return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }',
           'float w03n2( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( w03h21( i ), w03h21( i + vec2( 1.0, 0.0 ) ), f.x ), mix( w03h21( i + vec2( 0.0, 1.0 ) ), w03h21( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }',
           'float w03pud( vec2 p ){ return smoothstep( 0.42, 0.72, w03n2( p ) * 0.68 + w03n2( p * 2.7 + 11.0 ) * 0.32 ); }'
@@ -515,12 +521,25 @@
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           'float w03wet = w03pud( vWetP.xz * uWetScale ) * uWetPuddle;',
-          'diffuseColor.rgb *= mix( 1.0, 0.62, w03wet );'
+          'float w03cd = distance( vWetP, cameraPosition );',
+          'float w03far = smoothstep( 22.0, 105.0, w03cd );',
+          'w03wet *= mix( 1.0, 0.25, w03far );',
+          /* 타일 반복감 완화: 저주파 매크로 명암 변화 + 원경 반사 대비·채도 누그러뜨림 */
+          'float w03macro = w03n2( vWetP.xz * 0.017 ) * 0.62 + w03n2( vWetP.xz * 0.041 + 5.3 ) * 0.38;',
+          'diffuseColor.rgb *= mix( 0.80, 1.12, w03macro );',
+          'diffuseColor.rgb *= mix( 1.0, 0.68, w03far );',
+          'float w03lum = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );',
+          'diffuseColor.rgb = mix( diffuseColor.rgb, vec3( w03lum ) * vec3( 0.78, 0.90, 1.18 ), w03far * 0.40 );',
+          'diffuseColor.rgb *= mix( 1.0, 0.62, w03wet );',
+          /* 방사형 알파 페이드: 원경 지면 사각 경계를 지평선 안개로 녹임 */
+          'float w03fr = length( vWetP.xz - uFadeC );',
+          'diffuseColor.a *= 1.0 - smoothstep( uFadeR.x, uFadeR.y, w03fr );'
         ].join('\n'))
         .replace('#include <roughnessmap_fragment>', [
           '#include <roughnessmap_fragment>',
           'roughnessFactor = clamp( pow( roughnessFactor, uWetPow ) * uWetMul, 0.035, 1.0 );',
-          'roughnessFactor *= mix( 1.0, 0.34, w03wet );'
+          'roughnessFactor *= mix( 1.0, 0.34, w03wet );',
+          'roughnessFactor = mix( roughnessFactor, min( 1.0, roughnessFactor + 0.34 ), w03far );'
         ].join('\n'));
     };
     mat.customProgramCacheKey = function () { return 'w03wet'; };
@@ -1393,6 +1412,19 @@
       }
       scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat));
     });
+    /* GIGA-03 F2 남문 대로 상가 등줄 밧줄 (상점 처마 ↔ 상점 처마) */
+    if (GIGA && GIGA.f2 && GIGA.f2.strings) {
+      var F2s = GIGA.f2;
+      F2s.strings.forEach(function (z) {
+        var pts2 = [];
+        for (var i2 = 0; i2 <= 24; i2++) {
+          var x2 = -F2s.stringHalf + (2 * F2s.stringHalf) * i2 / 24;
+          var y2 = F2s.stringEdge - F2s.stringSag * (1 - Math.pow(x2 / F2s.stringHalf, 2));
+          pts2.push(V3(x2, y2, z));
+        }
+        scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts2), mat));
+      });
+    }
     /* chandelier cables: from the chandelier top to the north gate and both plaza arches */
     var top = V3(0, 6.55, -16);
     [[0, 8.4, -28.9], [-13.4, 7.3, -15.4], [13.4, 7.3, -15.4]].forEach(function (a) {

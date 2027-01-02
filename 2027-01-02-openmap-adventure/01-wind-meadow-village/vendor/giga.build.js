@@ -20,19 +20,54 @@
     var anim = [];
 
     /* ---------- 텍스처 ---------- */
-    function loadTex(url, srgb) {
+    /* GIGA P2 · 로드한 512px PBR 텍스처를 캔버스에서 대비·밝기·채도 보정 (신규 파일 0 — 지붕 타일 결·회벽 질감 강화) */
+    function gradeTex(t, o) {
+      if (!t || !o || !t.image) return t;
+      try {
+        var img = t.image, w = img.width, h = img.height;
+        var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        var g2 = cv.getContext('2d'); g2.drawImage(img, 0, 0, w, h);
+        var id = g2.getImageData(0, 0, w, h), d = id.data, n = w * h, i2;
+        var mr = 0, mg = 0, mb = 0;
+        for (i2 = 0; i2 < d.length; i2 += 4) { mr += d[i2]; mg += d[i2 + 1]; mb += d[i2 + 2]; }
+        mr /= n; mg /= n; mb /= n;
+        var c = o.contrast === undefined ? 1 : o.contrast, b = o.brightness === undefined ? 1 : o.brightness;
+        var s = o.sat === undefined ? 1 : o.sat, lift = o.lift || 0;
+        for (i2 = 0; i2 < d.length; i2 += 4) {
+          var r = ((d[i2] - mr) * c + mr + lift) * b;
+          var g3 = ((d[i2 + 1] - mg) * c + mg + lift) * b;
+          var b3 = ((d[i2 + 2] - mb) * c + mb + lift) * b;
+          if (s !== 1) { var lum = 0.299 * r + 0.587 * g3 + 0.114 * b3; r = lum + (r - lum) * s; g3 = lum + (g3 - lum) * s; b3 = lum + (b3 - lum) * s; }
+          d[i2] = r < 0 ? 0 : r > 255 ? 255 : r;
+          d[i2 + 1] = g3 < 0 ? 0 : g3 > 255 ? 255 : g3;
+          d[i2 + 2] = b3 < 0 ? 0 : b3 > 255 ? 255 : b3;
+        }
+        g2.putImageData(id, 0, 0);
+        var nt = new T.CanvasTexture(cv);
+        nt.wrapS = nt.wrapT = T.RepeatWrapping; nt.anisotropy = ctx.maxAniso || 8;
+        nt.colorSpace = t.colorSpace; nt.needsUpdate = true;
+        return nt;
+      } catch (e) { console.warn('[giga] tex grade skipped', e && e.message); return t; }
+    }
+    function loadTex(url, srgb, grade) {
       return new Promise(function (res) {
         new T.TextureLoader().load(url, function (t) {
           t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = ctx.maxAniso || 8;
-          t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; res(t);
+          t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
+          if (srgb && grade) t = gradeTex(t, grade);
+          res(t);
         }, undefined, function () { console.warn('[giga] tex missing', url); res(null); });
       });
     }
     var TEX = {};
     var texJobs = [
-      ['plaster', 'plastered_stone_wall'], ['stone', 'old_stone_wall_02'], ['mossy', 'mossy_stone_wall'],
-      ['wood', 'wood_planks'], ['thatch', 'thatch_roof_angled'], ['tile', 'clay_roof_tiles_02'],
-      ['soil', 'path']
+      ['plaster', 'plastered_stone_wall', { contrast: 1.26, lift: 46, brightness: 1.06, sat: 1.06 }],
+      ['stone', 'old_stone_wall_02', { contrast: 1.22, brightness: 1.04, sat: 1.05 }],
+      ['mossy', 'mossy_stone_wall', { contrast: 1.18, lift: 10, brightness: 1.08 }],
+      ['wood', 'wood_planks', { contrast: 1.24, brightness: 1.06, sat: 1.05 }],
+      ['thatch', 'thatch_roof_angled', { contrast: 1.55, lift: 54, brightness: 1.05, sat: 1.12 }],
+      ['tile', 'clay_roof_tiles_02', { contrast: 1.48, brightness: 1.12, sat: 1.14 }],
+      ['soil', 'path', null]
     ];
 
     /* ---------- 재질 ---------- */
@@ -149,14 +184,15 @@
     /* =================================================================
        구조물
        ================================================================= */
-    var matStone = function () { return pbr('stone', { color: 0xcfc9ba, tile: 0 }); };
-    var matWood = function () { return pbr('wood', { color: 0xd8c4a4, rough: 0.88 }); };
-    var matTileRoof = function () { return pbr('tile', { color: 0xcf9070 }); };
-    var matTileCone = function () { return pbr('tile', { color: 0xcf9070, double: true }); };
-    var matThatchCone = function () { return pbr('thatch', { color: 0xd9c48c, double: true }); };
-    var matThatch = function () { return pbr('thatch', { color: 0xd9c48c }); };
-    var matPlaster = function () { return pbr('plaster', { color: 0xece4d2 }); };
-    var matMossy = function () { return pbr('mossy', { color: 0xb9c2a4 }); };
+    var matStone = function () { return pbr('stone', { color: 0xcfc9ba, nscale: 1.5 }); };
+    var matWood = function () { return pbr('wood', { color: 0xd8c4a4, rough: 0.86, nscale: 1.3 }); };
+    /* GIGA P2 · 지붕 PBR 질감 보강 — 대비 보정 텍스처 + 강한 노멀 + 낮아진 러프니스로 타일 결·초가 결이 살아나게 */
+    var matTileRoof = function () { return pbr('tile', { color: 0xf2ded2, rough: 0.76, nscale: 2.0, env: 0.55 }); };
+    var matTileCone = function () { return pbr('tile', { color: 0xf2ded2, double: true, rough: 0.76, nscale: 2.0, env: 0.55 }); };
+    var matThatchCone = function () { return pbr('thatch', { color: 0xe9c68a, double: true, rough: 0.94, nscale: 1.9, env: 0.32 }); };
+    var matThatch = function () { return pbr('thatch', { color: 0xe9c68a, rough: 0.94, nscale: 1.9, env: 0.32 }); };
+    var matPlaster = function () { return pbr('plaster', { color: 0xffecd2, rough: 0.92, nscale: 1.5 }); };
+    var matMossy = function () { return pbr('mossy', { color: 0xb9c2a4, nscale: 1.5 }); };
     /* 기존 PBR 재질 계열(map+normal)을 색조만 바꿔 재사용 — 셰이더 프로그램 수를 늘리지 않는다 */
     var matDark = function () { return pbr('wood', { color: 0x35281c, rough: 0.92 }); };
     var matLinen = function () { return pbr('plaster', { color: 0xf1e4c8, rough: 0.96, double: true }); };
@@ -658,7 +694,7 @@
     });
 
     return Promise.all(texJobs.map(function (j) {
-      return Promise.all([loadTex('vendor/tex/' + j[1] + '_diff.jpg', true), loadTex('vendor/tex/' + j[1] + '_nor.jpg', false)]).then(function (t) {
+      return Promise.all([loadTex('vendor/tex/' + j[1] + '_diff.jpg', true, j[2]), loadTex('vendor/tex/' + j[1] + '_nor.jpg', false)]).then(function (t) {
         TEX[j[0]] = { diff: t[0], nor: t[1] };
       });
     })).then(function () { buildAll(); });

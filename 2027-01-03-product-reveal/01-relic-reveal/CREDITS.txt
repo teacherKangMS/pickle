@@ -28,10 +28,14 @@
 - spark.png <- star_06.png
 - 출처: https://kenney.nl/assets/particle-pack  (CC0 1.0, 크레딧 불요)
 
-4) 글꼴 (vendor/fonts/, SIL Open Font License 1.1)
-- Pretendard (ExtraLight~ExtraBold) — Kil Hyung-jin / 오픈소스 한글 글꼴
-- Instrument Serif (Regular, Italic) — Instrument
-- JetBrains Mono — JetBrains
+4) 글꼴 (vendor/fonts/)
+- 메이플스토리 서체 Light/Bold (Maplestory-Light/Bold.woff2) — ㈜넥슨코리아, 무료(상업·교육), 원문 그대로 번들
+  https://maplestory.nexon.com/media/font  ·  라이선스 전문: vendor/fonts/LICENSE.txt
+- 여기어때 잘난체 고딕 (JalnanGothic.woff2) — ㈜여기어때컴퍼니, 무료(상업·교육), 원문 그대로 번들
+  https://noonnu.cc/font_page/1254  ·  라이선스 전문: vendor/fonts/LICENSE.txt
+- Pretendard (ExtraLight~ExtraBold) — Kil Hyung-jin / SIL Open Font License 1.1 (폴백)
+- Instrument Serif (Regular, Italic) — Instrument / SIL Open Font License 1.1
+- JetBrains Mono — JetBrains / SIL Open Font License 1.1
 
 5) 런타임
 - three.js r159 (MIT) — vendor/three.min.js, vendor/gltf-loader.js

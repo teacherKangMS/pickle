@@ -174,7 +174,8 @@
     if (!inst || !inst.length) return null;
     var o = { url: 'vendor/scene/' + url + '.glb', instances: inst, instanced: true };
     if (extra) for (var k in extra) o[k] = extra[k];
-    if (LITE_SKIP[url]) o.liteSkip = true;
+    if (LITE_SKIP[url] && o.showFar !== true) o.liteSkip = true;
+    delete o.showFar;
     SL.push(o); return o;
   }
   /* 구역 링/원판 안에서 조건에 맞는 점을 고정 시드로 뽑는다 */
@@ -428,6 +429,186 @@
       var arr = gpts.filter(function (p, i) { return i % gNames.length === gi; }).map(function (p) { return I(p.x, p.z, p.q * PI * 2, 4.6 + p.q2 * 2.6); });
       if (arr.length) addS('grass_bermuda_01', arr, { pick: 'grass_bermuda_01_' + n, zone: 'M', noCol: true, noCast: true, double: true, tint: 0xa8d47e });
     });
+  })();
+
+  /* =====================================================================
+     P2 · 빈 초원 숲 군락 · 바위 띠 · 들꽃 클러스터 · 잔디 밀도 보강
+     (구역 사이 넓게 비어 보이던 잔디밭을 고정 시드로 채운다 — 신규 GLB 0 · 전부 기존 번들 재사용)
+     ===================================================================== */
+  (function MEADOW_P2() {
+    var rnd = mulberry32(12001);
+    function R(a, b) { return a + (b - a) * rnd(); }
+    function gauss() { var u = 0, v = 0; while (u < 1e-6) u = rnd(); while (v < 1e-6) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(PI * 2 * v); }
+    /* 식생끼리 겹치지 않게 최소 간격 유지 */
+    var reg = [];
+    function spaced(x, z, minD) {
+      for (var i = 0; i < reg.length; i++) { var t = reg[i]; if (Math.hypot(x - t.x, z - t.z) < minD + t.r) return false; }
+      return true;
+    }
+    function regAdd(x, z, r) { reg.push({ x: x, z: z, r: r }); }
+
+    var B = {
+      island: [], small: [], quiver: [], searsia: [],
+      bushFar: [], bush: [], rockBig: [], cliff: [],
+      moss: { rock07: [], rock08: [], rock09: [], rock10: [], rock11: [], rock12: [], rock13: [] },
+      gaz: { a: [], b: [], c: [], d: [] }, urs: { a: [], b: [], c: [] }, peri: { '01': [], '02': [] },
+      empo: { a: [], b: [], c: [] }, weed: { a: [], b: [] }, fern: { a: [], b: [] },
+      grass: {}
+    };
+    var G_NAMES = ['medium_a', 'medium_b', 'medium_c', 'medium_d', 'medium_e', 'medium_f'];
+    G_NAMES.forEach(function (n) { B.grass[n] = []; });
+
+    /* 구역 사이 빈 초원 숲 군락 [cx, cz, 반경, 교목 수] — 서쪽 / 동쪽 / 북서(D5↔D6) / 북동(D6↔D7) / 남서(D1↔D4) / 남동(D2↔D8) */
+    var GROVES = [
+      [-86, 4, 17, 17], [-71, -21, 13, 9], [-58, 20, 9, 5], [-107, -24, 13, 9], [-111, 17, 12, 8], [-108, 46, 11, 7],
+      [94, 5, 15, 13], [111, -14, 13, 9], [100, 27, 12, 7], [88, -28, 11, 7], [51, 20, 9, 5],
+      [-42, -72, 14, 10], [-40, -100, 12, 7], [0, -117, 9, 5],
+      [40, -72, 14, 10], [44, -100, 11, 6], [38, -52, 10, 6],
+      [-40, 50, 11, 7], [-99, 42, 12, 7], [-116, 0, 11, 7],
+      [42, 46, 12, 8], [40, 72, 11, 7], [52, 96, 11, 6], [30, 114, 10, 6], [-30, 114, 10, 6], [118, 8, 11, 6]
+    ];
+
+    GROVES.forEach(function (g) {
+      var cx = g[0], cz = g[1], rad = g[2], n = g[3];
+      /* ① 교목 군락 — 참나무섬나무 · 작은잎나무 · 고목 · 시어시아 혼합 */
+      var got = 0, guard = 0;
+      while (got < n && guard < n * 80) {
+        guard++;
+        var dd = Math.min(rad * 1.22, Math.abs(gauss()) * rad * 0.46), a = rnd() * PI * 2;
+        var x = cx + Math.cos(a) * dd, z = cz + Math.sin(a) * dd;
+        if (!okOuter(x, z, 0.9, 52.5)) continue;
+        if (!spaced(x, z, 2.6)) continue;
+        var t = rnd(), kind, sc;
+        if (t < 0.42) { kind = 'island'; sc = R(1.5, 2.25); }
+        else if (t < 0.70) { kind = 'small'; sc = R(1.4, 2.05); }
+        else if (t < 0.82) { kind = 'quiver'; sc = R(1.4, 2.0); }
+        else { kind = 'searsia'; sc = R(1.35, 1.9); }
+        B[kind].push(I(x, z, rnd() * PI * 2, sc));
+        regAdd(x, z, kind === 'island' ? 1.7 : 1.25);
+        got++;
+      }
+      /* ② 덤불 — 60%는 조감(LITE)에서도 보이게 */
+      var nb = Math.max(3, Math.round(n * 0.95)), gb = 0, gd = 0;
+      while (gb < nb && gd < nb * 70) {
+        gd++;
+        var bd = Math.min(rad * 1.3, Math.abs(gauss()) * rad * 0.55), ba = rnd() * PI * 2;
+        var bx = cx + Math.cos(ba) * bd, bz = cz + Math.sin(ba) * bd;
+        if (!okOuter(bx, bz, 0.5, 52.5)) continue;
+        if (!spaced(bx, bz, 1.15)) continue;
+        (rnd() < 0.56 ? B.bushFar : B.bush).push(I(bx, bz, rnd() * PI * 2, R(1.7, 2.8)));
+        regAdd(bx, bz, 0.8);
+        gb++;
+      }
+      /* ③ 바위 띠 — 군락 가장자리에 2~6개 바위 무리 */
+      var nr = Math.max(2, Math.round(rad * 0.32)), gr = 0, gg = 0;
+      var na = rnd() * PI * 2, nd = rad * R(0.35, 0.8);
+      var ax = cx + Math.cos(na) * nd, az = cz + Math.sin(na) * nd;
+      while (gr < nr && gg < nr * 80) {
+        gg++;
+        var rx = ax + gauss() * 1.9, rz = az + gauss() * 1.9;
+        if (!okOuter(rx, rz, 0.7, 52.5)) continue;
+        if (!spaced(rx, rz, 1.0)) continue;
+        var rt = rnd();
+        if (rt < 0.28 && rad >= 13) { B.cliff.push(I(rx, rz, rnd() * PI * 2, R(0.13, 0.2))); regAdd(rx, rz, 1.6); }
+        else if (rt < 0.66) { B.rockBig.push(I(rx, rz, rnd() * PI * 2, R(0.55, 1.2))); regAdd(rx, rz, 0.95); }
+        else { var mn2 = 7 + Math.floor(rnd() * 7), mk = 'rock' + (mn2 < 10 ? '0' : '') + mn2; B.moss[mk].push(I(rx, rz, rnd() * PI * 2, R(0.58, 0.82))); regAdd(rx, rz, 0.7); }
+        gr++;
+      }
+      /* ④ 군락 둘레 잔디 포기 */
+      var gn = Math.round(n * 4.0), gt = 0, gq = 0;
+      while (gt < gn && gq < gn * 20) {
+        gq++;
+        var qa = rnd() * PI * 2, qd = Math.min(rad * 1.35, Math.sqrt(rnd()) * rad * 1.2);
+        var qx = cx + Math.cos(qa) * qd, qz = cz + Math.sin(qa) * qd;
+        if (!okOuter(qx, qz, 0.25, 52.5)) continue;
+        B.grass[G_NAMES[Math.floor(rnd() * G_NAMES.length)]].push(I(qx, qz, rnd() * PI * 2, R(4.4, 7.0)));
+        gt++;
+      }
+    });
+
+    /* ⑤ 군락 사이 빈 초원에 흩어진 덤불·바위 */
+    (function scatterRing() {
+      var sh = sample(36, 12002, 0, 0, 55, 124, 0.5, 52.5, function (x, z) { return spaced(x, z, 1.6); });
+      sh.forEach(function (p, i) { (i % 3 === 0 ? B.bush : B.bushFar).push(I(p.x, p.z, p.q * PI * 2, 1.6 + p.q2 * 1.3)); regAdd(p.x, p.z, 0.8); });
+      var rk = sample(14, 12003, 0, 0, 56, 122, 0.7, 52.5, function (x, z) { return spaced(x, z, 1.2); });
+      rk.forEach(function (p, i) {
+        if (i % 2) B.rockBig.push(I(p.x, p.z, p.q * PI * 2, 0.6 + p.q2 * 0.5));
+        else { var mn = 7 + (i % 7); B.moss['rock' + (mn < 10 ? '0' : '') + mn].push(I(p.x, p.z, p.q * PI * 2, 0.6 + p.q2 * 0.2)); }
+      });
+    })();
+
+    /* 들꽃 클러스터 — 외곽 길 가장자리와 구역 둘레 (가벼운 가자니아·엠포디움 위주 + 우르시니아·위드·페리윙클 섞음) */
+    function fGaz(x, z, s) { B.gaz[['a', 'b', 'c', 'd'][Math.floor(rnd() * 4)]].push(I(x, z, rnd() * PI * 2, R(1.0, 1.32) * s)); }
+    function fUrs(x, z, s) { B.urs[['a', 'b', 'c'][Math.floor(rnd() * 3)]].push(I(x, z, rnd() * PI * 2, R(1.6, 2.05) * s)); }
+    function fEmpo(x, z, s) { B.empo[['a', 'b', 'c'][Math.floor(rnd() * 3)]].push(I(x, z, rnd() * PI * 2, R(2.3, 2.9) * s)); }
+    function fWeed(x, z, s) { B.weed[['a', 'b'][Math.floor(rnd() * 2)]].push(I(x, z, rnd() * PI * 2, R(2.4, 3.0) * s)); }
+    function fPeri(x, z, s) { B.peri[['01', '02'][Math.floor(rnd() * 2)]].push(I(x, z, rnd() * PI * 2, R(1.3, 1.65) * s)); }
+    var FSPECIES = [fGaz, fEmpo, fGaz, fEmpo, fUrs, fWeed, fPeri];
+    function flowerCluster(cx, cz, cr, n, dom) {
+      for (var i = 0; i < n; i++) {
+        var a = rnd() * PI * 2, d = Math.sqrt(rnd()) * cr;
+        var x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+        if (!okOuter(x, z, 0.3, 52.4)) continue;
+        var sp = (rnd() < 0.55) ? dom : Math.floor(rnd() * FSPECIES.length);
+        FSPECIES[sp](x, z, 0.85 + rnd() * 0.3);
+      }
+    }
+    NEW_PATHS.forEach(function (p) {
+      var pts = p.pts, cN = Math.max(1, Math.round(pts.length / 2));
+      for (var k = 0; k < cN; k++) {
+        var si = Math.floor(rnd() * (pts.length - 1));
+        var ax = pts[si][0], az = pts[si][1], bx = pts[si + 1][0], bz = pts[si + 1][1];
+        var tt = 0.2 + rnd() * 0.6, mx = ax + (bx - ax) * tt, mz = az + (bz - az) * tt;
+        var L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L, nz = (bx - ax) / L;
+        var sd = rnd() < 0.5 ? -1 : 1, off = p.width * 0.5 + 1.8 + rnd() * 2.6;
+        var cxx = mx + nx * off * sd, czz = mz + nz * off * sd;
+        var rr = Math.hypot(cxx, czz);
+        if (rr < 53 || rr > 127) continue;
+        if (Math.hypot(cxx - LAKE.x, czz - LAKE.z) < 20.5) continue;
+        if (!okOuter(cxx, czz, 1.0, 52.4)) continue;
+        flowerCluster(cxx, czz, 2.4 + rnd() * 1.3, 9 + Math.floor(rnd() * 6), Math.floor(rnd() * FSPECIES.length));
+      }
+    });
+    var ZC = [[-96, 6], [-64, 8], [-58, -30], [-104, -40], [86, 14], [104, 44], [58, 34], [52, -18], [-34, -64], [34, -64], [26, -108], [-24, -108], [-36, 68], [30, 62], [66, 108], [96, 84], [-90, 88], [-112, 66]];
+    ZC.forEach(function (c) {
+      var rr = Math.hypot(c[0], c[1]);
+      if (rr < 53 || rr > 127) return;
+      if (Math.hypot(c[0] - LAKE.x, c[1] - LAKE.z) < 20.5) return;
+      if (!okOuter(c[0], c[1], 1.0, 52.4)) return;
+      flowerCluster(c[0], c[1], 2.8 + rnd() * 1.3, 10 + Math.floor(rnd() * 6), Math.floor(rnd() * FSPECIES.length));
+    });
+
+    /* ⑦ 군락 둘레 양치식물 */
+    [['a', -86, 4], ['b', -42, -72], ['a', 40, -72], ['b', 94, 5], ['a', 42, 46], ['b', -40, 50], ['a', -40, -100], ['b', 40, 72]].forEach(function (f) {
+      var got = 0, g = 0;
+      while (got < 5 && g < 60) {
+        g++;
+        var a = rnd() * PI * 2, d = 2.5 + rnd() * 7.5;
+        var x = f[1] + Math.cos(a) * d, z = f[2] + Math.sin(a) * d;
+        if (!okOuter(x, z, 0.4, 52.4)) continue;
+        B.fern[f[0]].push(I(x, z, rnd() * PI * 2, R(0.95, 1.4)));
+        got++;
+      }
+    });
+
+    /* ==== scatter 등록 (에셋별 InstancedMesh 1개 — 추가 용량 0) ==== */
+    function put(url, arr, extra) { if (arr && arr.length) addS(url, arr, extra); }
+    put('island_tree_01_lod1', B.island, { zone: 'M', cast: false, colInst: { cyl: true, f: 0.07, h: 0.5 } });
+    put('tree_small_02_lod1', B.small, { zone: 'M', cast: false, colInst: { cyl: true, f: 0.05, h: 0.45 } });
+    put('quiver_tree_01_lod1', B.quiver, { zone: 'M', cast: false, colInst: { cyl: true, f: 0.16, h: 0.55 } });
+    put('searsia_lucida_lod1', B.searsia, { zone: 'M', cast: false, colInst: { cyl: true, f: 0.055, h: 0.75 } });
+    put('shrub_04_lod1', B.bushFar, { zone: 'M', noCol: true, noCast: true, cast: false, double: true, showFar: true });
+    put('shrub_04_lod1', B.bush, { zone: 'M', noCol: true, noCast: true, cast: false, double: true });
+    put('boulder_01_lod1', B.rockBig, { zone: 'M', cast: false, colInst: { cyl: true, f: 0.46, h: 0.8 } });
+    put('coastal_cliff_04_lod1', B.cliff, { zone: 'M', cast: false, colInst: { cyl: true, f: 0.5, h: 0.9 } });
+    Object.keys(B.moss).forEach(function (n) { put('rock_moss_set_02_lod1', B.moss[n], { pick: 'rock_moss_set_02_' + n, zone: 'M', cast: false, noCol: true, colInst: { cyl: true, f: 0.42, h: 0.7 } }); });
+    ['a', 'b', 'c', 'd'].forEach(function (k) { put('flower_gazania', B.gaz[k], { pick: 'flower_gazania_' + k + '_LOD0', zone: 'M', noCol: true, noCast: true, cast: false, double: true, liteSkip: true }); });
+    ['a', 'b', 'c'].forEach(function (k) { put('flower_ursinia', B.urs[k], { pick: 'flower_ursinia_' + k + '_LOD0', zone: 'M', noCol: true, noCast: true, cast: false, double: true, liteSkip: true }); });
+    ['a', 'b', 'c'].forEach(function (k) { put('flower_empodium', B.empo[k], { pick: 'flower_empodium_' + k + '_LOD0', zone: 'M', noCol: true, noCast: true, cast: false, double: true, liteSkip: true }); });
+    ['a', 'b'].forEach(function (k) { put('weed_plant_02', B.weed[k], { pick: 'weed_plant_02_' + k + '_LOD0', zone: 'M', noCol: true, noCast: true, cast: false, double: true, liteSkip: true }); });
+    ['01', '02'].forEach(function (k) { put('periwinkle_plant', B.peri[k], { pick: 'periwinkle_plant_' + k + '_LOD0', zone: 'M', noCol: true, noCast: true, cast: false, double: true, liteSkip: true }); });
+    ['a', 'b'].forEach(function (k) { put('fern_02', B.fern[k], { pick: 'fern_02_' + k, zone: 'M', noCol: true, noCast: true, cast: false, double: true, liteSkip: true }); });
+    G_NAMES.forEach(function (n) { put('grass_bermuda_01', B.grass[n], { pick: 'grass_bermuda_01_' + n, zone: 'M', noCol: true, noCast: true, double: true, tint: 0xa8d47e }); });
   })();
 
   /* 안내 팁 한 줄 추가 */
